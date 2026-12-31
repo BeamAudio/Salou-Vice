@@ -10,7 +10,7 @@ app        wires systems together, chooses quality level, owns the screen
 render  audio  ui  input        read state, send commands
 net                             moves snapshots and events between players
 sim        traffic pedestrians police transit player vehicles damage economy law weather
-world      map, road lanes, pavement graph, spatial index, streaming, queries
+world      map, road lanes, pavement graph, spatial index, geometry, queries
 core       clock, random, events, entities, scheduler, config, save
 ```
 
@@ -26,7 +26,7 @@ Today's code maps across like this:
 | `trafico.js` | `sim/traffic` |
 | `persecucion.js` | `sim/police` |
 | `juego.js` | `sim/economy`, `sim/law`, `ui/`, `core/save` |
-| `world.js`, `calle.js`, `horneado.js`, `lejos.js` | `world/geometry` (shared with the baker) and `render/` |
+| `world.js`, `calle.js`, `horneado.js`, `lejos.js` | `world/geometry` and `render/` |
 | `tiempo.js`, `sky.js` | `sim/weather`, `render/weather` |
 | `net.js`, `red_jugadores.js` | `net/` |
 
@@ -178,41 +178,21 @@ sky, drops and wet surfaces.
 Done: `inBuilding` and `insideRoad` (`wasm/geo.c`). Later candidates, only where the meter shows a cost: route search,
 neighbour grid, lane following for many vehicles. The JavaScript version stays as the reference the WASM is tested against.
 
-## 5. Rendering and data
+## 5. Rendering
 
-### 5.1 One geometry generator
+One HTML file, lit while playing. Nothing is baked offline and nothing is streamed (except the aerial images while
+flying, as today).
 
-`world/geometry` turns map data into meshes with two texture coordinates: material and light map. The game and the baker
-call the same code, so baked light lines up. A test hashes the output of both.
+- `world/geometry` builds meshes from map data, apart from the drawing code, so it can be tested in Node.
+- Renderers only read simulation state.
+- Geometry building moves to a background worker to remove stutter, if the meter shows it.
 
-### 5.2 Tile files
-
-One folder per 256 m tile, fetched by distance:
-
-| File | Content |
-|---|---|
-| `geo.bin` | meshes, compressed with meshoptimizer |
-| `light.ktx2` | baked light: sky, bounce, sun at 8 positions, night lamps |
-| `probes.bin` | ambient light for moving things |
-| `far.bin` | impostor and far shape |
-
-`manifest.json` lists every tile with its size and content hash. Changed tiles get new names, so caches never serve stale files.
-
-### 5.3 Loading rules
-
-- Priority by distance and direction of travel; aircraft get far shapes only.
-- Decoding happens in a worker; uploads to the graphics card are limited per frame.
-- A tile without baked light yet is drawn with simple lighting. The game never waits.
-- Tiles are cached on the device up to a chosen limit, oldest dropped first.
-
-### 5.4 Quality levels
-
-| | Phone | Phone high | PC ultra |
+| Quality | Phone | Phone high | PC ultra |
 |---|---|---|---|
-| Light map pack | standard | standard | high |
-| Moving-object shadows | blob | one small map | two maps |
-| Reflections | sky only | sky | screen space |
-| View distance for full detail | 250 m | 350 m | 600 m |
+| Moving-object shadows | simple | one shadow map | larger shadow map |
+| Computed sky light and building shadows (today's `horneado.js`) | off | on if the meter allows | on |
+| Wet reflections and screen effects | off | basic | full |
+| Full detail distance | short | medium | long |
 
 ## 6. Multiplayer
 
