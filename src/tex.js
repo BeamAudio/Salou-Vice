@@ -94,3 +94,24 @@ export function glow(inner = 'rgba(255,236,190,1)') {
   gr.addColorStop(0, inner); gr.addColorStop(.35, 'rgba(255,205,120,.45)'); gr.addColorStop(1, 'rgba(255,190,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+
+// hormigon encofrado: un cuadro de 4 x 4 m con juntas de tablero cada 2 m, taladros y escorrentias
+export function hormigon() {
+  const S = 512, [c, g] = cv(S);
+  g.fillStyle = '#a7a399'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 260; i++) { const x = rnd() * S, y = rnd() * S, r = 6 + rnd() * 46; g.fillStyle = `rgba(${rnd() < .5 ? '80,76,68' : '205,200,188'},${.04 + rnd() * .07})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  for (let i = 0; i < 70; i++) { const x = rnd() * S, y = rnd() * S, l = 40 + rnd() * 200, gr = g.createLinearGradient(0, y, 0, y + l); gr.addColorStop(0, 'rgba(62,56,46,.26)'); gr.addColorStop(1, 'rgba(62,56,46,0)'); g.fillStyle = gr; g.fillRect(x, y, 2 + rnd() * 7, l); }
+  g.fillStyle = 'rgba(55,52,45,.45)'; for (let x = 0; x < S; x += S / 2) g.fillRect(x, 0, 3, S); for (let y = 0; y < S; y += S / 4) g.fillRect(0, y, S, 2);
+  g.fillStyle = 'rgba(40,38,34,.5)'; for (let x = S / 8; x < S; x += S / 4) for (let y = S / 8; y < S; y += S / 4) { g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }
+  noise(g, S, S, 22);
+  return tex(c);
+}
+// hierba rala mediterranea para los taludes (4 x 4 m)
+export function cesped() {
+  const S = 512, [c, g] = cv(S);
+  g.fillStyle = '#7d7a48'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(${['150,132,88', '92,104,50', '118,122,60', '166,150,108'][i % 4]},.3)`; g.beginPath(); g.arc(rnd() * S, rnd() * S, 4 + rnd() * 30, 0, 7); g.fill(); }
+  g.lineWidth = 1.4; for (let i = 0; i < 5200; i++) { const x = rnd() * S, y = rnd() * S; g.strokeStyle = ['#56662e', '#8d8c4e', '#b3a46c', '#6b7a38'][i % 4]; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 6 - 3, y - 3 - rnd() * 9); g.stroke(); }
+  noise(g, S, S, 30);
+  return tex(c);
+}

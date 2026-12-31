@@ -13,6 +13,7 @@
 html,body{height:100%;overflow:hidden;background:#06395c;font:16px/1.35 system-ui,-apple-system,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .hide{display:none!important}
+#medidor{position:fixed;left:6px;bottom:6px;z-index:60;max-width:92vw;background:rgba(0,0,0,.66);color:#e9fff4;border-radius:8px;padding:6px 8px;font:12px/1.35 ui-monospace,Menlo,monospace}#medidorT{margin:0;white-space:pre}#medidorCopia{margin-top:4px;font:12px system-ui,sans-serif;padding:3px 8px}
 button{font:600 15px system-ui,sans-serif;color:#fff;background:rgba(6,44,72,.62);border:1.5px solid rgba(255,255,255,.55);border-radius:999px;min-height:44px;padding:8px 16px;cursor:pointer;touch-action:none}
 #bRun.on{background:var(--sun);color:#06395c}button.down,button:active{background:var(--coral)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
@@ -59,7 +60,8 @@ input{font:600 17px system-ui;padding:11px 16px;border-radius:999px;border:0;wid
 claude-share{align-self:flex-start;--claude-color:#fff}
 @media(max-height:460px){h1{font-size:38px}#start form{gap:7px;width:min(520px,100%)}#credit{font-size:13px}#mini{width:96px;height:96px}#info{left:calc(116px + env(safe-area-inset-left))}}
 @media(orientation:portrait){#gps{left:50%;top:calc(190px + env(safe-area-inset-top));max-width:calc(100vw - 24px)}#info{max-width:calc(100vw - 160px - env(safe-area-inset-left))}#top{top:calc(136px + env(safe-area-inset-top));right:auto;left:calc(10px + env(safe-area-inset-left))}#top button{font-size:14px;padding:6px 12px}#menu{top:calc(188px + env(safe-area-inset-top));right:auto;left:calc(10px + env(safe-area-inset-left))}}
-#wallet{font-size:14px;margin:2px 0}#money{font-size:17px;color:#ffe08a}#stars{color:#ffb629;letter-spacing:2px;font-size:17px}#enw{width:110px;height:5px;background:#0007;border-radius:3px;margin-top:2px;overflow:hidden}#en{height:100%;background:#5fd68a}
+#wallet{font-size:14px;margin:2px 0}#money{font-size:17px;color:#ffe08a}#stars{color:#ffb629;letter-spacing:2px;font-size:17px}
+#pesq{margin-top:3px;max-width:300px;font:600 12px/1.3 system-ui,sans-serif;color:#fff;background:rgba(150,30,40,.82);border-radius:8px;padding:3px 8px}#enw{width:110px;height:5px;background:#0007;border-radius:3px;margin-top:2px;overflow:hidden}#en{height:100%;background:#5fd68a}
 #obj{position:fixed;left:50%;bottom:calc(48px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:rgba(6,44,72,.82);border-radius:999px;padding:2px 2px 2px 14px;font-weight:600;font-size:13px;max-width:min(460px,52vw)}#obj.hide{display:none}#objT{overflow:hidden;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}#objX{min-width:40px;min-height:40px;padding:0;background:none;border:0;font-size:22px}
 #pad #bAct{right:calc(16px + env(safe-area-inset-right));bottom:calc(182px + env(safe-area-inset-bottom));width:auto;min-width:112px;height:50px;border-radius:999px;padding:0 16px;font-size:15px;background:var(--sun);color:#06395c;border-color:#fff}#pad #bAct.hide{display:none}
 #panel{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom));pointer-events:none;z-index:6}#pbox{pointer-events:auto;width:min(560px,100%);max-height:72%;overflow:auto;touch-action:pan-y;background:rgba(5,35,58,.95);border:1.5px solid #fff5;border-radius:18px;padding:12px}#phead{display:flex;align-items:center;justify-content:space-between;gap:10px}#pt{font-size:19px;line-height:1.2}#ps{font-size:13px;opacity:.85;margin:4px 0 8px}#pl{display:flex;flex-direction:column;gap:6px}.fila{display:flex;gap:6px}.fila button{flex:1;text-align:left;touch-action:pan-y}.fila button+button{flex:0 0 auto;text-align:center}#pbox button:disabled{opacity:.45}#phead button{touch-action:pan-y}
@@ -75,6 +77,76 @@ body[data-via] #bDrift,body[data-via] #bHorn,body[data-via] #bUse,body[data-via=
 #carga small{opacity:.8;font-size:13px}#carga.fuera{opacity:0;pointer-events:none}
 #jazz{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));z-index:21;width:44px;height:44px;border-radius:50%;border:0;background:rgba(5,35,58,.6);color:#fff;font-size:20px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---- estilo Salou: mar, arena, toldos de terraza, senyera y azulejos. Solo colores y adornos: no mueve nada */
+:root{--sea:#0a4a6e;--mar:#1a8fb0;--arena:#f4e6c6;--roja:#d7262b;--grog:#f7c51e;--sun:#ffc233;--coral:#f06a3c;--toldo:repeating-linear-gradient(90deg,#fff 0 22px,#1a7fb6 22px 44px);--mosaico:repeating-conic-gradient(#1a8fb0 0 25%,#f4e6c6 0 50%,#d7262b 0 75%,#f7c51e 0)}
+html,body{background:var(--sea)}
+button{background:rgba(8,66,98,.74);border-color:rgba(244,230,198,.8);box-shadow:0 2px 0 rgba(0,0,0,.22)}
+#pad .foot,#top button{background:rgba(8,56,86,.42);border-color:rgba(244,230,198,.75)}
+#pad #bGas{background:rgba(24,128,92,.82)}#pad #bBrake{background:rgba(215,38,43,.74)}
+#pad #bAct{background:var(--grog);color:#5a1010;border-color:#fff;border-bottom:4px solid var(--roja)}
+#go,#bmGo{background:linear-gradient(180deg,#ff9355,#ea5a30);border-color:var(--arena);border-bottom:4px solid var(--roja);letter-spacing:.02em}
+#spawns button[aria-pressed=true],#bRun.on{background:var(--grog);color:#5a1010;border-color:var(--grog)}
+#mini{border-color:var(--arena);box-shadow:0 0 0 3px var(--sea),0 3px 14px #0007}
+#street{color:var(--arena)}#street::before{content:'';display:inline-block;width:11px;height:11px;margin-right:6px;background:var(--mosaico) 0 0/11px 11px;border-radius:2px;vertical-align:-1px}
+#clock{color:var(--arena);text-shadow:0 2px 0 var(--sea),0 1px 6px #000a}
+#money{color:var(--grog)}
+#toast{background:rgba(10,74,110,.95);border:2px solid var(--grog)}
+#obj{background:rgba(10,74,110,.93);border:1.5px solid var(--arena)}
+#pbox,#menu{background:linear-gradient(180deg,rgba(10,74,110,.97),rgba(6,46,74,.98));border:2px solid var(--arena);box-shadow:0 10px 30px #0008}
+#pbox::before,#menu::before{content:'';display:block;flex:0 0 auto;height:20px;margin:-12px -12px 8px;background:var(--toldo);-webkit-mask:linear-gradient(#000 0 0) top/100% 10px no-repeat,radial-gradient(circle at 11px 0,#000 10px,#0000 10.5px) 0 10px/22px 10px repeat-x;border-radius:14px 14px 0 0}
+#start{background:linear-gradient(90deg,rgba(6,48,76,.93),rgba(10,74,110,.62) 55%,rgba(26,143,176,.1))}
+#start::before,#start::after{content:'';position:fixed;left:0;right:0;height:14px;background:var(--mosaico) 0 0/14px 14px;z-index:1}
+#start{padding-top:calc(24px + env(safe-area-inset-top))!important;padding-bottom:calc(22px + env(safe-area-inset-bottom))!important}
+#start::before{top:0}#start::after{bottom:0}
+h1{text-shadow:3px 3px 0 var(--roja),6px 6px 0 var(--grog)}
+input{border:3px solid var(--mar)}
+#carga{background:linear-gradient(180deg,#0a4a6e 0%,#1a8fb0 55%,#7fc9c4 72%,#f0d49a 72.5%,#e9c681 100%)}
+#carga::before{content:'';width:84px;height:84px;border-radius:50%;background:radial-gradient(circle,#fff3b0 0 40%,#ffc233 41% 100%);box-shadow:0 0 46px 8px #ffd86699}
+#carga .barra i{background:linear-gradient(90deg,var(--grog),var(--roja))}
+#jazz{background:rgba(10,74,110,.75);border:1.5px solid var(--arena)}
+body.pc #pad button:not(#bAct){display:none}
+body.pc #bAct::after{content:' · E';opacity:.6}
+body.pc #pad #bAct{bottom:calc(56px + env(safe-area-inset-bottom))}
+#teclas{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;width:max-content;max-width:96vw;background:rgba(8,56,86,.72);border-top:2px solid var(--arena);border-radius:10px;padding:5px 12px;font:500 12px/1.5 system-ui,sans-serif;pointer-events:none}
+#teclas kbd{font:700 11px system-ui;background:var(--arena);color:#0a3a5a;border-radius:4px;padding:1px 5px;box-shadow:0 2px 0 var(--roja)}
+body.pc #speed{bottom:58px}body.pc #obj{bottom:96px}
+/* ---- HUD de ciudad abierta */
+#barras{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(134px + env(safe-area-inset-top));width:118px;display:flex;gap:3px}
+#barras #hpw,#barras #enw{flex:1;width:auto;height:8px;margin:0;background:#000a;border-radius:2px;overflow:hidden}#barras #hp{height:100%;background:#59d96b}#barras #en{height:100%;background:#3fb6e8}
+body[data-sano=si] #barras #hpw{display:block}
+#dinero{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(92px + env(safe-area-inset-top));text-align:right;pointer-events:none}
+#money{display:block;font:900 italic 30px/1.05 Impact,'Arial Narrow',system-ui,sans-serif;letter-spacing:.02em;color:#8ef09a;text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000,3px 4px 0 #0008}
+#estrellas{font-size:24px;line-height:1;letter-spacing:1px;margin-top:2px}#estrellas span{color:#0006;-webkit-text-stroke:1px #fff7}#estrellas span.on{color:var(--grog);-webkit-text-stroke:1px #000;text-shadow:0 0 10px #ffd54a}
+body.buscado #estrellas span.on{animation:estrella .7s steps(2,start) infinite}body.buscado #mini{animation:sirena 1s steps(2,start) infinite}
+#delta i{display:block;font:900 italic 19px Impact,system-ui,sans-serif;text-shadow:0 2px 3px #000;animation:vuela 1.8s ease-out forwards}#delta .sube{color:#8ef09a}#delta .baja{color:#ff6b6b}
+#clock{top:calc(62px + env(safe-area-inset-top));font:900 italic 24px/1 Impact,'Arial Narrow',system-ui,sans-serif}
+#lugar{position:fixed;left:calc(140px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));max-width:46vw;pointer-events:none;text-shadow:0 2px 0 #000,0 0 8px #000b}
+#lugar #street{font:italic 800 21px/1.1 system-ui,sans-serif}#lugar #zone{font:900 italic 15px Impact,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--grog)}
+#info{left:calc(140px + env(safe-area-inset-left));top:calc(62px + env(safe-area-inset-top));font-size:12px}
+#pesq{display:inline-block;margin-top:4px}
+#velo{position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));width:120px;height:120px;margin-left:-60px;pointer-events:none}#velo svg{width:100%;height:100%}
+#velo circle{fill:#0009;stroke:var(--arena);stroke-width:2}#velo .arco,#velo .rojo{fill:none;stroke:#fff8;stroke-width:5;stroke-dasharray:2 5}#velo .rojo{stroke:var(--roja)}#velo line{stroke:var(--coral);stroke-width:4;stroke-linecap:round;transition:transform .12s linear}#velo .eje{fill:var(--arena)}
+#velo:not(.hide)~#rotulo,#speed{font:900 italic 22px Impact,system-ui,sans-serif}#speed{bottom:calc(20px + env(safe-area-inset-bottom));z-index:1}
+#rotulo{position:fixed;left:0;right:0;top:34%;text-align:center;pointer-events:none;z-index:8;padding:8px 0 10px;background:linear-gradient(90deg,#0000,#000c 25%,#000c 75%,#0000)}
+#rotulo b{display:block;font:900 italic clamp(40px,10vw,84px)/1 Impact,'Arial Narrow',system-ui,sans-serif;letter-spacing:.06em;text-shadow:3px 3px 0 #000}#rotulo small{font-size:15px;font-weight:600}
+#rotulo.rojo b{color:#ff4d4d}#rotulo.azul b{color:#6fd0ff}#rotulo.oro b{color:var(--grog)}#rotulo.salta{animation:golpe .45s cubic-bezier(.2,1.7,.4,1)}
+#lugar.salta{animation:entra .5s cubic-bezier(.2,1.4,.4,1)}#money.salta{animation:late .4s ease-out}
+#obj{border-radius:6px;border-width:0 0 0 5px;border-color:var(--grog)}#toast{border-radius:6px;border-width:0 0 3px}
+#top button,#pbox button,#menu button{border-radius:8px}#pbox button:hover,#menu button:hover{background:var(--grog);color:#4a0d0d;transform:translateX(4px)}#pbox button,#menu button{transition:transform .12s,background .12s}
+@keyframes estrella{50%{color:#fff}}@keyframes sirena{0%{box-shadow:0 0 0 4px #ff3344,0 0 22px #ff3344}50%{box-shadow:0 0 0 4px #2f7bff,0 0 22px #2f7bff}}
+@keyframes vuela{from{opacity:1;transform:translateY(0) scale(1.35)}to{opacity:0;transform:translateY(34px) scale(1)}}@keyframes entra{from{transform:translateX(-40px);opacity:0}}@keyframes late{30%{transform:scale(1.3)}}@keyframes golpe{from{transform:scale(2.2);opacity:0}}
+/* en PC: radar abajo a la izquierda, calle abajo a la derecha, velocimetro en la esquina */
+body.pc #mini{left:16px;top:auto;bottom:30px;width:168px;height:168px;border-radius:50%}
+body.pc #barras{left:16px;top:auto;bottom:16px;width:168px}
+body.pc #top{left:12px;right:auto}body.pc #top button{opacity:.75;font-size:13px;min-height:34px;padding:4px 10px}
+body.pc #dinero{top:40px}body.pc #clock{top:10px}
+body.pc #info{left:12px;top:52px}
+body.pc #lugar{left:auto;top:auto;right:18px;bottom:44px;text-align:right}body.pc #lugar #street{font-size:27px}
+body.pc #velo{left:auto;right:16px;bottom:100px;margin:0;width:148px;height:148px}body.pc #speed{left:auto;right:16px;bottom:118px;width:148px;text-align:center;transform:none;font-size:19px}
+body.pc #teclas{max-width:calc(100vw - 440px)}
+body:not(.pc) #velo{width:86px;height:86px;margin-left:-43px;bottom:2px;opacity:.9}body:not(.pc) #speed{bottom:calc(8px + env(safe-area-inset-bottom));font-size:15px}
+body.dentro #barras,body.dentro #velo,body.dentro #lugar #zone{display:none}
 </style>
 </head>
 <body data-mode="foot">
@@ -82,7 +154,13 @@ body[data-via] #bDrift,body[data-via] #bHorn,body[data-via] #bUse,body[data-via=
 <div id="hurt"></div>
 <div id="hud">
   <canvas id="mini" width="236" height="236" aria-label="Minimapa, toca para abrir el mapa"></canvas>
-  <div id="info"><div id="street"></div><div id="zone"></div><div id="hpw"><div id="hp"></div></div><div id="wallet"><b id="money"></b> <span id="stars"></span><div id="enw" title="Energía"><div id="en"></div></div></div><div id="count"></div><div id="clock"></div><div id="chatter"></div><div id="net">Conectando…</div></div>
+  <div id="barras"><div id="hpw" title="Salud"><div id="hp"></div></div><div id="enw" title="Energía"><div id="en"></div></div></div>
+  <div id="dinero"><b id="money"></b><span id="stars" hidden></span><div id="estrellas" aria-label="Nivel de búsqueda"></div><div id="delta" aria-hidden="true"></div></div>
+  <div id="info"><div id="count"></div><div id="net">Conectando…</div><div id="pesq" class="hide" role="status"></div></div>
+  <div id="clock"></div><div id="chatter"></div>
+  <div id="lugar"><div id="street"></div><div id="zone"></div></div>
+  <div id="velo" class="hide" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54"/><path class="arco" d="M15.6 85.6A51.2 51.2 0 1 1 104.4 85.6"/><path class="rojo" d="M104.4 34.4A51.2 51.2 0 0 1 104.4 85.6"/><line id="aguja" x1="60" y1="60" x2="60" y2="16"/><circle class="eje" cx="60" cy="60" r="5"/></svg></div>
+  <div id="rotulo" class="hide" role="alert"><b></b><small></small></div>
   <div id="top"><button id="bCam">Cámara</button><button id="bMap">Mapa</button><button id="bMenu">Menú</button></div>
   <div id="gps" class="hide"><span id="gpsF" aria-hidden="true">↑</span><div><div id="gpsT"></div><div id="gpsD"></div></div><button id="gpsX" aria-label="Quitar la ruta">×</button></div>
   <div id="speed"></div>
@@ -100,8 +178,9 @@ body[data-via] #bDrift,body[data-via] #bHorn,body[data-via] #bUse,body[data-via=
   <button id="bHorn" class="veh" style="right:calc(186px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))">Claxon</button>
 </div>
 <div id="stick"><div id="knob"></div></div>
+<div id="teclas" class="hide"></div>
 <div id="menu" class="hide"><button id="bJobs">Trabajos</button><button id="bStuck" type="button">Desatascar</button><button id="qual">Gráficos</button><div id="gfx" hidden></div><button id="tod">Hora</button>
-<button id="clima" type="button">Tiempo: automático</button><div id="chat"></div><claude-share></claude-share></div>
+<button id="clima" type="button">Tiempo: automático</button><button id="colorBtn" type="button">Color: Vice</button><button id="medidorBtn" type="button">Medidor: apagado</button><div id="chat"></div><claude-share></claude-share></div>
 <div id="panel" class="hide" role="dialog" aria-labelledby="pt"><div id="pbox"><div id="phead"><h2 id="pt"></h2><button id="pc">Cerrar</button></div><p id="ps"></p><div id="pl"></div></div></div>
 <div id="fade"></div>
 <div id="toast" role="status"></div>

@@ -1,3 +1,4 @@
+import { azar } from './core/semilla.js';
 // Junta lo que se rompe con el resto del juego: golpes del jugador, choques con el trafico, sonidos y avisos
 import * as THREE from 'three';
 import { creaDestroz } from './destroz.js';
@@ -17,7 +18,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
     if (clase === 'claxon') return d < 90 && tono(415, .35, .09 * vol / (1 + d / 20));
     if (clase === 'nota') return d < 45 && tono(NOTAS[nota++ % NOTAS.length], .5, .12 / (1 + d / 8), 'triangle');
     const [dur, f, g] = RUIDO[clase], n = a.sampleRate * dur | 0, b = a.createBuffer(1, n, a.sampleRate), q = b.getChannelData(0);
-    for (let i = 0; i < n; i++) q[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2 * (clase === 'cristal' && Math.random() < .7 ? .2 : 1);
+    for (let i = 0; i < n; i++) q[i] = (azar.flujo('efectos')() * 2 - 1) * (1 - i / n) ** 2 * (clase === 'cristal' && azar.flujo('efectos')() < .7 ? .2 : 1);
     const s = a.createBufferSource(), fl = a.createBiquadFilter(), gn = a.createGain(); s.buffer = b; fl.type = clase === 'cristal' ? 'highpass' : 'lowpass'; fl.frequency.value = f; gn.gain.value = g * vol * .35 / (1 + d / 25); s.connect(fl).connect(gn).connect(a.destination); s.start();
   }
   const vida = creaVida({ scene, M, W, sim, p, sonido }); sim.vida = vida;
@@ -63,7 +64,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
         }
       }
       destroz.paso(dt, p);
-      for (const c of destroz.chorros) if (Math.random() < dt * 20) dano.nube(dano.AGUA, c.x, c.y + .5, c.z, .4, .8, 4);
+      for (const c of destroz.chorros) if (azar.flujo('efectos')() < dt * 20) dano.nube(dano.AGUA, c.x, c.y + .5, c.z, .4, .8, 4);
       dano.paso(dt, p);
       if ((revisa -= dt) < 0) {
         revisa = 1.5;

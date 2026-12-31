@@ -1,0 +1,155 @@
+// Materiales y sombreadores de la ciudad. Son metodos de World (this).
+import * as THREE from 'three';
+import * as TX from '../tex.js';
+import { casa } from '../casas.js';
+import { flat, ASF } from './base.js';
+
+export const MATERIALES = {
+  // foto repetida + manchas a gran escala para que no se note la repeticion
+  photoMat(n, k) {
+    const m = new THREE.MeshLambertMaterial({ map: n === 'dirt' ? TX.photo('asph') : TX.photo(n, 12) }), nt = this.nt || (this.nt = TX.noiseTex());
+    m.onBeforeCompile = s => {
+      s.uniforms.oN = { value: nt }; s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
+      s.fragmentShader = 'uniform sampler2D oN; varying vec3 vW;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float m1=(texture2D(oN,vW.xz/9.7).r-0.74)*2.2, m2=(texture2D(oN,vW.zx/37.0).r-0.74)*3.0;
+        diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2); ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''}`);
+    };
+    m.customProgramCacheKey = () => 'foto' + n; return m;
+  },
+  setNight(n) {
+    this.uNight.value = n; const m = this.m;
+    m.glow.opacity = n; m.pool.opacity = n * .36; m.beam.opacity = n * .45;
+    m.glow.visible = m.pool.visible = m.beam.visible = n > .04; for (const q of this.rotM) q.emissiveIntensity = n * .75;
+  },
+  tejaMat() { // teja arabe: el sol la satura demasiado, se apaga hacia la terracota real
+    const m = new THREE.MeshLambertMaterial({ map: TX.photo('tile', 4), vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.6)*vec3(.92,.97,1.);'); }; return m;
+  },
+  aguaMat() { // agua de piscina: gresite claro, reflejos que se mueven y cielo en angulo rasante
+    const m = new THREE.MeshLambertMaterial(); this.uT = { value: 0 }; m.onBeforeCompile = s => {
+      s.uniforms.uT = this.uT; s.uniforms.oN = { value: this.nt || (this.nt = TX.noiseTex()) }; s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
+      s.fragmentShader = 'uniform float uT; uniform sampler2D oN; varying vec3 vW;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+        float a=texture2D(oN,vW.xz/2.3+uT*vec2(.021,.013)).r, b=texture2D(oN,vW.zx/1.9-uT*vec2(.017,.02)).r; float c=pow(1.-clamp(abs(a-b)*5.,0.,1.),3.); vec2 g=abs(fract(vW.xz*3.3)-.5); float j=smoothstep(.46,.5,max(g.x,g.y))*(1.-smoothstep(6.,22.,distance(vW,cameraPosition)));
+        diffuseColor.rgb=mix(vec3(.05,.40,.56),vec3(.30,.78,.86),.35+c*.4)*(1.-j*.12); float f=pow(1.-clamp(normalize(cameraPosition-vW).y,0.,1.),4.); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.76,.88),f*.7);`);
+    }; return m;
+  },
+  // graficos ultra: la propia textura hace de relieve (juntas, ladrillos y gravilla responden al sol)
+  relieve(m, alto) {
+    const antes = m.onBeforeCompile, clave = m.customProgramCacheKey(), U = this.uUltra;
+    m.onBeforeCompile = (s, r) => { antes.call(m, s, r); s.uniforms.uUltra = U; s.fragmentShader = 'uniform float uUltra;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if(uUltra>0.){ float hh=dot(diffuseColor.rgb,vec3(.333)); vec3 p1=dFdx(-vViewPosition), p2=dFdy(-vViewPosition), r1=cross(p2,normal), r2=cross(normal,p1); float det=dot(p1,r1);
+        normal=normalize(abs(det)*normal-sign(det)*(dFdx(hh)*r1+dFdy(hh)*r2)*uUltra*${alto.toFixed(3)}); }`); };
+    m.customProgramCacheKey = () => clave + 'relieve' + alto;
+    return m;
+  },
+  sueloMat() {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), nt = this.nt || (this.nt = TX.noiseTex()), T = this.gT || (this.gT = TX.ground());
+    m.onBeforeCompile = s => {
+      s.uniforms.gTex = { value: T }; s.uniforms.oN = { value: nt }; s.vertexShader = 'attribute float capa; flat varying float vC; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz; vC=capa;');
+      s.fragmentShader = 'uniform highp sampler2DArray gTex; uniform sampler2D oN; flat varying float vC; varying vec3 vW;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float e=vC<1.5?2.7:2.3; float m1=texture2D(oN,vW.xz/7.7).r-0.74, m2=texture2D(oN,vW.zx/31.0).r-0.74; vec3 a=texture(gTex,vec3(vW.xz/e,vC)).rgb, b=texture(gTex,vec3(vW.zx/(e*3.7),vC)).rgb;
+        diffuseColor.rgb *= mix(a,b,.35)*(1.0+m1*1.1+m2*1.6); if(vC>1.5) diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.72),clamp(m2*3.0+.18,0.,.6));`);
+    };
+    return m;
+  },
+  railMat() { // el alfa se queda como cobertura: cristal translucido y barrotes finos a lo lejos
+    const m = new THREE.MeshLambertMaterial({ map: TX.railing(), alphaTest: .1, alphaToCoverage: true, side: THREE.DoubleSide });
+    m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', 'if(diffuseColor.a<0.1) discard;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a=diffuseColor.a;'); };
+    return m;
+  },
+  facadeMat() {
+    const m = new THREE.MeshLambertMaterial(), T = TX.facades(window.SV_TEX || 384);
+    m.onBeforeCompile = s => {
+      s.uniforms.facTex = { value: T }; s.uniforms.ntex = { value: this.nt || (this.nt = TX.noiseTex()) }; s.uniforms.night = this.uNight; s.uniforms.sunD = this.uSun; s.uniforms.hue = { value: TX.HUECOS.r }; s.uniforms.hon = { value: TX.HUECOS.d };
+      s.vertexShader = 'attribute vec2 fuv; attribute vec3 tint; attribute vec3 lay; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF=fuv; vT=tint; vL=lay; vWp=position; vNw=normal;');
+      s.fragmentShader = `uniform highp sampler2DArray facTex; uniform sampler2D ntex; uniform float night; uniform vec3 sunD; uniform vec4 hue[${TX.NL * 2}]; uniform float hon[${TX.NL}]; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n` + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec2 cell=floor(vF), fu=vF-cell; float mt=floor(vL.z/100.0+0.001), sd=vL.z-mt*100.0; float h=fract(sin(dot(cell+vec2(sd,sd*1.7),vec2(12.9898,78.233)))*43758.5453);
+        float ly = floor((cell.y<0.5 ? vL.x : vL.y)+0.5), hd = fract(h*17.3);
+        if(ly==24.&&hd>0.72) ly=hd>0.9?22.:25.; else if(ly==25.&&hd>0.5) ly=24.; else if(ly==27.&&hd>0.7) ly=hd>.86?2.:4.; else if(ly==4.&&hd>0.75) ly=27.; else if(ly==0.&&hd>0.86) ly=22.; else if(ly==30.&&hd>0.16) ly=hd>0.9?13.:12.;
+        int il=int(ly); vec2 gx=dFdx(vF), gy=dFdy(vF);
+        vec4 t = textureGrad(facTex, vec3(vF,ly), gx, gy); float jam=0., som=1., vd=length(vViewPosition);
+        if(vd<95. && t.a<.76){
+          vec4 rc=hue[il*2]; if(fu.x<rc.x||fu.x>rc.z||fu.y<rc.y||fu.y>rc.w) rc=hue[il*2+1];
+          if(fu.x>rc.x&&fu.x<rc.z&&fu.y>rc.y&&fu.y<rc.w){
+            float fd=hon[il]*(1.-smoothstep(55.,95.,vd)); vec3 N=normalize(vNw), V=normalize(vWp-cameraPosition), Tg=vec3(N.z,0.,-N.x); float vn=max(-dot(V,N),.16);
+            vec2 vt=vec2(dot(V,Tg)/3.2,V.y/3.)/vn, q=fu+vt*fd; bool in_=q.x>rc.x&&q.x<rc.z&&q.y>rc.y&&q.y<rc.w;
+            if(in_){ vec4 t2=textureGrad(facTex,vec3(cell+q,ly),gx,gy); if(t2.a<.76) t=t2; else jam=1.; } else jam=q.y>=rc.w?.62:q.y<=rc.y?1.25:1.;
+            if(jam>0.) t=vec4(vec3(.86),1.);
+            else { if((ly>13.5&&ly<20.5)||ly==31.){ if(t.a<.12){ vec2 z=clamp(q+vt*.95,rc.xy+.012,rc.zw-.012); vec4 t3=textureGrad(facTex,vec3(cell+z,ly),gx,gy); if(t3.a<.2) t.rgb=t3.rgb*.94; } }
+              float sn=dot(sunD,N); if(sn>.02&&fd>.01){ vec2 z=q+vec2(dot(sunD,Tg)/3.2,sunD.y/3.)/max(sn,.12)*fd; float e=min(min(z.x-rc.x,rc.z-z.x),rc.w-z.y); som=mix(.46,1.,smoothstep(-.004,.012,e)); } }
+          }
+        }
+        float tw = clamp((t.a-0.5)*2.0,0.,1.); float gl = jam>0. ? 0. : clamp(1.0-t.a*2.6,0.,1.);
+        vec3 w = t.rgb; if(mt>0.5 && jam==0.) { float mc = mt<1.5?34.:mt<2.5?32.:33.; vec3 b1=textureGrad(facTex,vec3(vF,mc),gx,gy).rgb; w = mix(w, b1*1.06, tw); }
+        vec3 c = w*mix(vec3(1.),vT,tw)*som; if(jam>0.) c*=.66*jam;
+        if(vd<30.){ vec2 k1=vec2(2.4,2.25), k2=k1*4.7; float gr=textureGrad(ntex,vF*k1,gx*k1,gy*k1).r*.65+textureGrad(ntex,vF*k2,gx*k2,gy*k2).r*.35; c*=1.+(gr-.78)*.45*(1.-smoothstep(12.,30.,vd))*(1.-gl); } // grano del revoco y la piedra de cerca
+        float fr = pow(1.0-abs(dot(normalize(vViewPosition),normal)),2.0);
+        if(gl>0.5 && cell.y>0.5) c *= 0.62+0.75*fract(h*7.0);
+        if(ly==31.) c=mix(c,vec3(dot(c,vec3(.34)))*vec3(1.0,.93,.84),gl*.75)*(1.-gl*.45);
+        if(gl>0.01){ // reflejo: cielo arriba, linea de tejados y fachadas de enfrente, calle abajo
+          vec3 Vg=normalize(vWp-cameraPosition), Ng=normalize(vNw), rf=normalize(reflect(Vg,Ng)+vec3(h-.5,(hd-.5)*.5,hd-.5)*.045); float cg=max(-dot(Vg,Ng),0.), F0=cell.y<0.5&&((ly>13.5&&ly<20.5)||ly==31.)?.10:.24, ff=F0+(1.-F0)*pow(1.-cg,4.);
+          float az=atan(rf.z,rf.x)*5.+vWp.x*.03+vWp.z*.021, ia=floor(az), ha=fract(sin(ia*91.7)*4375.5), linea=max(.03,(.16+.3*ha)-vWp.y*.012), up=smoothstep(linea-.012,linea+.012,rf.y);
+          vec3 cielo=fogColor*mix(vec3(1.02),vec3(.34,.56,.95),clamp(rf.y*1.5,0.,1.)), casa=fogColor*mix(vec3(.62,.55,.46),vec3(.78,.74,.68),fract(ha*7.3))*(.62+.2*step(.45,fract(rf.y*22.))*step(.35,fract(az*6.)));
+          vec3 rr=rf.y<0.?fogColor*vec3(.42,.41,.39):mix(casa,cielo,up); c=mix(vec3(dot(c,vec3(.3,.55,.15)))*vec3(.92,1.,1.04),c,.35); c*=1.-ff*gl; totalEmissiveRadiance+=rr*ff*gl*.92; }
+        float mg = fract(sin(dot(floor(vF*vec2(1.0,0.34)+sd),vec2(41.3,17.7)))*917.3);
+        c *= 1.0-tw*(0.05+0.07*mg)*smoothstep(0.2,1.0,fract(vF.y));
+        c *= mix(0.74,1.0,smoothstep(0.0,0.35,vF.y));
+        if(vd<120.){ // la intemperie: churretes bajo cada alfeizar, manchas del revoco y el zocalo sucio
+          float u=dot(vWp.xz,vec2(vNw.z,-vNw.x)), lejos=1.-smoothstep(70.,120.,vd);
+          float chorro=textureGrad(ntex,vec2(u*.9,vWp.y*.05),vec2(dFdx(u)*.9,0.),vec2(dFdy(u)*.9,0.)).r, mancha=textureGrad(ntex,vec2(u,vWp.y)*.045,dFdx(vec2(u,vWp.y))*.045,dFdy(vec2(u,vWp.y))*.045).r;
+          c*=1.-((1.-smoothstep(.62,.86,chorro))*.16*smoothstep(.35,1.,fract(vF.y))+(mancha-.75)*.22)*(1.-gl)*lejos;
+          c=mix(c,c*vec3(.78,.74,.68),(1.-smoothstep(.05,.55,vF.y))*.7*lejos);
+        }
+        diffuseColor.rgb = c;
+        float lit = cell.y<0.5 ? ((ly>13.5&&ly<20.5)||ly==31.||ly==5.?1.:0.) : step(fract(h*13.7),0.34);
+        totalEmissiveRadiance += night*gl*lit*mix(vec3(1.0,0.62,0.3),vec3(0.95,0.85,0.66),fract(h*5.3))*(cell.y<0.5 ? t.rgb*t.rgb*0.95 : vec3(0.14+0.5*dot(t.rgb,t.rgb)/3.0)*(0.5+fract(h*29.0)));`);
+    };
+    return m;
+  },
+  terrainMat() {
+    const M = this.M, m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 });
+    const ct = new THREE.DataTexture(M.clsr, M.rw, M.rh, THREE.RedFormat, THREE.UnsignedByteType); ct.unpackAlignment = 1; ct.needsUpdate = true;
+    this.uG = { clsTex: { value: ct }, ntex: { value: this.nt || (this.nt = TX.noiseTex()) }, gTex: { value: this.gT || (this.gT = TX.ground()) } };
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, this.uG);
+      s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
+      s.fragmentShader = this.groundGL() + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = ground(-1.0);');
+    };
+    return m;
+  },
+  // suelo fotografico: mezcla de tierra, arena, cesped, losa, bosque y grava segun el mapa
+  groundGL() {
+    const M = this.M;
+    return `uniform sampler2D clsTex, ntex; uniform highp sampler2DArray gTex; varying vec3 vW;
+      float cw[6]; vec3 ct_;
+      void addC(int c, float w, float n3, float n4){ vec3 t=vec3(1.0);
+        if(c==1) cw[1]+=w;
+        else if(c==2||c==10||c==11||c==13){ cw[2]+=w; if(c==13||c==10) t=vec3(1.12,1.0,0.86); if(c==11) t=vec3(0.95,1.12,0.9); }
+        else if(c==3){ cw[4]+=w*0.6; cw[2]+=w*0.4; t=vec3(0.82,0.86,0.72); }
+        else if(c==4||c==5){ cw[0]+=w; t=c==5?vec3(1.0,0.86,0.72):vec3(1.0,0.95,0.82); }
+        else if(c==6||c==7){ cw[3]+=w; if(c==6) t=vec3(0.82); }
+        else if(c==8){ cw[5]+=w; t=vec3(0.86,0.82,0.76); }
+        else if(c==12){ float g=smoothstep(0.58,0.88,n3); cw[2]+=w*g; cw[0]+=w*(1.0-g); t=vec3(0.95,0.95,0.8); }
+        else if(c==14){ float g=smoothstep(0.52,0.86,n4); cw[5]+=w*g*0.55; cw[3]+=w*(1.0-g*0.55); t=mix(vec3(0.95,0.94,0.92),vec3(0.80,0.80,0.80),g); }
+        else if(c==15){ float g=smoothstep(0.62,0.92,n3); cw[2]+=w*g*0.5; cw[0]+=w*(1.0-g*0.5); t=vec3(1.0,0.97,0.9); }
+        else if(c==16){ cw[3]+=w; t=vec3(0.66,0.66,0.67); }
+        else { float g=smoothstep(0.6,0.9,n3); cw[2]+=w*g*0.8; cw[0]+=w*(1.0-g*0.8); t=vec3(1.0,0.97,0.85); }
+        ct_+=w*t; }
+      vec3 ground(float green){
+        float n3=texture2D(ntex,vW.zx/17.0).r, n4=texture2D(ntex,vW.zx/43.0).r, n1=texture2D(ntex,vW.xz/5.3).r, n2=texture2D(ntex,vW.xz/71.0).r;
+        for(int i=0;i<6;i++) cw[i]=0.0; ct_=vec3(0.0);
+        vec2 p=(vW.xz-vec2(${M.X0}.0,${M.Z0}.0))/${M.R}.0-0.5+(vec2(n1,texture2D(ntex,vW.zx/4.1).r)-0.74)*0.9, f=fract(p), sz=vec2(${M.rw}.0,${M.rh}.0); p=floor(p)+0.5; f=smoothstep(0.25,0.75,f);
+        addC(int(texture2D(clsTex,p/sz).r*255.0+0.5),(1.0-f.x)*(1.0-f.y),n3,n4); addC(int(texture2D(clsTex,(p+vec2(1,0))/sz).r*255.0+0.5),f.x*(1.0-f.y),n3,n4);
+        addC(int(texture2D(clsTex,(p+vec2(0,1))/sz).r*255.0+0.5),(1.0-f.x)*f.y,n3,n4); addC(int(texture2D(clsTex,(p+1.0)/sz).r*255.0+0.5),f.x*f.y,n3,n4);
+        if(green>=0.0){ float s=cw[0]+cw[3]+cw[2]; float o=cw[3]/max(s,0.001); cw[2]=s*green; cw[3]=s*(1.0-green)*o; cw[0]=s*(1.0-green)*(1.0-o); }
+        vec3 b=vec3(0.0);
+        vec2 dx=dFdx(vW.xz), dy=dFdy(vW.xz);
+        if(cw[0]>0.02) { vec3 q=textureGrad(gTex,vec3(vW.xz/3.1,0.0),dx/3.1,dy/3.1).rgb; q=mix(q,textureGrad(gTex,vec3(vW.zx/13.0,0.0),dx.yx/13.0,dy.yx/13.0).rgb,0.35); b+=cw[0]*mix(vec3(dot(q,vec3(0.3,0.59,0.11))),q,0.58)*vec3(0.99,0.95,0.90); }
+        if(cw[1]>0.02) b+=cw[1]*textureGrad(gTex,vec3(vW.xz/2.7,1.0),dx/2.7,dy/2.7).rgb*(vW.y<0.35?0.72:1.0);
+        if(cw[2]>0.02) b+=cw[2]*mix(textureGrad(gTex,vec3(vW.xz/2.3,2.0),dx/2.3,dy/2.3).rgb, textureGrad(gTex,vec3(vW.zx/9.7,2.0),dx.yx/9.7,dy.yx/9.7).rgb, 0.35);
+        if(cw[3]>0.02) b+=cw[3]*textureGrad(gTex,vec3(vW.xz/3.2,3.0),dx/3.2,dy/3.2).rgb;
+        if(cw[4]>0.02) b+=cw[4]*textureGrad(gTex,vec3(vW.xz/2.9,4.0),dx/2.9,dy/2.9).rgb;
+        if(cw[5]>0.02) b+=cw[5]*textureGrad(gTex,vec3(vW.xz/3.7,5.0),dx/3.7,dy/3.7).rgb;
+        return b*ct_*(0.62+0.52*n2)*(0.72+0.38*n3);
+      }\n`;
+  },
+};

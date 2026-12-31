@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { b91 } from './tools/b91.mjs';
 const json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
-const pueblo = () => gzipSync(JSON.stringify({ bus: json('data/bus.json'), tram: json('data/tram.json'), lugares: json('data/lugares.json') }), { level: 9 });
+const pueblo = () => gzipSync(JSON.stringify({ bus: json('data/bus.json'), tram: json('data/tram.json'), puentes: json('data/puentes.json'), lugares: json('data/lugares.json') }), { level: 9 });
 const opciones = { entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020', charset: 'utf8', legalComments: 'inline' };
 const r = await esbuild.build(opciones);
 // la copia con fotos aereas dentro lleva las fachadas en menor resolucion, para que quepan mas teselas

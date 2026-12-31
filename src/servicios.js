@@ -1,3 +1,4 @@
+import { azar } from './core/semilla.js';
 // Bomberos, ambulancia y grua: salen de lejos, llegan por las calles hasta el siniestro, hacen su trabajo y se van.
 import * as THREE from 'three';
 import { geoVeh } from './flota.js';
@@ -9,7 +10,7 @@ export function creaServicios({ scene, M, W, sim, gps, dano, toast }) {
   const luz = new THREE.MeshBasicMaterial({ color: '#ffb000', toneMapped: false }), azul = new THREE.MeshBasicMaterial({ color: '#1f6bff', toneMapped: false }), off = new THREE.MeshBasicMaterial({ color: '#222733' });
   function envia(clase, obj, x, z) {
     const T = TIPOS[clase]; let q = null;
-    for (let i = 0; i < 12 && !q; i++) { const a = Math.random() * 6.283, r = M.nearRoad(x + Math.cos(a) * 260, z + Math.sin(a) * 260, 80, e => e.cls < 6); if (r) q = r; }
+    for (let i = 0; i < 12 && !q; i++) { const a = azar.flujo('servicios')() * 6.283, r = M.nearRoad(x + Math.cos(a) * 260, z + Math.sin(a) * 260, 80, e => e.cls < 6); if (r) q = r; }
     const destino = gps.cerca(x, z); if (!q || !destino) return;
     const b = Object.create(gps); b.dest = { q: destino, x: destino.x, z: destino.z }; b.libre = true; const R = b.calcula(q.x, q.z); if (!R) return;
     const mesh = sim.mesh(geoVeh(T.tipo, T.color, 1), null, 1); mesh.scale.setScalar(T.s);
@@ -32,7 +33,7 @@ export function creaServicios({ scene, M, W, sim, gps, dano, toast }) {
           else if (s.fase === 'vuelve' && (s.k >= n - 1 || s.t++ > 1500)) { retira(); continue; }
         } else {
           s.t -= dt;
-          if (s.clase === 'bomberos' && Math.random() < dt * 25) { const f = Math.random(); dano.nube(dano.AGUA, s.px + (s.x - s.px) * f, W.groundY(s.x, s.z) + 1 + Math.sin(f * 3) * 1.5, s.pz + (s.z - s.pz) * f, .5, .5, -.5); }
+          if (s.clase === 'bomberos' && azar.flujo('efectos')() < dt * 25) { const f = azar.flujo('efectos')(); dano.nube(dano.AGUA, s.px + (s.x - s.px) * f, W.groundY(s.x, s.z) + 1 + Math.sin(f * 3) * 1.5, s.pz + (s.z - s.pz) * f, .5, .5, -.5); }
           if (s.t <= 0) {
             const o = s.obj;
             if (s.clase === 'bomberos') { o.fuego = 0; if (!o.quemado) o.dano = .8; if (o.quemado) envia('grua', o, s.x, s.z); }

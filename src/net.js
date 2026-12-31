@@ -1,10 +1,13 @@
+import { lee } from './protocolo.js';
 // Multijugador: sala de claude.ai, servidor propio (server.js) o rele MQTT publico
 export function createNet(onStatus) {
   const peers = new Map();
   const id = Math.random().toString(36).slice(2, 10);
-  let send = () => {}, mode = 'solo';
+  let send = () => {}, mode = 'solo', avisado = false;
   const put = (pid, s) => {
-    if (!s || typeof s !== 'object' || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return;
+    const v = lee(s);
+    if (v === 'mas-nuevo' && !avisado) { avisado = true; onStatus(mode, 'mas-nuevo'); }
+    if (v !== 'ok' || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return;
     let q = peers.get(pid);
     if (!q) peers.set(pid, q = { id: pid, x: s.x, y: +s.y || 0, z: s.z, h: +s.h || 0, phase: 0 });
     q.t = performance.now(); q.to = s;

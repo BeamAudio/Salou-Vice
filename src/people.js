@@ -1,3 +1,4 @@
+import { PARTES } from './fisica/muneco.js';
 // Personas realistas (Microsoft Rocketbox, licencia MIT) con esqueleto en GPU: una textura de huesos para todas
 import * as THREE from 'three';
 import { gunzipSync } from 'fflate';
@@ -17,6 +18,7 @@ function unpack(txt) {
   const raw = gunzipSync(bytes(txt)), n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
   return { meta: JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), buf, o: 4 + n };
 }
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(1, 1, 1), _m = new THREE.Matrix4(), _t = new THREE.Matrix4();
 export class Crowd {
   constructor(scene, max) {
     const { meta, buf, o } = unpack(document.getElementById('people').textContent), tex = JSON.parse(document.getElementById('faces').textContent);
@@ -144,6 +146,41 @@ export class Crowd {
     if (casco) this.place('helmet', i.Head, T, M, 0, .075, .012, CAPS[look % CAPS.length]);
     else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }
     if (T.bag && !sit) this.place('bag', i.Pelvis, T, M, 0, .06, 0, T.bag);
+  }
+  // dibuja un muneco fisico: cada hueso sigue a la parte del cuerpo que le toca, sin animacion
+  muneco(m, look, beach = 0) {
+    if (this.n >= this.max) return;
+    const T = this.traits(look, beach ? 1 : 0), K = T.K, row = this.n++, o = row * this.B * 12, D = this.data, c = m.posicion();
+    for (const [nombre, b] of Object.entries(this.bi)) {
+      const h = this.hueso(K, nombre, b), cuerpo = (/Foot|Toe/.test(nombre) && m.cuerpos['pie' + h.parte.slice(-1)]) || m.cuerpos[h.parte], p = cuerpo.translation(), q = cuerpo.rotation();
+      _q.set(q.x, q.y, q.z, q.w); _v.set(h.art[0], h.art[1], h.art[2]).applyQuaternion(_q); _v.x += p.x - c.x; _v.y += p.y - c.y; _v.z += p.z - c.z;
+      _q.multiply(h.q);
+      const j = K.joints[b];
+      _m.compose(_v, _q, _u).multiply(_t.makeTranslation(-j[0], -j[1], -j[2]));
+      const e = _m.elements; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) D[o + b * 12 + r * 4 + k] = e[k * 4 + r];
+    }
+    const mesh = K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m.makeTranslation(c.x, c.y, c.z)); mesh.setColorAt(i, _c.set(T.tint)); K.row.array[i] = row;
+  }
+  // a que parte pertenece cada hueso, donde esta su articulacion respecto al centro de la parte y como girar su postura base
+  hueso(K, nombre, b) {
+    const tabla = K.huesos || (K.huesos = {}); if (tabla[nombre]) return tabla[nombre];
+    const lado = K.joints[b][0] >= 0 ? 'I' : 'D', n = nombre.replace(/^[LR]_/, '');
+    const parte = n === 'Head' ? 'cabeza' : n === 'UpperArm' ? 'brazo' + lado : n === 'Forearm' || /Hand|Finger/.test(n) ? 'ante' + lado
+      : n === 'Thigh' ? 'muslo' + lado : /Calf|Foot|Toe/.test(n) ? 'pierna' + lado : /Spine|Neck|Clavicle/.test(n) ? 'pecho' : 'pelvis';
+    const [, centro, , , , art = centro] = PARTES[parte];
+    const hijo = { UpperArm: 'Forearm', Forearm: 'Hand', Thigh: 'Calf', Calf: 'Foot' }[n], q = new THREE.Quaternion();
+    const padreDir = { Hand: 'Forearm' }[n];
+    const de = hijo ? [nombre, nombre.replace(n, hijo)] : padreDir ? [nombre.replace(n, padreDir), nombre] : null;
+    if (de && this.bi[de[0]] != null && this.bi[de[1]] != null) { // la postura base de los brazos y piernas del modelo se lleva a colgar hacia abajo
+      const a = K.joints[this.bi[de[0]]], z = K.joints[this.bi[de[1]]];
+      q.setFromUnitVectors(_v.set(z[0] - a[0], z[1] - a[1], z[2] - a[2]).normalize(), _w.set(0, -1, 0));
+    }
+    const j = K.joints[b], base = parte === 'pelvis' || parte === 'pecho' || parte === 'cabeza';
+    // tronco y cabeza: cada articulacion en su sitio relativo al centro; extremidades: en la articulacion fisica
+    let en = [art[0] - centro[0], art[1] - centro[1], art[2] - centro[2]];
+    if (base) en = [j[0] - centro[0], j[1] - centro[1], j[2] - centro[2]];
+    else if (/Hand|Finger|Foot|Toe/.test(n)) { const largo = /Hand|Finger/.test(n) ? -.14 : -.2; en = [0, largo, /Toe/.test(n) ? .12 : 0]; }
+    return (tabla[nombre] = { parte, art: en, q });
   }
   end() {
     this.tex.needsUpdate = true;

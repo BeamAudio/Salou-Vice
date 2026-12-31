@@ -244,3 +244,27 @@ points, debt, record, economy, position, time), plus a backup copy.
 - Each system folder has a short README: what it owns, listens to and emits.
 - A change ships only when unit, scenario and browser tests pass.
 - Old code is removed only after its replacement passes the same scenarios.
+
+## 10. What exists in code today
+
+This section overrides the design above where they differ.
+
+| Area | As built |
+|---|---|
+| Physics | Rapier. `src/fisica/`: car (`coche.js`), motorbike, boat, plane (`otros.js`), ragdoll (`muneco.js`), walking (`paso.js`), glue (`motor.js`) |
+| Who is physical | the player's vehicle; AI cars, motorbikes, scooters and police cars within 45 m (8 bodies at most); knocked-down people (8 at most) |
+| Walking | rule-based for the player and the 28 nearest people; the rest, sitting and swimming use animation clips |
+| Ground | the drawn height (pavements, bridge decks from `data/puentes.json`), not a collider |
+| Traffic and routes | `src/carril.js` (lane following, routes to destinations), `src/world/rutas.js` |
+| Police | interception by velocity, split search, PIT at three stars (`src/tacticas.js`); status line (`src/pesquisa.js`) |
+| Saves and money | `src/partida.js`; format version 1 unchanged |
+| Multiplayer | messages carry `pv`; newer versions are ignored with a reload notice (`src/protocolo.js`) |
+| Page size | one HTML file, budget 28 MB |
+
+| Pavements | `src/world/aceras.js`: a path per street side, joined round corners, with crossings where people wait for traffic |
+| Drawing code | `src/world.js` with `src/mundo/` (materials, streets, chunk loading, shared helpers) |
+| Gameplay data | `src/juego_datos.js` (shop, menus, drinks) |
+| Chase tests | `tests/unit/persecucion.test.mjs` runs the real police module on the real map |
+
+Not done from the design: splitting the gameplay logic in `juego.js` (it shares state across its functions), moving the
+other systems into folders, and an authoritative server. Distant traffic has no physics on purpose (frame rate).

@@ -1,0 +1,80 @@
+// Policia y sus consecuencias: delitos, controles, multas, detencion y hospital.
+// Lo que viene del resto del juego llega en jg (ver creaJuego en ../juego.js).
+import { cobroHospital, esGrave } from '../partida.js';
+import { geoVeh, esMoto } from '../flota.js';
+import { patrulla } from '../policia.js';
+import { creaPersecucion, creaFicha } from '../persecucion.js';
+
+export function creaJusticia(jg) {
+  const nombrePueblo = q => q.n.replace('Policia Local de ', '');
+  // coches aparcados junto a cada comisaria; llevarse uno es delito
+  const aparcados = [];
+  for (const q of Object.values(jg.POLI)) {
+    const nx = Math.sin(q.h), nz = Math.cos(q.h); let puestos_ = 0;
+    for (const [a, b] of [[4.5, 2.2], [-4.5, 2.2], [9.5, 2.4], [-9.5, 2.4], [14, 2.4], [-14, 2.4]]) {
+      const cx = q.x - nx * b + nz * a, cz = q.z - nz * b - nx * a; if (puestos_ > 1 || jg.M.inBuilding(cx, cz) >= 0) continue;
+      const v = jg.sim.vehicle('car', 'suv', '#f4f6f8', cx, cz, q.h + Math.PI / 2); patrulla(v.mesh, nombrePueblo(q)); aparcados.push(v); puestos_++;
+    }
+  }
+  // un delito solo llega a la policia si un agente lo ve o un testigo llama al 112
+  let cargos = null;
+  function delito(n = 1, o = {}) {
+    let dato = o.avisado;
+    if (!dato) { const r = pers.delito(n, o); if (!r.ya) { if (r.llama) jg.toast('Alguien está llamando al 112'); return; } dato = r.dato; }
+    const antes = jg.estrellas; jg.estrellas = Math.min(3, jg.estrellas + n);
+    cargos = cargos || []; cargos.push(dato.clave || 'delito' + Math.min(3, n));
+    pers.avisa({ x: dato.x, z: dato.z, h: dato.h });
+    if (jg.estrellas > antes) jg.toast((o.avisado ? 'Han avisado a la policía ' : '¡La policía te busca! ') + '★'.repeat(jg.estrellas));
+  }
+  const ficha = creaFicha(jg.E, jg.p, () => jg.guarda());
+  const pers = creaPersecucion({ scene: jg.scene, M: jg.M, W: jg.W, sim: jg.sim, p: jg.p, gps: jg.gps, patrulla, geoVeh, toast: m => jg.toast(m), ficha, delito: (n, o) => delito(n, o), multa: () => multa(), control: () => controlTrafico() }), polis = pers.coches;
+  function controlTrafico() {
+    if (ficha.conocido()) { jg.toast('Te han reconocido en el control'); jg.estrellas = 1; return multa(); }
+    if (!jg.E.puntos) return jg.toast(jg.ley.sanciona('sinpuntos'));
+    const a = jg.ley.alcoholemia();
+    if (a) { jg.toast('Control de alcoholemia: ' + jg.E.alcohol.toFixed(2).replace('.', ',') + ' mg/l. ' + jg.ley.sanciona(a)); if (jg.p.veh) { jg.sim.exit(true); jg.toast('Vehículo inmovilizado'); } }
+    else jg.toast('Documentación y alcoholemia en regla. Puede seguir');
+  }
+  function limpia() { jg.estrellas = 0; jg.preso = 0; cargos = null; pers.calma(); if (jg.sirena) { jg.sirena.g.gain.value = 0; } }
+  function pasoPolicia(dt, T) {
+    if (jg.p.veh && aparcados.includes(jg.p.veh)) { aparcados.splice(aparcados.indexOf(jg.p.veh), 1); delito(2, { visto: true }); }
+    jg.ley.paso(dt); jg.juegoEnMarcha = true; jg.eco.paso(dt);
+    if (jg.p.veh?.propio && jg.p.veh.dano) jg.eco.eco.veh[jg.p.veh.propio] = jg.p.veh.dano;
+    pasoEncargo(); conduciendoSinPermiso(dt);
+    const { cerca, escapado } = pers.paso(dt, T, { estrellas: jg.estrellas, dentro: jg.dentro, noche: jg.x.hora() >= 22 || jg.x.hora() < 6 });
+    if (jg.estrellas) {
+      if (escapado) { ficha.apunta(); limpia(); jg.toast('Has despistado a la policía, pero se acuerdan de tu cara'); }
+    }
+    const ac = jg.x.ac();
+    if (ac && jg.estrellas) {
+      if (!jg.sirena) { const o = ac.createOscillator(), gn = ac.createGain(); o.type = 'triangle'; gn.gain.value = 0; o.connect(gn).connect(ac.destination); o.start(); jg.sirena = { o, g: gn }; }
+      jg.sirena.o.frequency.value = 680 + 260 * (Math.sin(T * 7) > 0); jg.sirena.g.gain.value = jg.dentro ? 0 : Math.max(0, 1 - cerca / 160) * .09;
+    }
+  }
+  // conducir sin carnet: si te ve un agente, denuncia
+  let sinPermiso = 0;
+  function conduciendoSinPermiso(dt) {
+    sinPermiso -= dt; const v = jg.p.veh; if (sinPermiso > 0 || jg.estrellas || !v) return;
+    const falta = jg.p.mode === 'car' ? (v.type === 'patin' ? null : esMoto(v.type) ? 'moto' : 'coche') : jg.p.mode === 'boat' ? 'barco' : jg.p.mode === 'plane' ? 'avion' : null;
+    if (!falta || jg.eco.carnet(falta) || v.viaje || Math.abs(jg.p.v) < 3) return;
+    sinPermiso = 5; if (pers.coches.some(c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z) < 18)) { sinPermiso = 180; delito(1, { visto: true, clave: 'sinpermiso' }); jg.toast('Conducías sin carnet'); }
+  }
+  function pasoEncargo() {
+    if (jg.curro?.tipo !== 'encargo' || Math.hypot(jg.curro.x - jg.p.x, jg.curro.z - jg.p.z) > 8) return;
+    if (!jg.curro.fase) { Object.assign(jg.curro, { fase: 1, x: jg.curro.origen.x, z: jg.curro.origen.z }); jg.gps.pon(jg.curro.x, jg.curro.z, jg.curro.origen.n, jg.p); jg.toast('Hecho. Vuelve a cobrar'); }
+    else { const c = jg.curro; jg.curro = null; jg.gps.quita(); c.hecho(); jg.cobra(c.paga, c.titulo.split(':')[0]); }
+  }
+  function multa() {
+    // lo leve es una multa en el sitio; lo grave acaba en la comisaria de los Mossos
+    const L = cargos || ['delito1'], grave = esGrave(L), textos = [...new Set(L)].map(c => jg.ley.sanciona(c));
+    ficha.borra(); limpia(); jg.guarda();
+    const q = grave ? jg.mossos : jg.comisaria(); jg.funde(() => { aCasa(q); jg.toast('Detenido. ' + textos.join(' · ') + ' · Sales de ' + q.n); });
+  }
+  function interrumpe() { // antes de saltar a otro sitio
+    if (jg.dentro) jg.sal(); if (jg.transito.via) { if (!jg.transito.via.esperando) jg.baja(); else jg.transito.deja(); } jg.esperando = null; if (jg.curro && (jg.curro.tipo === 'bus' || jg.curro.tipo === 'tram')) jg.curro = null;
+  }
+  function aCasa(h = jg.cercana()) { interrumpe(); if (jg.p.veh) jg.sim.exit(true); jg.x.viaja(h.x, h.z); jg.enLaPuerta(h); jg.vista.pitch = .12; }
+  function alHospital() { const q = jg.centro(), n = cobroHospital(jg.E.dinero); jg.E.dinero -= n; limpia(); jg.guarda(); aCasa(q); jg.toast('Te han atendido en ' + q.n + (n ? ' · ' + n + ' €' : '')); }
+
+  return { delito, ficha, pers, polis, pasoPolicia, multa, interrumpe, aCasa, alHospital };
+}

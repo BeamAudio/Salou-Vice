@@ -1,9 +1,11 @@
+import { avanzaRuta } from './world/rutas.js';
+import { azar } from './core/semilla.js';
 // Conductores: seguimiento del coche de delante (modelo IDM), semaforos, rotondas, prioridad en los cruces, pasos de
 // peatones y tipos de conductor. Sim crea y retira los coches; aqui se conducen.
 import { esMoto } from './flota.js';
 import { angDiff } from './angulo.js';
 
-const rnd = Math.random;
+const rnd = () => azar.flujo('trafico')();
 // v: fraccion del limite; T: segundos de distancia; a: aceleracion; b: frenada comoda
 const TIPOS = {
   vecino: { v: 1, T: 1.3, a: 2.2, b: 3 }, turista: { v: .8, T: 1.9, a: 1.6, b: 3.5 }, prisas: { v: 1.18, T: .9, a: 3.2, b: 4.2, ambar: true },
@@ -135,7 +137,7 @@ export function creaTrafico(M, red) {
       while (c.s > c.e.len) {
         const resto = c.s - c.e.len, nodo = fin(c), s2 = c.sig;
         if (!s2) { c.dead = true; break; }
-        c.e = s2.e; c.dir = s2.dir; c.s = resto; c.cruzado = nodo; c.cruce = undefined; c.sig = sim.sigue(c);
+        c.e = s2.e; c.dir = s2.dir; c.s = resto; c.cruzado = nodo; c.cruce = undefined; c.ruta = avanzaRuta(c.ruta, nodo); c.sig = sim.sigue(c);
       }
     }
   }

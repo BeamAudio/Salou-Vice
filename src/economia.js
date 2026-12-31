@@ -1,3 +1,4 @@
+import { azar } from './core/semilla.js';
 // La vida cuesta dinero: agencias, concesionarios, bancos, gasolineras y talleres en sus sitios reales (datos abiertos),
 // alquiler, hipoteca, recibos, seguros, carnets, empleos y negocios. Los nombres son reales; ofertas, precios y personal
 // son del juego. Referencias (Salou 2026): venta ~2.500 €/m², alquiler de un piso ~800 €/mes. Para que se pueda jugar,
@@ -145,7 +146,7 @@ export function creaEconomia(x) {
     eco.sinSeguro = E.garaje.filter(t => SEGURO[t] && !paga(SEGURO[t])); if (eco.sinSeguro.length) avisos.push('Sin seguro: no puedes sacar esos vehículos');
     if (eco.mes % 12 === 0) for (const t of E.garaje) if (SEGURO[t] && t !== 'patin') paga(45); // ITV anual
     if (eco.prestamo) { const n = Math.min(eco.prestamo, Math.max(60, Math.round(eco.prestamo / 8))); if (paga(n)) eco.prestamo -= n; else eco.prestamo -= n; }
-    for (const q of eco.negocios) { const n = Math.round(q.base * (alta_ > 1 ? 1.5 : alta_ < 1 ? .35 : 1) * (.7 + Math.random() * .6) - q.base * .35); if (n >= 0) { E.dinero += n; entra += n; } else paga(-n); }
+    for (const q of eco.negocios) { const n = Math.round(q.base * (alta_ > 1 ? 1.5 : alta_ < 1 ? .35 : 1) * (.7 + azar.flujo('economia')() * .6) - q.base * .35); if (n >= 0) { E.dinero += n; entra += n; } else paga(-n); }
     guarda();
     toast('Fin de mes: ingresos ' + entra + ' €, pagos ' + sale + ' €' + (avisos.length ? ' · ' + avisos[0] : '') + (E.deuda ? ' · debes ' + E.deuda + ' €' : ''));
   }
@@ -162,7 +163,7 @@ export function creaEconomia(x) {
       // gasolina: se gasta con la distancia; sin ella el motor no tira
       const v = p.veh;
       if (p.mode === 'car' && v && v.type !== 'patin' && !v.viaje) {
-        const d = Math.min(60, Math.hypot(p.x - xa, p.z - za)); v.gas = Math.max(0, (v.gas ?? (v.propio ? eco.gas[v.propio] ?? 100 : 45 + Math.random() * 55)) - d / 250);
+        const d = Math.min(60, Math.hypot(p.x - xa, p.z - za)); v.gas = Math.max(0, (v.gas ?? (v.propio ? eco.gas[v.propio] ?? 100 : 45 + azar.flujo('economia')() * 55)) - d / 250);
         if (v.propio) eco.gas[v.propio] = v.gas;
         if (v.gas <= 0) { p.v *= Math.max(0, 1 - dt * 1.5); if ((aviso -= dt) < 0) { aviso = 20; toast('Sin gasolina'); } } else if (v.gas < 12 && (aviso -= dt) < 0) { aviso = 60; toast('Queda poca gasolina'); }
       }

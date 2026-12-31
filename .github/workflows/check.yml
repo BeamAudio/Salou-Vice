@@ -1,0 +1,17 @@
+# En cada envio: pruebas de logica, construccion del juego y presupuesto de tamano.
+# Las pruebas en navegador (npm run test:browser) se ejecutan a mano: necesitan Chromium.
+name: check
+on: [push]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node tests/presupuesto.mjs

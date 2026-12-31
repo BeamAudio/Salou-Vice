@@ -1,0 +1,92 @@
+// Vehiculo como cuerpo rigido: cuatro ruedas con muelle, amortiguador y neumatico con agarre limitado.
+// El giro, el balanceo, el cabeceo y el derrape salen de las fuerzas; aqui no hay movimientos escritos.
+import { rota, suma, resta, por, punto, cruz, qy } from './mat.js';
+
+// masa (kg), media anchura, media altura, medio largo, motor (m/s2), punta (m/s), frenada (m/s2), agarre
+export const VEHICULOS = {
+  sedan: [1400, .9, .55, 2.25, 6.5, 50, 10, 1.15], hatch: [1150, .88, .55, 1.95, 6, 44, 10, 1.1], suv: [1900, .98, .7, 2.3, 5.8, 44, 9.5, 1.05],
+  van: [2400, 1, .95, 2.6, 4.2, 34, 8, .95], sport: [1350, .95, .48, 2.2, 9, 64, 12, 1.4], bus: [11000, 1.25, 1.35, 6, 2.6, 27, 6, .85],
+};
+const RUEDA = .33, REPOSO = .32, G = 9.81;
+
+export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
+  const [masa, ax, ay, az, motor, punta, freno, agarre] = VEHICULOS[tipo] || VEHICULOS.sedan;
+  const alturaCentro = RUEDA + REPOSO * .65; // centro de masas sobre el suelo en reposo
+  const cuerpo = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + alturaCentro, z).setRotation(qy(h))
+    .setLinvel(Math.sin(h) * v, 0, Math.cos(h) * v).setAngularDamping(.6).setCanSleep(false).setCcdEnabled(true));
+  // caja de la carroceria por encima de las ruedas; la masa se pone baja, como en un coche de verdad
+  const colision = R.ColliderDesc.cuboid(ax, ay * .75, az).setTranslation(0, ay * .45, 0).setFriction(.4).setRestitution(.15)
+    .setMassProperties(masa, { x: 0, y: -ay * .55, z: 0 },
+      { x: masa / 3 * (ay * ay + az * az), y: masa / 3 * (ax * ax + az * az), z: masa / 3 * (ax * ax + ay * ay) }, { x: 0, y: 0, z: 0, w: 1 });
+  world.createCollider(colision, cuerpo);
+  const ruedas = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([l, d]) => ({ local: { x: l * ax * .85, y: 0, z: d * az * .68 }, delantera: d > 0, suelo: false }));
+  const mandos = { gas: 0, freno: 0, giro: 0, mano: false }; // giro: -1..1, positivo gira hacia +h
+  let volante = 0;
+
+  function fuerzas(dt, suelo) {
+    const q = cuerpo.rotation(), c = cuerpo.translation(), com = cuerpo.worldCom(), lin = cuerpo.linvel(), ang = cuerpo.angvel();
+    const delante = rota(q, { x: 0, y: 0, z: 1 }), arriba = rota(q, { x: 0, y: 1, z: 0 }), vel = punto(lin, delante);
+    const tope = .6 / (1 + Math.abs(vel) / 14); // a mas velocidad, menos angulo de rueda
+    volante += Math.max(-3 * dt, Math.min(3 * dt, mandos.giro * tope - volante));
+    const m4 = masa / 4, k = m4 * G / (REPOSO * .35), amort = 2 * Math.sqrt(k * m4) * .45;
+    for (const r of ruedas) {
+      const eje = suma(c, rota(q, r.local)), piso = suelo(eje.x, eje.z, eje.y);
+      const comp = piso + RUEDA + REPOSO - eje.y;
+      r.suelo = comp > 0 && arriba.y > .3; r.alto = eje.y - Math.max(0, REPOSO - Math.max(0, comp));
+      if (!r.suelo) continue;
+      const contacto = { x: eje.x, y: Math.min(eje.y, piso), z: eje.z };
+      const brazo = resta(contacto, com), vp = suma(lin, cruz(ang, brazo));
+      const fn = Math.max(0, k * Math.min(comp, REPOSO * 1.6) - amort * vp.y);
+      cuerpo.applyImpulseAtPoint({ x: 0, y: fn * dt, z: 0 }, eje, true);
+      const a = r.delantera ? volante : 0;
+      let fx = delante.x, fz = delante.z; const n = Math.hypot(fx, fz) || 1; fx /= n; fz /= n;
+      const cs = Math.cos(a), sn = Math.sin(a), rx = fx * cs + fz * sn, rz = fz * cs - fx * sn; // rumbo de la rueda
+      const vl = vp.x * rx + vp.z * rz, vt = vp.x * rz - vp.z * rx; // a lo largo y de lado
+      let fl = 0;
+      if (mandos.gas > 0 && !r.delantera) fl += mandos.gas * motor * masa / 2 * Math.max(0, 1 - vl / punta);
+      if (mandos.freno > 0) {
+        if (vl > .6) fl -= Math.min(mandos.freno * freno * m4, vl * m4 / dt);
+        else if (!r.delantera) fl -= mandos.freno * motor * masa / 4 * Math.max(0, 1 + vl / 8); // marcha atras
+      }
+      fl -= vl * m4 * .03 + (mandos.gas || mandos.freno ? 0 : Math.max(-1, Math.min(1, vl * 2)) * m4 * .5);
+      let ft = -vt * m4 * 9; // el neumatico se opone a irse de lado
+      const limite = agarre * fn * (mandos.mano && !r.delantera ? .35 : 1), total = Math.hypot(fl, ft);
+      if (total > limite) { fl *= limite / total; ft *= limite / total; }
+      // la fuerza lateral se aplica algo por encima del suelo: el coche balancea sin volcar a la primera
+      cuerpo.applyImpulseAtPoint({ x: rx * fl * dt, y: 0, z: rz * fl * dt }, { x: contacto.x, y: contacto.y + .25, z: contacto.z }, true);
+      cuerpo.applyImpulseAtPoint({ x: rz * ft * dt, y: 0, z: -rx * ft * dt }, { x: contacto.x, y: contacto.y + (com.y - contacto.y) * .7, z: contacto.z }, true);
+    }
+    // carroceria contra el terreno (saltos, vuelcos): el terreno no es un colisionador, empuja como un muelle
+    for (const [i, j] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) for (const alto of [0, ay * 1.2]) {
+      const p = suma(c, rota(q, { x: i * ax, y: alto, z: j * az })), hondo = suelo(p.x, p.z, c.y) - p.y;
+      if (hondo <= 0) continue;
+      const vp = suma(lin, cruz(ang, resta(p, com)));
+      cuerpo.applyImpulseAtPoint(por({ x: -vp.x * m4 * 2, y: Math.max(0, hondo * m4 * 60 - vp.y * m4 * 8), z: -vp.z * m4 * 2 }, dt), p, true);
+    }
+  }
+  return {
+    cuerpo, mandos, ruedas, masa, alturaCentro, fuerzas,
+    get volante() { return volante; },
+    estado() {
+      const q = cuerpo.rotation(), c = cuerpo.translation(), v = cuerpo.linvel();
+      const f = rota(q, { x: 0, y: 0, z: 1 }), o = rota(q, { x: 0, y: alturaCentro * -1, z: 0 }), lado = rota(q, { x: 1, y: 0, z: 0 });
+      return {
+        x: c.x + o.x, y: c.y + o.y, z: c.z + o.z, h: Math.atan2(f.x, f.z), pitch: -Math.asin(Math.max(-1, Math.min(1, f.y))),
+        roll: Math.asin(Math.max(-1, Math.min(1, lado.y))), vx: v.x, vy: v.y, vz: v.z, v: punto(v, f),
+      };
+    },
+    quita() { world.removeRigidBody(cuerpo); },
+  };
+}
+
+// conductor automatico: decide volante, gas y freno para perseguir un punto a una velocidad. El coche hace el resto.
+export function conduce(coche, meta, velocidad) {
+  const e = coche.estado();
+  let d = Math.atan2(meta.x - e.x, meta.z - e.z) - e.h;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  const dv = velocidad - e.v;
+  coche.mandos.giro = Math.max(-1, Math.min(1, d * 2.2));
+  coche.mandos.gas = velocidad > .3 && dv > 0 ? Math.min(1, dv * .5) : 0;
+  coche.mandos.freno = dv < -.8 || (velocidad <= .3 && e.v > .2) ? Math.min(1, -dv * .25 + .1) : 0;
+  return e;
+}

@@ -1,3 +1,6 @@
+import { interceptar, sector, embestida } from './tacticas.js';
+import { azar } from './core/semilla.js';
+import { ahoraMs } from './core/reloj.js';
 // La policia como en la calle. Cada pueblo tiene su Policia Local y los Mossos d'Esquadra cubren todo el mapa. Las
 // patrullas existen siempre y se mueven aunque no las veas. Solo saben lo que alguien ve: un agente al momento, un
 // testigo cuando llama al 112. Persiguen, se relevan al cambiar de municipio, cortan el paso, bajan del coche para
@@ -18,7 +21,7 @@ const ZONAS = [ // nombre, pueblo, lat, lon, radio, coches
 const FIJOS = [['el Karting Salou', ...geo(41.09201, 1.1296)], ['la plaza de Europa', ...geo(41.0770, 1.1440)]];
 const VER = 380, RESPONDEN = [0, 2, 3, 5], MEMORIA = 600e3;
 const CONO = new THREE.ConeGeometry(.2, .6, 10), NARANJA = new THREE.MeshLambertMaterial({ color: '#ff6a13' });
-const rnd = Math.random;
+const rnd = () => azar.flujo('policia')();
 
 export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, toast, ficha, delito, multa, control }) {
   const zonas = ZONAS.map(([n, pueblo, lat, lon, r, coches]) => { const [x, z] = geo(lat, lon); return { n, pueblo, mossos: !pueblo, x, z, r, coches }; });
@@ -58,6 +61,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   function decide(c, dt, d, estrellas) {
     if (c.modo === 'persigue') {
       if (c.bajados) return [null, null, 0]; // con los agentes fuera, el coche espera
+      if (c.visto && d < 14 && estrellas >= 3 && p.mode === 'car' && Math.abs(p.v) > 8) { c.ruta = null; const o = embestida(p, c); return [o.x, o.z, Math.min(28, Math.abs(p.v) + 4)]; }
       if (c.visto && d < 45) { c.ruta = null; const a = Math.min(1.2, d / 22) * p.v; return [p.x + Math.sin(p.h) * a, p.z + Math.cos(p.h) * a, p.mode === 'foot' ? 9 : Math.max(11, Math.min(25, Math.abs(p.v) * 1.02 + 1 + estrellas * .5))]; }
       if ((c.t -= dt) < 0 || !c.ruta) { c.t = 1.2; rutaA(c, ultima.x, ultima.z, true); }
       return [null, null, 13 + estrellas];
@@ -65,14 +69,14 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     if (c.modo === 'corta' || c.modo === 'bloqueo') { // adelantarse por donde va y, con tres estrellas, cruzar el coche en la calle
       if (c.cruzado) return [null, null, 0];
       if ((c.t -= dt) < 0 || !c.ruta) {
-        c.t = 2.5; const a = c.modo === 'bloqueo' ? 260 : 110, q = gps.cerca(ultima.x + Math.sin(ultima.h) * a, ultima.z + Math.cos(ultima.h) * a); if (q) { c.punto = q; rutaA(c, q.x, q.z, true); }
+        c.t = 2.5; const o = interceptar(ultima, c, 17, c.modo === 'bloqueo' ? 120 : 0), q = gps.cerca(o.x, o.z); if (q) { c.punto = q; rutaA(c, q.x, q.z, true); }
       }
       if (c.modo === 'bloqueo' && c.punto && llego(c, c.punto.x, c.punto.z, 12) && d > 40) { const q = c.punto; c.x = q.x; c.z = q.z; c.h = Math.atan2(q.dx, q.dz) + Math.PI / 2; c.v = 0; c.cruzado = true; toast('Han cortado la calle más adelante'); }
       return [null, null, 17];
     }
     if (c.modo === 'aviso') { if ((c.t -= dt) < 0 || !c.ruta) { c.t = 3; rutaA(c, ultima.x, ultima.z, true); } if (llego(c, ultima.x, ultima.z, 30)) { c.modo = 'busca'; c.ruta = null; } return [null, null, 13]; }
     if (c.modo === 'busca') { // cuanto mas tiempo pasa, mas lejos buscan, hacia donde iba
-      if (!c.ruta || llego(c, ...c.meta, 18) || (c.t -= dt) < 0) { c.t = 14; const lejos = Math.min(500, sinVer * 7), q = calle(ultima.x + Math.sin(ultima.h) * lejos, ultima.z + Math.cos(ultima.h) * lejos, 120 + lejos * .5); if (q) rutaA(c, q.x, q.z, true); }
+      if (!c.ruta || llego(c, ...c.meta, 18) || (c.t -= dt) < 0) { c.t = 14; const o = sector(ultima, sinVer, Math.max(0, coches.filter(q => q.modo === 'busca').indexOf(c))), q = calle(o.x, o.z, 60 + sinVer); if (q) rutaA(c, q.x, q.z, true); }
       return [null, null, 9];
     }
     if (c.modo === 'control') {
@@ -100,6 +104,20 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     else { c.v += Math.max(-26 * dt, Math.min((c.modo === 'patrulla' ? 2.5 : 5) * dt, quiere - c.v)); c.h += Math.max(-3.4 * dt, Math.min(3.4 * dt, err * Math.min(1, dt * 7))) * Math.min(1, Math.abs(c.v) / 3); }
     const ax = c.x, az = c.z; c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt; M.collide(c, 1.15);
     if (quiere > 5 && c.atras <= 0 && Math.hypot(c.x - ax, c.z - az) < 1.5 * dt) { if ((c.atasco += dt) > .9) { c.atasco = 0; c.atras = .9; c.ruta = null; } } else c.atasco = Math.max(0, c.atasco - dt);
+  }
+
+  // cerca del jugador la patrulla es un cuerpo fisico que persigue lo que decide su conductor (c.x, c.z, c.h, c.v)
+  function cuerpoPatrulla(c, d) {
+    const F = sim.fis; if (!F) return false;
+    if (!c.fis) { if (d > F.CERCA || F.libres().coches < 1) return false; c.fis = F.coche('suv', c.x, c.z, c.h, c.v); }
+    let e = c.fis.estado();
+    const lejos = Math.hypot(c.x - e.x, c.z - e.z);
+    if (lejos > 25) { F.quitaCoche(c.fis); c.fis = null; return false; } // recolocada por el despachador
+    if (lejos > 7) { c.x = e.x; c.z = e.z; c.h = e.h; c.v = e.v; }        // un choque la ha sacado de su trayectoria
+    const falta = (c.x - e.x) * Math.sin(c.h) + (c.z - e.z) * Math.cos(c.h);
+    F.conduce(c.fis, { x: c.x + Math.sin(c.h) * (c.v < 0 ? -5 : 5), z: c.z + Math.cos(c.h) * (c.v < 0 ? -5 : 5) }, c.v + Math.max(-3, Math.min(4, falta * .8)));
+    c.y = e.y; c.mesh.position.set(e.x, e.y + .05, e.z); c.mesh.rotation.order = 'YXZ'; c.mesh.rotation.set(e.pitch, e.h, e.roll);
+    return true;
   }
 
   // ---- agentes a pie
@@ -140,13 +158,13 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     return L.filter(Boolean);
   }
   function nuevoControl() {
-    const turno = Math.floor(Date.now() / TURNO); let puesto = false;
+    const turno = Math.floor(ahoraMs() / TURNO); let puesto = false;
     for (const sitio of sitiosDelTurno(turno)) {
       if (controles.some(k => Math.hypot(k.x - sitio.x, k.z - sitio.z) < 250) || Math.hypot(sitio.x - p.x, sitio.z - p.z) < 90) continue;
       let c = null, bd = 1e9; const pueblo = municipio(sitio.x, sitio.z);
       for (const o of coches) { const d = Math.hypot(o.x - sitio.x, o.z - sitio.z); if (o.modo === 'patrulla' && (o.zona.mossos || o.zona.pueblo === pueblo) && d < bd) { c = o; bd = d; } }
       if (!c) continue;
-      const k = { ...sitio, turno, coche: c, vida: ((turno + 1) * TURNO - Date.now()) / 1000, montado: false, parado: 0, dentro: false, hecho: false, conos: [] }; controles.push(k); c.control = k; c.modo = 'control'; c.ruta = null; puesto = true;
+      const k = { ...sitio, turno, coche: c, vida: ((turno + 1) * TURNO - ahoraMs()) / 1000, montado: false, parado: 0, dentro: false, hecho: false, conos: [] }; controles.push(k); c.control = k; c.modo = 'control'; c.ruta = null; puesto = true;
     }
     return puesto;
   }
@@ -195,7 +213,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
           const frente = ((p.x - c.x) * Math.sin(c.h) + (p.z - c.z) * Math.cos(c.h)) / (d || 1);
           c.visto = !escondido && d < (estrellas ? 120 : 60) && (estrellas || d < 12 || frente > .25) && veo(c.x, c.z, p.x, p.z); }
         // buscado: te reconocen por la ropa o el vehiculo que dieron, o si te tienen encima
-        if (estrellas && c.visto && (d < 15 || !ultima || ficha.coincide(ultima.desc) || vistos)) { if (c.control) quitaControl(c.control); if (c.modo !== 'corta' && c.modo !== 'bloqueo') c.modo = 'persigue'; if (c.cruzado && d > 25) c.cruzado = false; if (c.cruzado === false && c.modo === 'bloqueo') c.modo = 'persigue'; ultima = { x: p.x, z: p.z, h: p.h, desc: descripcion() }; visto = vistos = true; }
+        if (estrellas && c.visto && (d < 15 || !ultima || ficha.coincide(ultima.desc) || vistos)) { if (c.control) quitaControl(c.control); if (c.modo !== 'corta' && c.modo !== 'bloqueo') c.modo = 'persigue'; if (c.cruzado && d > 25) c.cruzado = false; if (c.cruzado === false && c.modo === 'bloqueo') c.modo = 'persigue'; ultima = { x: p.x, z: p.z, h: p.h, vx: p.vx || 0, vz: p.vz || 0, desc: descripcion() }; visto = vistos = true; }
         else if (c.modo === 'persigue' && !c.bajados) { c.modo = 'busca'; c.ruta = null; }
         conduce(c, dt, d, estrellas);
         // los agentes bajan cuando vas a pie o estas parado
@@ -207,11 +225,14 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         }
         if (d < VER && !c.mesh) { c.mesh = sim.mesh(geoVeh('suv', c.zona.mossos ? '#dfe4ee' : '#f4f6f8', 1), null, 1); c.parpadea = patrulla(c.mesh, c.zona.pueblo, 1, c.zona.mossos); }
         else if (d > VER + 40 && c.mesh) { scene.remove(c.mesh); c.mesh = null; }
+        if (c.fis && (!c.mesh || d > (sim.fis?.CERCA ?? 45) + 15)) { sim.fis.quitaCoche(c.fis); c.fis = null; }
         if (!c.mesh) continue;
         for (const o of coches) if (o !== c) { const ex = c.x - o.x, ez = c.z - o.z, e = Math.hypot(ex, ez); if (e < 3.6 && e > .01 && !c.control?.montado) { c.x += ex / e * (3.6 - e) * .5; c.z += ez / e * (3.6 - e) * .5; } }
         const min = p.mode === 'foot' ? 1.9 : 3.2;
         if (!escondido && d < min && d > .01) { const ex = (p.x - c.x) / d, ez = (p.z - c.z) / d; p.x += ex * (min - d) * .7; p.z += ez * (min - d) * .7; if (p.mode === 'car' && Math.abs(c.v - p.v) > 5) p.v *= .75; c.v *= .6; }
-        c.y = W.groundY(c.x, c.z); c.mesh.position.set(c.x, c.y + .05, c.z); c.mesh.rotation.y = c.h;
+        if (cuerpoPatrulla(c, d)) c.parpadea(T, ['persigue', 'aviso', 'busca', 'corta', 'bloqueo'].includes(c.modo) || !!c.control?.montado);
+        if (c.fis) continue;
+        c.y = W.groundY(c.x, c.z, c.h); c.mesh.position.set(c.x, c.y + .05, c.z); c.mesh.rotation.set(0, c.h, 0);
         c.parpadea(T, ['persigue', 'aviso', 'busca', 'corta', 'bloqueo'].includes(c.modo) || !!c.control?.montado);
       }
       pasoAgentes(dt, estrellas, noche, escondido);
@@ -249,7 +270,8 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       let escapado = false;
       if (estrellas) {
         if (visto) { sinVer = 0; avisado = false; }
-        else { sinVer += dt; if (vistos && sinVer > 3 && !avisado) { avisado = true; toast('Te han perdido de vista: no asomes'); } escapado = sinVer > (vistos ? 25 + estrellas * 8 : 60); }
+        else { sinVer += dt; if (vistos && sinVer > 3 && !avisado) { avisado = true; toast('Te han perdido de vista: no asomes'); } // si aun no le han visto y hay patrullas de camino, se espera a que lleguen (con un tope)
+          escapado = sinVer > (vistos ? 25 + estrellas * 8 : coches.some(c => c.modo === 'aviso') ? 240 : 60); }
       }
       return { cerca, escapado, preso };
     },
@@ -260,10 +282,10 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
 export function creaFicha(E, p, guarda) {
   const veh = () => p.mode === 'car' && p.veh ? p.veh.type + p.veh.color : null;
   return {
-    apunta() { E.fichado = { hasta: Date.now() + MEMORIA, look: p.look, veh: veh() }; guarda(); },
+    apunta() { E.fichado = { hasta: ahoraMs() + MEMORIA, look: p.look, veh: veh() }; guarda(); },
     borra() { if (E.fichado) { delete E.fichado; guarda(); } },
-    conocido() { return !!E.fichado && Date.now() < E.fichado.hasta; },
+    conocido() { return !!E.fichado && ahoraMs() < E.fichado.hasta; },
     coincide(d) { return !d || d.look === p.look || !!d.veh && d.veh === veh(); },
-    reconoce(d) { const f = E.fichado; if (!f || Date.now() > f.hasta) return false; return f.veh && f.veh === veh() ? d < 35 : d < (f.look === p.look ? 18 : 7); },
+    reconoce(d) { const f = E.fichado; if (!f || ahoraMs() > f.hasta) return false; return f.veh && f.veh === veh() ? d < 35 : d < (f.look === p.look ? 18 : 7); },
   };
 }

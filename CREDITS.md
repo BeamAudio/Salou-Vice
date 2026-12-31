@@ -9,5 +9,6 @@
 - People: Microsoft Rocketbox (MIT).
 - Sports car: "Car Concept", Eric Chadwick / Darmstadt Graphics Group (CC BY 4.0).
 - Ground textures: Poly Haven and ambientCG (CC0).
+- Physics engine: Rapier (Apache-2.0), https://rapier.rs
 
 The in-game credits screen is the fuller list. No licence has been chosen yet for the project's own code.

@@ -1,0 +1,223 @@
+// Dibujo de calles, aceras, bordes y escaparates. Son metodos de World (this).
+import { CARCOL, CARTYPES } from '../flota.js';
+import { hash } from '../map.js';
+import { casco } from '../casas.js';
+import { muro, verja, seto, farola } from '../calle.js';
+import { GB, flat, col, CURB, TAPA, REVOCO, PIED, LADRI, dentroP, AMAR } from './base.js';
+
+export const CALLES = {
+  line(gb, ax, az, bx, bz, w, dy) {
+    const M = this.M, l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l * w / 2, nz = (bx - ax) / l * w / 2;
+    const ya = M.H(ax, az) + dy, yb = M.H(bx, bz) + dy;
+    flat(gb, [[ax + nx, ya, az + nz], [ax - nx, ya, az - nz], [bx - nx, yb, bz - nz], [bx + nx, yb, bz + nz]], p => [[p[0] / 2, p[2] / 2]]);
+  },
+  // lo que sostiene una calzada levantada, solo en los bordes de fuera: talud de hierba en los accesos,
+  // y en el vano canto y pretil de hormigon, barandilla y pilares
+  obraPuente(G, e, Q, tablero) {
+    const M = this.M, borde = e.hw + .2, blanco = [1, 1, 1], METAL = [.16, .18, .2];
+    // cara con textura: cuatro esquinas, normal hacia fuera y coordenadas en metros
+    const cara = (g, v, nx, ny, nz, uv, extra = []) => {
+      const id = v.map((p, k) => g.v(p[0], p[1], p[2], nx, ny, nz, uv[k], ...extra));
+      const [a, b, c] = v, cx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), cy = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), cz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      if (cx * nx + cy * ny + cz * nz >= 0) { g.tri(id[0], id[1], id[2]); g.tri(id[0], id[2], id[3]); } else { g.tri(id[0], id[2], id[1]); g.tri(id[0], id[3], id[2]); }
+    };
+    const muro = (p, q, y0p, y0q, y1p, y1q, nx, nz, s0, s1) => cara(G.obra, [[p[0], y0p, p[1]], [q[0], y0q, q[1]], [q[0], y1q, q[1]], [p[0], y1p, p[1]]], nx, 0, nz, [[s0 / 4, y0p / 4], [s1 / 4, y0q / 4], [s1 / 4, y1q / 4], [s0 / 4, y1p / 4]]);
+    let recorrido = 0;
+    for (let i = 0; i + 1 < Q.length; i++) {
+      const a = Q[i], b = Q[i + 1], ta = tablero(a), tb = tablero(b);
+      if (ta == null && tb == null) continue;
+      const ya = Math.max(ta ?? -1e9, M.H(a.x, a.z)), yb = Math.max(tb ?? -1e9, M.H(b.x, b.z)), sobra = Math.max(ya - M.H(a.x, a.z), yb - M.H(b.x, b.z));
+      if (sobra < .15) continue;
+      recorrido += b.s - a.s;
+      for (const lado of [-1, 1]) {
+        const xa = a.x + a.mx * lado * borde, za = a.z + a.mz * lado * borde, xb = b.x + b.mx * lado * borde, zb = b.z + b.mz * lado * borde;
+        let vecina = false; // entre dos calzadas vecinas no va nada
+        for (let d = 2.2; d <= 8 && !vecina; d += .8) vecina = M.puente(a.x + a.mx * lado * (borde + d), a.z + a.mz * lado * (borde + d), a.dx, a.dz) != null;
+        if (vecina) continue;
+        const nx = a.mx * lado, nz = a.mz * lado;
+        if (sobra < 3.5) { // talud: baja en pendiente hasta el terreno
+          const da = Math.max(0, ya - M.H(xa, za)) * 1.4 + .3, db = Math.max(0, yb - M.H(xb, zb)) * 1.4 + .3;
+          const pa = [xa + a.mx * lado * da, za + a.mz * lado * da], pb = [xb + b.mx * lado * db, zb + b.mz * lado * db];
+          cara(G.talud, [[pa[0], M.H(pa[0], pa[1]) - .15, pa[1]], [pb[0], M.H(pb[0], pb[1]) - .15, pb[1]], [xb, yb + .02, zb], [xa, ya + .02, za]], nx * .55, .83, nz * .55,
+            [[pa[0] / 4, pa[1] / 4], [pb[0] / 4, pb[1] / 4], [xb / 4, zb / 4], [xa / 4, za / 4]]);
+          continue;
+        }
+        const p = [xa, za], q = [xb, zb], pi = [xa - nx * .3, za - nz * .3], qi = [xb - nx * .3, zb - nz * .3];
+        muro(p, q, ya - 1.1, yb - 1.1, ya + .65, yb + .65, nx, nz, a.s, b.s); // canto y pretil, de una pieza
+        muro(pi, qi, ya, yb, ya + .65, yb + .65, -nx, -nz, a.s, b.s);
+        cara(G.obra, [[p[0], ya + .65, p[1]], [q[0], yb + .65, q[1]], [qi[0], yb + .65, qi[1]], [pi[0], ya + .65, pi[1]]], 0, 1, 0, [[a.s / 4, 0], [b.s / 4, 0], [b.s / 4, .08], [a.s / 4, .08]]);
+        // barandilla: pasamanos y un montante en cada paso
+        const mx = [p[0] - nx * .15, p[1] - nz * .15], nx1 = [q[0] - nx * .15, q[1] - nz * .15];
+        cara(G.col, [[mx[0], ya + 1.02, mx[1]], [nx1[0], yb + 1.02, nx1[1]], [nx1[0], yb + 1.1, nx1[1]], [mx[0], ya + 1.1, mx[1]]], nx, 0, nz, [METAL, METAL, METAL, METAL]);
+        const t = [b.dx * .04, b.dz * .04];
+        cara(G.col, [[mx[0] - t[0], ya + .65, mx[1] - t[1]], [mx[0] + t[0], ya + .65, mx[1] + t[1]], [mx[0] + t[0], ya + 1.05, mx[1] + t[1]], [mx[0] - t[0], ya + 1.05, mx[1] - t[1]]], nx, 0, nz, [METAL, METAL, METAL, METAL]);
+        // cara de abajo del tablero
+        cara(G.obra, [[xa, ya - 1.1, za], [xb, yb - 1.1, zb], [b.x, yb - 1.1, b.z], [a.x, ya - 1.1, a.z]], 0, -1, 0, [[a.s / 4, 0], [b.s / 4, 0], [b.s / 4, borde / 4], [a.s / 4, borde / 4]]);
+      }
+      // pilares bajo los vanos altos, sin ponerlos en mitad de otra calle
+      if (sobra > 3.5 && recorrido > 18 && !M.insideRoad(b.x, b.z, e, 1)) {
+        recorrido = 0;
+        const h = M.H(b.x, b.z) - .3, ux = b.mx * Math.min(2.4, e.hw * .6), uz = b.mz * Math.min(2.4, e.hw * .6), vx = b.dx * .55, vz = b.dz * .55;
+        const fuste = (k, y0, y1) => {
+          const P = [[b.x - ux * k - vx, b.z - uz * k - vz], [b.x + ux * k - vx, b.z + uz * k - vz], [b.x + ux * k + vx, b.z + uz * k + vz], [b.x - ux * k + vx, b.z - uz * k + vz]];
+          for (let n = 0; n < 4; n++) { const p0 = P[n], p1 = P[(n + 1) % 4], mx = (p0[0] + p1[0]) / 2 - b.x, mz = (p0[1] + p1[1]) / 2 - b.z, l = Math.hypot(mx, mz) || 1; muro(p0, p1, y0, y0, y1, y1, mx / l, mz / l, 0, Math.hypot(p1[0] - p0[0], p1[1] - p0[1])); }
+        };
+        fuste(.75, h, yb - 1.6); fuste(1.35, yb - 1.6, yb - 1.1); // fuste y capitel
+      }
+    }
+  },
+  road(G, { e, s0, s1 }, near, put, parked, group, signed) {
+    const M = this.M, c = e.cls, hw = e.hw;
+    const n = Math.max(1, Math.ceil((s1 - s0) / 4)), S = [];
+    for (let i = 0; i <= n; i++) S.push(s0 + (s1 - s0) * i / n);
+    for (let k = 1; k < e.np - 1; k++) if (e.cum[k] > s0 + .3 && e.cum[k] < s1 - .3) S.push(e.cum[k]);
+    S.sort((a, b) => a - b);
+    const Q = S.map(s => ({ ...M.at(e, s), s }));
+    // sobre un puente la calzada usa la altura de su propia calle (src/world/puentes.js), no la del fondo del barranco
+    // algunas marcas piden puntos sin distancia a lo largo: entonces se busca el tablero por posicion
+    const tablero = q => (q.s === undefined ? M.puente?.(q.x, q.z, q.dx, q.dz) : M.puente?.eje(e, q.s)) ?? null;
+    const alto = (q, x, z) => { const t = tablero(q); return t == null ? M.H(x, z) : Math.max(t, M.H(x, z)); };
+    const pt = (q, o, dy) => { const x = q.x + q.mx * o, z = q.z + q.mz * o; return [x, alto(q, x, z) + dy, z, q.s, o]; };
+    if (c !== 10) this.obraPuente(G, e, Q, tablero);
+    // las calzadas anchas se parten tambien a lo ancho: asi el terreno no asoma por el centro
+    const ribbon = (gb, o0, o1, dy, sc) => {
+      const n = Math.max(1, Math.ceil((o1 - o0) / 3));
+      for (let i = 0; i < Q.length - 1; i++) for (let k = 0; k < n; k++) {
+        const a = o0 + (o1 - o0) * k / n, b = o0 + (o1 - o0) * (k + 1) / n;
+        flat(gb, [pt(Q[i], a, dy), pt(Q[i], b, dy), pt(Q[i + 1], b, dy), pt(Q[i + 1], a, dy)], p => [[p[3] / sc, p[4] / sc]]);
+      }
+    };
+    const disc = (gb, s, r, dy, sc) => { const q = M.at(e, s), y = Math.max(M.puente?.eje(e, s) ?? -1e9, M.H(q.x, q.z)) + dy, l = []; for (let a = 0; a < 10; a++) l.push([q.x + Math.cos(a * .6283) * r, y, q.z + Math.sin(a * .6283) * r]); flat(gb, l, p => [[p[0] / sc, p[2] / sc]]); };
+    // distancia real del borde de la calle a la fachada
+    const fachada = (q, side, o0, max) => { for (let d = .2; d <= max; d += .4) if (M.inBuilding(q.x + q.mx * side * (o0 + d), q.z + q.mz * side * (o0 + d)) >= 0) return d; return -1; };
+    if (e.eje && e.eje.peatonal) {
+      const W2 = Q.map(q => [-1, 1].map(sd => { const f = near ? fachada(q, sd, hw - 1.6, 5) : 1.6; return hw - 1.6 + (f < 0 ? 1.6 : f + .3); }));
+      for (let i = 0; i < Q.length - 1; i++) flat(G.rosa, [pt(Q[i], -W2[i][0], .06), pt(Q[i], W2[i][1], .06), pt(Q[i + 1], W2[i + 1][1], .06), pt(Q[i + 1], -W2[i + 1][0], .06)], p => [[p[4], p[3]]]);
+      if (!near) return; this.escaparate(G, e, s0, s1, put, [hw - 1.2, hw - 1.2]);
+      for (let t = Math.ceil(s0 / 15) * 15; t < s1; t += 15) { const sd = (t / 15 | 0) % 2 ? 1 : -1, q = M.at(e, t), x = q.x + q.mx * sd * 2.5, z = q.z + q.mz * sd * 2.5; if (M.inBuilding(x, z) >= 0 || M.insideRoad(x, z, e, 1) || G.evita.some(v => Math.hypot(v[0] - x, v[1] - z) < 1)) continue; put(e.eje.farola, x, M.H(x, z) + .06, z, Math.atan2(q.mz * sd, -q.mx * sd)); G.sol.push([x, z, .3]); if (hash(t + e.i) < .5) for (const d of [1.7, 2.5]) put('sillon', x + q.dx * d, M.H(x, z) + .06, z + q.dz * d, Math.atan2(-q.mx * sd, -q.mz * sd)); }
+      return;
+    }
+    if (c >= 10) {
+      const mid = M.at(e, (s0 + s1) / 2);
+      let gb = G.pave, sc = 1.6, dy = .035;
+      if (c === 10 || c === 14) { gb = G.dirt; sc = 4; dy = .03; } else if (c === 11 && M.H(mid.x, mid.z) < 7) { gb = G.prom; sc = 6; dy = .045; }
+      if (c === 13) { const v = col('#a4503f'); for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], -hw, .045), pt(Q[i], hw, .045), pt(Q[i + 1], hw, .045), pt(Q[i + 1], -hw, .045)], () => [v]); return; }
+      // dentro de una plaza ya pavimentada no se pinta otra losa encima
+      const plz = this.plz || (this.plz = [...new Set([...M.cA.values()].flat())].filter(A => A.k === 3 && A.s !== 3).map(A => { const R = A.r[0]; let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of R) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return { a, b, c, d, R, H: A.r.slice(1) }; }));
+      const enPlaza = q => plz.some(P => q.x > P.a && q.x < P.c && q.z > P.b && q.z < P.d && dentroP(q.x, q.z, P.R) && !P.H.some(h => dentroP(q.x, q.z, h)));
+      if (gb === G.dirt) ribbon(gb, -hw, hw, dy, sc); else { const en = Q.map(enPlaza); for (let i = 0; i < Q.length - 1; i++) if (!en[i] || !en[i + 1]) flat(gb, [pt(Q[i], -hw, dy), pt(Q[i], hw, dy), pt(Q[i + 1], hw, dy), pt(Q[i + 1], -hw, dy)], p => [[p[3] / sc, p[4] / sc]]); }
+      if (c === 11 && /Carles Bu[iï]gas/.test(M.names[e.name])) {
+        const losa = col('#b9aaa4'), canal = col('#45464c'), banda = (a, b, y, tono) => { for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], a, y), pt(Q[i], b, y), pt(Q[i + 1], b, y), pt(Q[i + 1], a, y)], () => [tono]); };
+        banda(-6, 6, .058, losa); banda(-1.75, -1.45, .064, canal); banda(3.05, 3.3, .064, canal);
+        if (near) for (let s = Math.ceil(s0 / 11) * 11; s < s1; s += 11) {
+          const q = M.at(e, s), n = s / 11 | 0, sd = n % 2 ? 1 : -1, pon = o => [q.x + q.mx * sd * o, q.z + q.mz * sd * o], libre = ([x, z]) => M.inBuilding(x, z) < 0;
+          if (n % 2 === 0) { const [x, z] = pon(4.4); if (libre([x, z])) { put('lampalta', x, M.H(x, z) + .06, z, Math.atan2(q.mz, -q.mx) + (sd < 0 ? Math.PI : 0), .72); G.sol.push([x, z, .15]); } }
+          else { const [x, z] = pon(5.2); if (libre([x, z])) { put('bench', x, M.H(x, z) + .06, z, Math.atan2(-q.mx * sd, -q.mz * sd)); G.sol.push([x, z, .5]); } }
+        }
+        return;
+      }
+      if (near && c === 11 && e.len > 30) for (let s = Math.ceil(s0 / 21) * 21; s < s1; s += 21) { const q = M.at(e, s), x = q.x + q.mx * (hw - .5), z = q.z + q.mz * (hw - .5); if (M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, 1)) { put(farola(M, x, z, 11), x, M.H(x, z) + .05, z, s); if (hash(e.i + s) < .4) put('bench', x + q.dx * 3, M.H(x, z) + .05, z + q.dz * 3, Math.atan2(-q.mx, -q.mz)); } }
+      return;
+    }
+    const pw = this.parkW(e);
+    ribbon(G.asph, -hw, hw + pw, .06, 6);
+    if (s0 < .1) disc(G.asph, 0, hw, .058, 6);
+    if (s1 > e.len - .1) disc(G.asph, e.len, hw, .058, 6);
+    // aceras con bordillo
+    const sw = this.sidewalkW(c), mid = M.at(e, (s0 + s1) / 2), urb = sw && M.urban(mid.x, mid.z);
+    const viejo = casco(mid.x, mid.z);
+    if (urb) for (const side of [-1, 1]) {
+      const in_ = side > 0 ? hw + pw : hw;
+      // la acera llega hasta la fachada real; si hay jardin privado, hasta su valla
+      const an = Q.map(q => { if (!near) return sw; for (let d = .3; d <= (e.eje ? 9 : 6.6); d += .45) if (M.inBuilding(q.x + q.mx * side * (in_ + d), q.z + q.mz * side * (in_ + d)) >= 0) return -d; return sw; });
+      for (let i = 0; i < Q.length - 1; i++) {
+        const a = Q[i], b = Q[i + 1], wa = Math.abs(an[i]), wb = Math.abs(an[i + 1]), mw = (wa + wb) / 2, mx = (a.x + b.x) / 2 + a.mx * side * (in_ + mw / 2), mz = (a.z + b.z) / 2 + a.mz * side * (in_ + mw / 2);
+        if (M.insideRoad(mx, mz, e, Math.min(sw, mw) / 2 - .1) || M.insideRoad(a.x + a.mx * side * (in_ + .4), a.z + a.mz * side * (in_ + .4), e, .1)) continue;
+        const A = pt(a, side * in_, .2), B = pt(b, side * in_, .2);
+        const Lq = [A, pt(a, side * (in_ + wa), .2), pt(b, side * (in_ + wb), .2), B];
+        if (e.eje && e.eje.acera) { const ros = M.rosas.some(r => Math.hypot(r[0] - mx, r[1] - mz) < 11.5); flat(ros ? G.rosa : G.losa, Lq, p => [ros ? [0, p[3]] : [Math.abs(p[4]) - in_, p[3]]]); }
+        else flat(G.pave, Lq, p => [[p[3] / 1.6, p[4] / 1.6]]);
+        flat(G.col, [pt(a, side * in_, .203), pt(a, side * (in_ + .18), .203), pt(b, side * (in_ + .18), .203), pt(b, side * in_, .203)], () => [CURB]);
+        const nx = -a.mx * side, nz = -a.mz * side;
+        G.col.quad(G.col.v(A[0], A[1] - .16, A[2], nx, 0, nz, CURB), G.col.v(B[0], B[1] - .16, B[2], nx, 0, nz, CURB), G.col.v(B[0], B[1], B[2], nx, 0, nz, CURB), G.col.v(A[0], A[1], A[2], nx, 0, nz, CURB));
+        if (near && an[i] > 0 && an[i + 1] > 0 && !viejo && c >= 3 && tablero(Q[i]) == null) this.linde(G, a, b, side, in_ + sw, put, e, i);
+      }
+    }
+    if (e.eje && e.eje.linea) for (const sd of [-1, 1]) for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1], o = sd * (hw - .28); if (M.insideRoad(a.x + a.mx * o, a.z + a.mz * o, e, .6) || M.insideRoad(b.x + b.mx * o, b.z + b.mz * o, e, .6)) continue; flat(G.pint, [pt(a, o - .06, .082), pt(a, o + .06, .082), pt(b, o + .06, .082), pt(b, o - .06, .082)], () => [AMAR]); }
+    // marcas viales
+    const dash = (o, w, len, per) => {
+      for (let t = Math.floor(s0 / per) * per; t < s1; t += per) {
+        const a = Math.max(s0, t), b = Math.min(s1, t + len); if (b - a < .3) continue;
+        for (let u = a; u < b - .01; u += 4) {
+          const p = M.at(e, u), q = M.at(e, Math.min(b, u + 4));
+          if (M.insideRoad(p.x + p.mx * o, p.z + p.mz * o, e, .3, p.dx, p.dz, true)) continue;
+          flat(G.mark, [pt(p, o - w / 2, .08), pt(p, o + w / 2, .08), pt(q, o + w / 2, .08), pt(q, o - w / 2, .08)], v => [[v[0] / 2, v[2] / 2]]);
+        }
+      }
+    };
+    if (e.eje && !e.one) dash(0, .1, 2, 5.5); if (c <= 4) { if (!e.one) dash(0, .13, c <= 2 ? 6 : 3, c <= 2 ? 8 : 7); else if (hw > 3.6) dash(0, .12, 3, 8); }
+    if (c <= 3) { dash(hw - .3, .14, 40, 40); dash(-hw + .3, .14, 40, 40); }
+    if (pw) { dash(hw, .1, 40, 40); if (near) for (let t = Math.ceil(s0 / 5.2) * 5.2; t < s1; t += 5.2) { const p = M.at(e, t); if (M.insideRoad(p.x + p.mx * (hw + 1), p.z + p.mz * (hw + 1), e, 1.2)) continue; flat(G.mark, [pt(p, hw, .08), pt(p, hw + pw - .1, .08), [...pt(p, hw + pw - .1, .08).map((v, j) => j === 0 ? v + p.dx * .1 : j === 2 ? v + p.dz * .1 : v)], [...pt(p, hw, .08).map((v, j) => j === 0 ? v + p.dx * .1 : j === 2 ? v + p.dz * .1 : v)]], v => [[v[0] / 2, v[2] / 2]]); } }
+    if (e.one && c >= 3 && near) for (let t = Math.ceil((s0 - 12) / 45) * 45 + 12; t < s1; t += 45) {
+      if (t < s0) continue; const p = M.at(e, t);
+      const q = (a, b) => [p.x + p.dx * a - p.dz * b, M.H(p.x, p.z) + .085, p.z + p.dz * a + p.dx * b];
+      flat(G.mark, [q(-1.6, -.09), q(-1.6, .09), q(.3, .09), q(.3, -.09)], v => [[v[0], v[2]]]); flat(G.mark, [q(.3, -.42), q(.3, .42), q(1.3, 0)], v => [[v[0], v[2]]]);
+    }
+    if (!urb) return;
+    // coches aparcados
+    if (pw) for (let t = Math.ceil((s0 - 2.6) / 5.2) * 5.2 + 2.6; t < s1; t += 5.2) {
+      if (t < s0 || hash(e.i * 13.7 + t) > .8) continue;
+      const p = M.at(e, t), o = hw + pw / 2, x = p.x + p.mx * o, z = p.z + p.mz * o;
+      if (t < 5 || t > e.len - 5 || M.insideRoad(x, z, e, 2) || M.inBuilding(x, z) >= 0) continue;
+      parked.push({ x, z, y: M.H(x, z) + .06, h: Math.atan2(p.dx, p.dz), type: CARTYPES[hash(t + e.i) * 4.04 | 0], color: CARCOL[hash(t * 3 + e.i) ** 1.35 * CARCOL.length | 0] });
+    }
+    if (!near) return;
+    // farolas segun el barrio, papeleras, contenedores y senales
+    const EJ = e.eje, tipo = EJ ? EJ.farola : farola(M, mid.x, mid.z, c), cada = EJ ? 19 : tipo === 'lampalta' ? 32 : tipo === 'fernan' ? 18 : 25;
+    if (sw) for (let t = Math.ceil(s0 / cada) * cada; t < s1; t += cada) {
+      const side = (t / cada | 0) % 2 ? 1 : -1, p = M.at(e, t), o = side * (hw + (side > 0 ? pw : 0) + .5), x = p.x + p.mx * o, z = p.z + p.mz * o, H = M.H(x, z) + .2, ry = Math.atan2(p.mz * side, -p.mx * side);
+      if (M.insideRoad(x, z, e, .5) || M.inBuilding(x, z) >= 0) continue; const v = hash(t + e.i);
+      G.sol.push([x, z, .12]); put(tipo, x, H, z, tipo === 'lampalta' ? Math.atan2(p.mz, -p.mx) : ry);
+      if (EJ) { if (v < .5) { put(EJ.bin, x + p.dx * 1.1, H, z + p.dz * 1.1, 0); G.sol.push([x + p.dx * 1.1, z + p.dz * 1.1, .28]); } continue; }
+      if (v < .16) put('bin', x + p.dx * 1.5, H, z + p.dz * 1.5, ry - Math.PI / 2); else if (v < .24 && c < 7) put('cont', x + p.dx * 3, H, z + p.dz * 3, ry + Math.PI / 2); else if (v < .3) put('noapar', x + p.dx * 4, H, z + p.dz * 4, Math.atan2(-p.dx * side, -p.dz * side)); else if (v < .38 && c < 6) put('bench', x + p.dx * 5 + p.mx * side * .5, H, z + p.dz * 5 + p.mz * side * .5, ry - Math.PI / 2);
+      if (v > .5) { const m = M.at(e, Math.min(s1, t + 7)), y = M.H(m.x, m.z) + .068, d = []; for (let q = 0; q < 10; q++) d.push([m.x + m.mx * .9 + Math.cos(q * .628) * .33, y, m.z + m.mz * .9 + Math.sin(q * .628) * .33]); flat(G.pint, d, () => [TAPA]); }
+    }
+    // mobiliario menudo a lo largo de la acera: motos, bicis, papeleras, vados, bolardos en las esquinas
+    if (EJ) this.escaparate(G, e, s0, s1, put, [hw, hw]);
+    if (sw && !EJ && c >= 3 && c <= 7) for (const side of [-1, 1]) for (let t = Math.ceil((s0 - 4) / 11) * 11 + 4; t < s1; t += 11) {
+      if (t < s0 || t < 3 || t > e.len - 3) continue; const v = hash(t * 1.91 + e.i * 5.3 + side), p = M.at(e, t), pk = side > 0 ? pw : 0, P = o => [p.x + p.mx * side * o, p.z + p.mz * side * o], ry = Math.atan2(p.mz * side, -p.mx * side);
+      const pon = (n, o, yy, a) => { const [x, z] = P(o); const l = n === 'moto' || n === 'bici'; if (M.inBuilding(x, z) >= 0 || M.insideRoad(x, z, e, .3) || G.evita.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + (l ? 1.6 : 0))) return; put(n, x, M.H(x, z) + yy, z, a); for (const d of l ? [-1.1, 0, 1.1] : [0]) G.sol.push([x + p.dx * d, z + p.dz * d, l ? .55 : n === 'bin' || n === 'charge' ? .25 : .08]); };
+      if (Math.min(t, e.len - t) < 13) { if (v < .55) for (const d of [-1.7, 0, 1.7]) { const q = M.at(e, t + d), o = hw + pk + .38, x = q.x + q.mx * side * o, z = q.z + q.mz * side * o; if (M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, .3)) { put('bollard', x, M.H(x, z) + .2, z); G.sol.push([x, z, .08]); } } }
+      else if (v < .25) pon('bin', hw + pk + .55, .2, ry - Math.PI / 2); else if (v < .33) pon('noapar', hw + pk + .45, .2, Math.atan2(-p.dx * side, -p.dz * side)); else if (v < .376 && c < 6) pon('charge', hw + pk + .6, .2, ry - Math.PI / 2);
+    }
+    // placas con el nombre de la calle junto a los cruces
+    const name = M.names[e.name];
+    if (name && !signed.has(e.name) && e.len > 18 && (M.nodes.get(e.a) || []).length > 2 && s0 < .1) {
+      const p = M.at(e, 9), o = hw + pw + .7, x = p.x + p.mx * o, z = p.z + p.mz * o;
+      if (!M.insideRoad(x, z, e, .4) && M.inBuilding(x, z) < 0) { signed.add(e.name); const y = M.H(x, z) + .2; put('post', x, y, z, 0, .9, .82); group.add(this.signMesh(name, x, y + 2.55, z, Math.atan2(-p.dx, -p.dz) + .5)); }
+    }
+  },
+  // vida de calle comercial: expositores, percheros, paradas y toldos delante de los escaparates; jardineras y bolas en los cruces rosas
+  escaparate(G, e, s0, s1, put, base) {
+    const M = this.M, pea = !!e.eje.peatonal, alto = pea ? .06 : .2, libre = (x, z, r) => M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, .4) && !G.evita.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + r), pon = (n, x, z, a, r) => { if (!libre(x, z, r)) return false; put(n, x, M.H(x, z) + alto, z, a); G.evita.push([x, z, r + .15]); G.sol.push([x, z, r * .8]); return true; };
+    for (const side of [-1, 1]) for (let t = Math.ceil(s0 / 4.3) * 4.3; t < s1; t += 4.3) {
+      if (t < 1.5 || t > e.len - 1.5) continue; const p = M.at(e, t), v = hash(t * 2.31 + e.i * 7.7 + side), in_ = base[side > 0 ? 1 : 0]; let f = -1; for (let d = .4; d < 9; d += .3) if (M.inBuilding(p.x + p.mx * side * (in_ + d), p.z + p.mz * side * (in_ + d)) >= 0) { f = d; break; }
+      const P = (o, l = 0) => [p.x + p.mx * side * o + p.dx * l, p.z + p.mz * side * o + p.dz * l], ry = Math.atan2(-p.mx * side, -p.mz * side), cruce = M.rosas.find(r => Math.hypot(r[0] - p.x, r[1] - p.z) < 13);
+      if (cruce && !pea) { const d = Math.hypot(cruce[0] - p.x, cruce[1] - p.z); if (d > 4.4) { if (v < .55) { const q = P(in_ + 1.1); if (pon('macetero', ...q, ry, .7)) put('bush', q[0], M.H(...q) + alto + .75, q[1], v * 40, .72, 1.25); } else for (const l of [-1.3, .7]) { const q = P(in_ + .5, l); pon('bola', ...q, 0, .28); } } continue; }
+      if (f < 2.2) continue; const muro_ = in_ + f;
+      if (v < .20) pon('expo', ...P(muro_ - .75, v * 6), v * 30, .35); else if (v < .32) pon('postales', ...P(muro_ - .7, v * 3), v * 30, .35); else if (v < .42) pon('perchero', ...P(muro_ - .8), ry, .5); else if (v < .48) pon('flotas', ...P(muro_ - .9), ry, .6); else if (v < .515) pon('cono', ...P(muro_ - .7), ry, .35); else if (v < .57) pon('reclamo', ...P(muro_ - 1.1), ry + 1.57, .35);
+      else if (v < .66 && f > 3.6) { if (pon('marco', ...P(in_ + 1.15), Math.atan2(p.mz * side, -p.mx * side) + Math.PI, .9)) pon('perchero', ...P(in_ + 1.9), ry + 1.57, .3); } else if (v < .71 && f > 4) pon('parada', ...P(in_ + 1.4), Math.atan2(p.mx * side, p.mz * side), 1.2); else if (v < .77 && pea) { const q = P(in_ - .3); if (pon('mesa', ...q, v * 9, .8)) put('sombra', q[0], M.H(...q) + alto, q[1], 0); }
+    }
+  },
+  // valla de parcela en las calles de casas y bloques con jardin
+  gbSuelo() { return new GB([['capa', 1], ['color', 3]]); },
+  linde(G, a, b, side, off, put, e, i) {
+    const M = this.M, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, P = d => [mx + a.mx * side * (off + d), mz + a.mz * side * (off + d)], m = P(.1); if (Math.hypot(b.x - a.x, b.z - a.z) < 1.2) return;
+    const c = M.C(...P(1.6)); if (c !== 14 && c !== 0 && c !== 2 && c < 15) return; if (M.insideRoad(m[0], m[1], e, .7) || M.insideRoad(...P(2.5), e, .2)) return;
+    let bi = -1; for (const d of [2, 4, 6, 9, 12, 16, 20]) { const q = P(d); if (M.insideRoad(q[0], q[1], e, 0)) return; bi = M.inBuilding(q[0], q[1]); if (bi >= 0) break; } if (bi < 0) return; const st = M.bld.a[bi]; if (st > 2 && st !== 7 || M.hito.has(bi) || M.shops.has(bi)) return; if (!this.hl) this.hl = [...M.cH.values()].flat(); for (const h of this.hl) if (Math.hypot(h.o[0] - mx, h.o[1] - mz) < 24) return;
+    const h = hash(bi * 1.7), h2 = hash(bi * 3.1 + i), A = [a.x + a.mx * side * (off + .1), a.z + a.mz * side * (off + .1)], B = [b.x + b.mx * side * (off + .1), b.z + b.mz * side * (off + .1)], c1 = REVOCO[hash(bi * 5.3) * REVOCO.length | 0], back = d => [[a.x + a.mx * side * (off + d), a.z + a.mz * side * (off + d)], [b.x + b.mx * side * (off + d), b.z + b.mz * side * (off + d)]];
+    if (h2 > .86) { muro(M, G, A, [A[0] + (B[0] - A[0]) * .06, A[1] + (B[1] - A[1]) * .06], 1.9, c1, 12, .34); verja(M, G, A, B, .08, 1.65, h < .5 ? 0 : 1); return; }
+    if (st === 2 || h < .32) { muro(M, G, A, B, .6, c1); verja(M, G, A, B, .64, .95, h < .2 ? 0 : 1); if (h < .26) seto(M, put, ...back(.65), 1.45); }
+    else if (h < .54) muro(M, G, A, B, 1.55 + h * .5, c1); else if (h < .66) { muro(M, G, A, B, .85, PIED, 33, .3); verja(M, G, A, B, .9, .9, 0); } else if (h < .74) muro(M, G, A, B, 1.35, LADRI, 34); else if (h < .9) { muro(M, G, A, B, .45, c1); seto(M, put, ...back(.3), 1.75); } else { muro(M, G, A, B, .95, c1); verja(M, G, A, B, 1, .7, 0); }
+  },
+};

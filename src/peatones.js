@@ -1,9 +1,10 @@
+import { azar } from './core/semilla.js';
 // Los peatones: grupos que caminan juntos y se paran a charlar, esperan para cruzar (semaforo o que no venga coche),
 // no se atraviesan unos a otros, huyen de los disparos y se apartan de un coche que se les echa encima.
 import { stride } from './people.js';
 import { angDiff } from './angulo.js';
 
-const rnd = Math.random;
+const rnd = () => azar.flujo('peatones')();
 // clase de grupo: cuantos acompañantes y cuanto corren
 const GRUPOS = [[.46, 0, 1], [.66, 1, .85], [.8, 2, 1], [.92, 3, .8], [1, 4, .9]];
 
@@ -69,10 +70,16 @@ export function pasoPeatones(sim, dt, t) {
     if (c.charla > 0) { c.charla -= dt; continue; }
     if ((c.ganas = (c.ganas ?? 20 + rnd() * 60) - dt) < 0) { c.ganas = 30 + rnd() * 90; c.charla = c.grupo ? 6 + rnd() * 14 : 2 + rnd() * 4; continue; }
     const n = c.dir > 0 ? c.e.b : c.e.a, queda = c.e.len - c.s;
-    if (queda < 1.2 && !c.paso) { if (puedeCruzar(sim, c, n, t) || (c.aguarda = (c.aguarda || 0) + dt) > 45) { c.paso = true; c.aguarda = 0; } else continue; }
+    // en el bordillo solo se espera si lo siguiente es cruzar la calzada (doblar la esquina no hace esperar)
+    const hayQueCruzar = c.pasos?.length ? c.pasos[0].cruza : true;
+    if (queda < 1.2 && !c.paso && hayQueCruzar) { if (puedeCruzar(sim, c, n, t) || (c.aguarda = (c.aguarda || 0) + dt) > 45) { c.paso = true; c.aguarda = 0; } else continue; }
+    let g = sim.target(c);
+    const lejos = Math.hypot(g.x - c.x, g.z - c.z);
+    if (lejos > 1.6 && lejos < 30) { anda(c, dt, Math.atan2(g.x - c.x, g.z - c.z), c.v, M); continue; } // cruzando: se anda hasta la otra acera
     c.s += c.v * dt; c.phase += c.v * dt * stride(c.v); c.av = c.v;
     if (c.s > c.e.len) { sim.next(c); c.paso = false; }
-    const g = sim.target(c), k = Math.min(1, dt * 3);
+    g = sim.target(c); const k = Math.min(1, dt * 3);
+    if (Math.hypot(g.x - c.x, g.z - c.z) > 1.6) continue;
     c.x += (g.x - c.x) * k; c.z += (g.z - c.z) * k; c.h += angDiff(g.h, c.h) * Math.min(1, dt * 5);
   }
   // nadie encima de nadie

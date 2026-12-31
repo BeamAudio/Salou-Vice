@@ -1,9 +1,11 @@
+import { azar } from './core/semilla.js';
+import { tiempoSim } from './core/reloj.js';
 // La ciudad con cosas que hacer: la gente va a algun sitio (playa, banco, parada, terraza, casa), hay corredores, gente
 // paseando al perro, musicos con su corro, barrenderos, camareros, heladeros y socorristas; los coches van a un destino,
 // aparcan, reparten en doble fila, tocan el claxon y se apartan de las sirenas.
 import * as THREE from 'three';
 
-const rnd = Math.random, TAU = Math.PI * 2;
+const rnd = () => azar.flujo('vida')(), TAU = Math.PI * 2;
 
 export function creaVida({ scene, M, W, sim, p, sonido }) {
   // ---- perros y carritos de helado: pocas mallas, repetidas
@@ -106,7 +108,7 @@ export function creaVida({ scene, M, W, sim, p, sonido }) {
         if (c.quieto > 0) { c.quieto -= dt; c.av = 0; if (c.quieto <= 0) { c.sit = false; if (c.chofer) c.gone = 9; else if (!c.beach) c.meta = meta(c); } continue; }
         if (!c.ped || c.sigue || c.fijo) continue;
         if (c.corre === undefined) { c.corre = (h >= 7 && h < 11 || h >= 18 && h < 21) && !c.grupo && rnd() < .08; if (c.corre) c.v = 3 + rnd() * .6; c.borracho = (h >= 3 && h < 6) && rnd() < .25; }
-        if (c.borracho) { c.x += Math.cos(c.h) * Math.sin(performance.now() / 600 + c.look) * dt * .8; c.z -= Math.sin(c.h) * Math.sin(performance.now() / 600 + c.look) * dt * .8; }
+        if (c.borracho) { c.x += Math.cos(c.h) * Math.sin(tiempoSim() * 1000 / 600 + c.look) * dt * .8; c.z -= Math.sin(c.h) * Math.sin(tiempoSim() * 1000 / 600 + c.look) * dt * .8; }
         if (c.corre) continue;
         if (!c.meta) c.meta = meta(c); else if ((c.meta.paciencia -= dt) < 0) c.meta = null; else if (Math.hypot(c.meta.x - c.x, c.meta.z - c.z) < (c.meta.hace === 'entra' ? 25 : 14)) llega(c);
       }

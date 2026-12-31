@@ -70,22 +70,27 @@ export function createPost(renderer) {
         c+=vec3(.55,.62,.72)*luz*m*.072*(1.-smoothstep(.5,.95,abs(dir.y)));
       }
       gl_FragColor=vec4(c,1.); }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() } });
-  const fin = mk(`uniform sampler2D t,bl,bl2,oc,ojo; uniform float alto; uniform float aoK; uniform float bloom,expo,sharp; uniform vec3 tint; uniform sampler2D dt; uniform vec3 sol, solCol; uniform vec2 px; varying vec2 u;
+  const fin = mk(`uniform sampler2D t,bl,bl2,oc,ojo; uniform float alto; uniform float aoK; uniform float bloom,expo,sharp,vice; uniform vec3 tint; uniform sampler2D dt; uniform vec3 sol, solCol; uniform vec2 px; varying vec2 u;
     vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
     void main(){ float o=mix(1.,texture2D(oc,u).r,aoK); vec3 c0=texture2D(t,u).rgb;
       if(sharp>0.){ vec3 n=(texture2D(t,u+vec2(px.x,0.)).rgb+texture2D(t,u-vec2(px.x,0.)).rgb+texture2D(t,u+vec2(0.,px.y)).rgb+texture2D(t,u-vec2(0.,px.y)).rgb)*.25; c0=clamp(c0+(c0-n)*sharp,c0*.7,c0*1.35); }
-      vec3 c=c0*mix(vec3(o*.92,o*.95,o),vec3(1.),o) + (texture2D(bl,u).rgb+texture2D(bl2,u).rgb*1.3)*bloom*.6;
+      vec3 c=c0*mix(vec3(o*.92,o*.95,o),vec3(1.),o) + (texture2D(bl,u).rgb+texture2D(bl2,u).rgb*1.3)*bloom*.6*(1.+.35*vice);
       if(sol.z>0.){ vec2 q=u, st=(sol.xy-u)/32.; float acc=0., w=1.; q+=st*fract(sin(dot(u,vec2(12.9898,78.233)))*43758.5453); for(int i=0;i<32;i++){ q+=st; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.) acc+=step(.99999,texture2D(dt,q).r)*w; w*=.94; }
         c+=solCol*acc/14.*sol.z*(1.-smoothstep(.2,1.1,distance(u,sol.xy))); }
-      float ex=clamp(pow(.19/exp(texture2D(ojo,vec2(.5)).r),.68),.72,alto);
+      float ex=clamp(pow(.155/exp(texture2D(ojo,vec2(.5)).r),.68),.72,alto);
       c=aces(c*expo*ex*tint);
       vec3 g=pow(c,vec3(1./2.2)); float l=dot(g,vec3(.299,.587,.114)); g=mix(vec3(l),g,1.1); g=mix(g,g*g*(3.-2.*g),.14);
-      vec2 q=u-.5; g*=1.-dot(q,q)*.36; gl_FragColor=vec4(g,1.); }`, { t: { value: null }, bl2: { value: null }, ojo: { value: null }, alto: { value: 1.6 }, bl: { value: null }, oc: { value: null }, aoK: { value: 1 }, sharp: { value: 0 }, dt: { value: null }, sol: { value: new THREE.Vector3() }, solCol: { value: new THREE.Color(1, .82, .55) }, px: { value: new THREE.Vector2() }, bloom: { value: .5 }, expo: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } });
+      // color "Vice" (propio): sombras verde azulado, luces rosa anaranjado, medios magenta y mas saturacion, como un Miami de los 80
+      if(vice>0.){ float v=dot(g,vec3(.299,.587,.114)); vec3 h=mix(vec3(v),g,1.24);
+        h+=vec3(-.028,.026,.06)*(1.-v)*(1.-v)+vec3(.075,.004,.012)*smoothstep(.35,1.,v)+vec3(.042,-.018,.03)*(1.-abs(v*2.-1.));
+        h.b=mix(h.b,h.b*.93+.03,smoothstep(.55,1.,v)); g=mix(g,clamp(h,0.,1.),vice); }
+      vec2 q=u-.5; g*=1.-dot(q,q)*.36; gl_FragColor=vec4(g,1.); }`, { t: { value: null }, bl2: { value: null }, ojo: { value: null }, alto: { value: 1.6 }, bl: { value: null }, oc: { value: null }, aoK: { value: 1 }, sharp: { value: 0 }, vice: { value: 0 }, dt: { value: null }, sol: { value: new THREE.Vector3() }, solCol: { value: new THREE.Color(1, .82, .55) }, px: { value: new THREE.Vector2() }, bloom: { value: .5 }, expo: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } });
   let rt, wt, b1, b2, o1, o2, c1, c2, lm, a1, a2, t0 = 0;
   const size = new THREE.Vector2(), v = new THREE.Vector3();
   const pass = (m, target) => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam); };
   return {
     ok, enabled: ok,
+    set vice(v) { fin.uniforms.vice.value = v; }, get vice() { return fin.uniforms.vice.value; },
     resize() {
       renderer.getDrawingBufferSize(size); const w = size.x | 0, h = size.y | 0;
       for (const t of [rt, wt, b1, b2, o1, o2, c1, c2, lm, a1, a2]) { t?.depthTexture?.dispose(); t?.dispose(); }

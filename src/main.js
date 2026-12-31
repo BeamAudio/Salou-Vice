@@ -1,4 +1,15 @@
+import { VERSION } from './protocolo.js';
+import { creaHud } from './hud.js';
+import { volante, ayuda } from './teclado.js';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { creaMotor } from './fisica/motor.js';
+import { creaPuentes } from './world/puentes.js';
+import { PUEBLO } from './pueblo.js';
+import { ahoraS, creaReloj } from './core/reloj.js';
+import { creaNucleo } from './core/nucleo.js';
+import { creaControlFps } from './core/calidad.js';
 import * as THREE from 'three';
+import { creaMedidor } from './medidor.js';
 import { aceleraMapa } from './geo.js';
 import { toque } from './toque.js';
 import { loadMap, key } from './map.js';
@@ -28,6 +39,7 @@ const hot = window.claude?.hot;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('veg').textContent, det: $('det').textContent, suelo: $('suelo').textContent });
 aceleraMapa(M);
+M.puente = creaPuentes(PUEBLO.puentes, M); // calzadas sobre puentes, a partir de la red de calles
 const geo = (lat, lon) => [(lon - M.lon0) * M.kx, -(lat - M.lat0) * M.ky];
 const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668, 1.0605)], ['Vilafortuny', ...geo(41.0700, 1.0945)], ['Cap Salou', ...geo(41.0622, 1.1690)], ['La Pineda', ...geo(41.0772, 1.1830)], ['Aeroport de Reus', 0, 0], ['PortAventura', 1826, -1350]];
 
@@ -76,7 +88,7 @@ function setQuality(q, manual) {
     sun.castShadow = q > 0;
   if (ultra) { renderer.setPixelRatio(Math.min(2, Math.max(devicePixelRatio, 1.25)) * [1, .82, .68][ahorro]); W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
   const caja = ultra ? 95 : 75, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, 1536, 2048][b];
-  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .2 : .45; sun.shadow.radius = ultra ? 2 : 1;
+  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .2 : .45; sun.shadow.radius = ultra ? 3 : 2.2;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
@@ -129,6 +141,10 @@ toque('bCam', () => cycleCam());
 toque('bMap', () => toggleMap());
 $('mini').addEventListener('click', () => toggleMap());
 toque('bMenu', () => $('menu').classList.toggle('hide'));
+const ponColor = v => { post.vice = v ? 1 : 0; $('colorBtn').textContent = 'Color: ' + (v ? 'Vice' : 'natural'); };
+ponColor(store.get('sv_color') !== '0');
+$('colorBtn').addEventListener('click', () => { const v = !post.vice; store.set('sv_color', v ? '1' : '0'); ponColor(v); });
+$('medidorBtn').addEventListener('click', () => { med.alterna(); $('medidorBtn').textContent = 'Medidor: ' + (med.activo ? 'encendido' : 'apagado'); });
 $('bStuck').addEventListener('click', () => { $('menu').classList.add('hide'); if (p.mode !== 'foot' && p.mode !== 'car') return toast('Solo a pie o en coche'); if (juego.dentro || juego.viajando || juego.estrellas) return toast('Ahora no puedes');
   const r = M.nearRoad(p.x, p.z, 15, e => e.cls < 10); if (!r) return toast('No hay calle cerca'); p.x = r.x; p.z = r.z; p.y = W.groundY(r.x, r.z); p.v = p.vx = p.vz = 0; });
 $('qual').addEventListener('click', () => setQuality((quality + 1) % (touch ? 3 : 4), true));
@@ -146,13 +162,24 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' || e.code === 'Enter') use();
   if (e.code === 'KeyQ') juego.accion();
   if (e.code === 'KeyC') cycleCam();
+  if (e.code === 'KeyR' && !e.repeat && sim.enderezar()) toast('Coche enderezado');
+  if (e.code === 'Tab') { e.preventDefault(); toggleMap(); }
+  if (e.code === 'Escape') { $('menu').classList.add('hide'); if (!$('panel').classList.contains('hide')) $('pc').click(); }
+  if (e.code === 'F1') { e.preventDefault(); store.set('sv_teclas', store.get('sv_teclas') === '0' ? '1' : '0'); }
+  if (e.code.startsWith('Alt')) e.preventDefault();
   if (e.code === 'KeyM') toggleMap();
+  if (e.code === 'F3') { e.preventDefault(); med.alterna(); }
   if (e.code === 'KeyH' && !e.repeat) horn(true);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyH') horn(false); });
 // ---- PC: raton capturado (clic en la pantalla; Esc lo suelta) y mando
 let raton = false, padFire = false; const padAntes = [];
+// con raton y teclado no hacen falta los botones tactiles: se quitan y se enseñan las teclas
+let timon = 0, zoom = 1, modoAyuda = '';
+if (!touch) document.body.classList.add('pc');
+addEventListener('wheel', e => { if (!playing || !$('panel').classList.contains('hide') || !$('menu').classList.contains('hide') || e.target !== renderer.domElement) return; zoom = Math.max(.6, Math.min(2.4, zoom * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; raton = false; }); // al cambiar de ventana no se queda una tecla pulsada
 const lienzoJuego = renderer.domElement;
 lienzoJuego.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || !playing) return; if (document.pointerLockElement !== lienzoJuego) lienzoJuego.requestPointerLock?.()?.catch?.(() => {}); else if (e.button === 0) raton = true; });
 addEventListener('pointerup', e => { if (e.pointerType === 'mouse') raton = false; });
@@ -169,7 +196,7 @@ function mando(dt) {
 }
 function cycleCam() { if (ride) { ride.cam ^= 1; return; } camMode = (camMode + 1) % 3; store.set('sv_cam2', camMode); toast(['Cámara al hombro', 'Cámara lejana', 'A pie de calle'][camMode]); if (camMode === 2) { camPitch = 0; camYaw = p.h; } else camPitch = .18; }
 let ride = null; const rM = new THREE.Matrix4(), rM2 = new THREE.Matrix4(), rA = new THREE.Vector3(), rB = new THREE.Vector3(), rC = new THREE.Vector3(), rQ = new THREE.Quaternion(), rE = new THREE.Euler(0, 0, 0, 'YXZ');
-const reloj = () => Date.now() / 1000;
+const reloj = ahoraS;
 function bajaRusa() { const r = ride; ride = null; p.x = r.x; p.z = r.z; p.y = r.y; p.v = 0; camYaw = r.yaw; camPitch = .18; }
 function use() {
   if (!playing) return;
@@ -204,7 +231,7 @@ function bang() {
 
 // ------------------------------------------------------------------ multijugador
 const me = { sh: 0, tg: '', mc: 0, msg: 0, dn: 0, kb: '', kills: 0 };
-let net_t = 0; const net = createNet(m => { $('net').textContent = m === 'solo' ? 'Sin conexión: juegas solo' : 'En línea'; $('net').classList.remove('fin'); clearTimeout(net_t); net_t = setTimeout(() => $('net').classList.add('fin'), 9000); });
+let net_t = 0; const net = createNet((m, aviso) => { if (aviso) return toast('Hay una versión nueva del juego: recarga la página'); $('net').textContent = m === 'solo' ? 'Sin conexión: juegas solo' : 'En línea'; $('net').classList.remove('fin'); clearTimeout(net_t); net_t = setTimeout(() => $('net').classList.add('fin'), 9000); });
 const remote = new Map();   // id -> {mesh, tag, ...}
 function tagSprite(name) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d');
@@ -252,7 +279,7 @@ let sendT = 0;
 function sendState(dt) {
   if ((sendT -= dt) > 0) return; sendT = .1;
   const n2 = v => Math.round(v * 100) / 100;
-  net.send({ n: myName, lk: p.look, m: ['foot', 'car', 'boat', 'plane'].indexOf(p.mode), vt: p.veh?.type === 'tramc' ? 'tram' : p.veh?.type || '', vc: p.veh?.color || '', x: n2(p.x), y: n2(p.y), z: n2(p.z), h: n2(p.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
+  net.send({ pv: VERSION, n: myName, lk: p.look, m: ['foot', 'car', 'boat', 'plane'].indexOf(p.mode), vt: p.veh?.type === 'tramc' ? 'tram' : p.veh?.type || '', vc: p.veh?.color || '', x: n2(p.x), y: n2(p.y), z: n2(p.z), h: n2(p.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
 }
 
 // ------------------------------------------------------------------ combate
@@ -279,7 +306,8 @@ function damage(n, by, name) {
   p.hp -= n; $('hurt').classList.add('on'); setTimeout(() => $('hurt').classList.remove('on'), 160);
   if (p.hp <= 0) { me.dn++; me.kb = by; toast(name + ' te ha tumbado'); p.down = true; setTimeout(respawn, 2600); }
 }
-function respawn() { p.down = false; p.hp = 100; juego.alHospital(); }
+let marcador = null; // HUD (src/hud.js)
+function respawn() { p.down = false; p.hp = 100; marcador?.rotulo('AL HOSPITAL', 'Te han recogido en ambulancia', 'azul'); juego.alHospital(); }
 
 // ------------------------------------------------------------------ interfaz
 let toastT;
@@ -349,7 +377,7 @@ function hud(dt, peers) {
 // ------------------------------------------------------------------ bucle
 let ojoY = 0, paso = 0, fovK = 0;
 const camPos = new THREE.Vector3(), tgt = new THREE.Vector3();
-let last = performance.now(), T = 0, popT = 0, fpsA = 60, lowT = 0;
+let last = performance.now(), T = 0, popT = 0;
 // ojos del conductor: [hacia la izquierda, altura, hacia delante]
 const OJOS = { sedan: [.37, 1.19, -.33], hatch: [.36, 1.2, -.3], suv: [.38, 1.39, -.3], van: [.4, 1.72, .8], sport: [.36, 1.02, -.56], bus: [.78, 2.1, 4.75], moto: [0, 1.48, -.12], vespa: [0, 1.46, -.18], patin: [0, 1.82, -.05], buspas: [-.75, 2.2, .7], tramc: [0, 2.25, 2.9], trampas: [-.8, 2.2, -.6] };
 function cameraStep(dt) {
@@ -376,7 +404,7 @@ function cameraStep(dt) {
     tgt.set(camera.position.x + fx * Math.cos(camPitch), camera.position.y - Math.sin(camPitch), camera.position.z + fz * Math.cos(camPitch));
     camera.lookAt(tgt);
   } else {
-    let dist = [3.3, 9][camMode]; const om = veh || camMode ? 0 : .42; if (veh && !camMode) dist = 5.2; if (p.mode === 'car') dist *= esMoto(p.veh.type) ? .85 : p.veh.type === 'bus' ? 2.3 : p.veh.type === 'tramc' ? 3.3 : 1.35; if (p.mode === 'boat') dist = p.veh.type === 'golondrina' ? 28 : dist * 2; if (p.mode === 'plane') dist = dist * 2 + 6;
+    let dist = [3.3, 9][camMode] * zoom; const om = veh || camMode ? 0 : .42; if (veh && !camMode) dist = 5.2; if (p.mode === 'car') dist *= esMoto(p.veh.type) ? .85 : p.veh.type === 'bus' ? 2.3 : p.veh.type === 'tramc' ? 3.3 : 1.35; if (p.mode === 'boat') dist = p.veh.type === 'golondrina' ? 28 : dist * 2; if (p.mode === 'plane') dist = dist * 2 + 6;
     tgt.set(p.x - fz * om, p.y + (veh ? 1.7 : 1.6), p.z + fx * om);
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch) + (camMode ? .12 : .03);
     let d = dist;
@@ -392,31 +420,70 @@ function cameraStep(dt) {
     camera.position.copy(camPos); camera.lookAt(tgt.x + fx * 2, tgt.y, tgt.z + fz * 2);
   }
 }
+const med = creaMedidor(renderer, store, () => ({ calidad: quality }));
+const cargaMs = () => 1.5 + quality * .75; // ms por fotograma para construir zonas nuevas: mas calidad, mas trabajo por fotograma
+// ------------------------------------------------------------------ sistemas a paso fijo (ver src/core/nucleo.js)
+// Se calculan 60 veces por segundo, sea cual sea la velocidad de la pantalla: el juego se comporta igual en cualquier equipo.
+const nucleo = creaNucleo(), cronometro = creaReloj();
+let ocupado = false;
+nucleo.registra({ name: 'jugador', order: 20, step(h) {
+  if (playing) mando(h);
+  cool -= h;
+  if (playing && (btn.fire || keys.KeyF || raton || padFire)) fire();
+  if (ride) { const r = W.rusas.viaje(ride, reloj(), rM); if (!r || p.down) bajaRusa(); else { ride.s = r.s; const e = rM.elements; p.x = e[12]; p.y = e[13] - 1.2; p.z = e[14]; p.v = r.v; } }
+} });
+nucleo.registra({ name: 'juego', order: 30, step(h, t) { sim.hora = env.hour; ocupado = playing && !p.down && !ride && juego.paso(h, t, inp); } });
+nucleo.registra({ name: 'trafico', order: 50, step(h, t) {
+  siniestros.antes();
+  if (!p.down && !ride && !ocupado) sim.step(h, t, inp, camYaw);
+  if (sim.atropellos) { nucleo.eventos.emite('atropello', sim.atropellos); sim.atropellos = 0; }
+  if (sim.crash) { sim.crash = false; nucleo.eventos.emite('accidente'); }
+  if (sim.bump) { sim.bump = false; nucleo.eventos.emite('golpe'); }
+  if ((popT -= h) < 0) { popT = .5; sim.populate(); }
+  sim.stepNPC(h, t);
+} });
+nucleo.registra({ name: 'fisica', order: 60, step(h) { sim.fis?.paso(h, sim.loose); } });
+nucleo.registra({ name: 'danos', order: 80, step(h, t) { siniestros.paso(h, t); if (p.hp > 0 && p.hp < 100 && juego.E.energia > 25) p.hp = Math.min(100, p.hp + h * .6); } });
+nucleo.registra({ name: 'red', order: 100, step(h) { if (playing) sendState(h); } });
+nucleo.eventos.on('atropello', n => juego.delito(n));
+nucleo.eventos.on('accidente', () => { toast('¡Accidente!'); sim.exit(true); respawn(); });
+nucleo.eventos.on('golpe', () => navigator.vibrate?.(40));
+// objetivo: 60 fotogramas por segundo. Baja la resolucion y, si no basta, los graficos; sube de nuevo si sobra (src/core/calidad.js)
+const control = creaControlFps();
+let ultimoCrudo = 16; // ms reales del ultimo fotograma
+function ajustaCalidad(dt) {
+  if (!playing) { control.reinicia(); return; }
+  const ev = control.paso(dt);
+  if (ev < 0 && (quality > 0 || ahorro < 2)) {
+    if (ahorro < 2) { ahorro++; setQuality(quality); }
+    else { ahorro = 0; setQuality(quality - 1); toast('Gráficos ajustados para ir más fluido'); }
+  } else if (ev > 0 && ahorro > 0) { ahorro--; setQuality(quality); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
+  const crudo = now - last; med.empieza(); ultimoCrudo = crudo;
+  quadro(now);
+  med.fin(crudo);
+}
+function quadro(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
   const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
   inp.x = kx || jx; inp.y = ky || jy;
   inp.gas = btn.gas || (p.mode === 'plane' && keys.ShiftLeft); inp.brake = btn.brake || (p.mode === 'plane' && keys.ControlLeft);
-  inp.jump = btn.jump || btn.drift || keys.Space; inp.run = keys.ShiftLeft || btn.run;
-  if (playing) mando(dt);
+  inp.jump = btn.jump || btn.drift || keys.Space; inp.run = keys.ShiftLeft || keys.ShiftRight || btn.run;
+  inp.trote = !touch && !(keys.AltLeft || keys.AltRight); // con teclado se trota; Alt para andar
+  if (!touch) {
+    timon = volante(timon, kx, dt); if (p.mode === 'car' && (kx || timon)) inp.x = timon;
+    const t = store.get('sv_teclas') === '0' || !playing ? '' : p.mode;
+    if (t !== modoAyuda) { modoAyuda = t; const e = $('teclas'); e.innerHTML = t ? ayuda(t) : ''; e.classList.toggle('hide', !t); }
+  }
   if (!playing) { camYaw += dt * .05; inp.x = inp.y = 0; }
-  cool -= dt;
-  if (playing && (btn.fire || keys.KeyF || raton || padFire)) fire();
-  if (ride) { const r = W.rusas.viaje(ride, reloj(), rM); if (!r || p.down) bajaRusa(); else { ride.s = r.s; const e = rM.elements; p.x = e[12]; p.y = e[13] - 1.2; p.z = e[14]; p.v = r.v; } }
-  sim.hora = env.hour;
-  const ocupado = playing && !p.down && !ride && juego.paso(dt, T, inp);
-  siniestros.antes();
-  if (!p.down && !ride && !ocupado) sim.step(dt, T, inp, camYaw);
-  if (sim.atropellos) { juego.delito(sim.atropellos); sim.atropellos = 0; }
-  if (sim.crash) { sim.crash = false; toast('¡Accidente!'); sim.exit(true); respawn(); }
-  if (sim.bump) { sim.bump = false; navigator.vibrate?.(40); }
-  if ((popT -= dt) < 0) { popT = .5; sim.populate(); }
-  sim.stepNPC(dt, T);
-  siniestros.paso(dt, T);
-  if (p.hp > 0 && p.hp < 100 && juego.E.energia > 25) p.hp = Math.min(100, p.hp + dt * .6);
-  W.update(p.x, p.z, 1, (p.mode === 'plane' || ride) && p.y > 60);
-  const peers = updateRemote(dt); if (playing) sendState(dt);
+  const tSim = med.tiempo();
+  cronometro.avanza(dt, (h, t) => nucleo.paso(h, t));
+  med.marca('sim', tSim);
+  T = cronometro.tiempo; // el tiempo de juego es el de la simulacion: visual y logica usan el mismo
+  W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60); // presupuesto de milisegundos por fotograma
+  const peers = updateRemote(dt);
   if (juego.dentro) { // dentro de casa o de una discoteca se dibuja esa sala y no la calle
     const sala = juego.pinta(dt, T, inp, peers);
     if (egain) egain.gain.value = 0; if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: true });
@@ -438,7 +505,7 @@ function frame(now) {
   // sombras centradas delante del jugador, ancladas a texel
   const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 4;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)
-  if (post.enabled) { sun.intensity *= 1 + .2 * (1 - env.night); env.hemi.intensity *= 1 - .12 * (1 - env.night); }
+  if (post.enabled) { sun.intensity *= 1 - .04 * (1 - env.night); env.hemi.intensity *= 1 + .06 * (1 - env.night); }
   const sx = Math.round((p.x + Math.sin(camYaw) * 30) / tex) * tex, sz = Math.round((p.z + Math.cos(camYaw) * 30) / tex) * tex;
   sun.target.position.set(sx, p.y, sz); sun.position.set(sx + sunDir.x * 220, p.y + sunDir.y * 220, sz + sunDir.z * 220);
   puertos(camera.position.x, camera.position.z, T);
@@ -451,11 +518,12 @@ function frame(now) {
   for (let i = tracers.length - 1; i >= 0; i--) if ((tracers[i].t -= dt) < 0) { scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i, 1); }
   if (egain) { const on = playing && (p.veh || ride); egain.gain.value = on ? (p.mode === 'plane' ? .05 : ride ? .015 + p.v * .001 : .025) : 0; if (on) { const t = p.veh?.type, electrico = t === 'patin' || t === 'tramc'; engine.type = electrico ? 'sine' : 'sawtooth'; if (electrico) egain.gain.value = .004 + Math.abs(p.v) * .001; engine.frequency.value = p.mode === 'plane' ? 60 + p.thr * 120 : electrico ? 320 + Math.abs(p.v) * 70 : (esMoto(t) ? 70 : 45) + (Math.abs(p.v) % (esMoto(t) ? 11 : 14)) * (esMoto(t) ? 9 : 6) + Math.abs(p.v) * 1.3; } }
   if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: p.mode === 'car' || p.mode === 'plane' || !!ride });
+  const tD = med.tiempo();
   post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6));
+  med.marca('dibujo', tD);
   if (playing) juego.despues(dt, T);
   hud(dt, peers);
-  fpsA += (1 / Math.max(dt, .001) - fpsA) * .02;
-  if (playing && fpsA < 24 && (quality > 0 || ahorro < 2)) { if ((lowT += dt) > 8) { lowT = 0; fpsA = 40; if (ahorro < 2) { ahorro++; setQuality(quality); } else { ahorro = 0; setQuality(quality - 1); toast('Gráficos ajustados para ir más fluido'); } } } else lowT = 0;
+  ajustaCalidad(Math.min(.25, ultimoCrudo / 1000));
 }
 
 // ------------------------------------------------------------------ inicio
@@ -473,6 +541,7 @@ for (const q of SALIDAS) {
   $('spawns').append(b);
 }
 function play() {
+  marcador ||= creaHud();
   if (!store.get('sv_visto')) { store.set('sv_visto', 1); setTimeout(juego.ayuda, 900); }
   window.SV_JAZZ?.calla();
   myName = clean($('name').value || 'Jugador' + (p.look % 90 + 10)); store.set('sv_name', myName);
@@ -482,6 +551,8 @@ function play() {
 }
 $('form').addEventListener('submit', e => { e.preventDefault(); play(); });
 function boot(data) {
+  // el motor de fisica tarda un momento en arrancar; hasta entonces coches y gente se mueven como antes
+  RAPIER.init().then(() => { sim.fis = creaMotor(RAPIER, M, (x, z) => W.near(x, z), (x, z, ya) => W.groundY(x, z, null, ya)); }, e => console.warn('sin fisica: ' + e.message));
   if (data.pos) { sim.teleport(data.pos[0], data.pos[1]); me.kills = data.k | 0; camYaw = p.h; } else empieza(start);
    setQuality(quality); W.update(p.x, p.z, 999); sim.populate();
   { const c = $('carga'); $('loading').remove(); c.classList.add('fuera'); setTimeout(() => c.remove(), 700); } $('go').disabled = false;
@@ -489,5 +560,5 @@ function boot(data) {
   requestAnimationFrame(frame);
 }
 hot?.snapshot?.(() => ({ pos: [p.x, p.z], k: me.kills, playing, n: myName }));
-window.__sv = { get tiempo() { return tiempo; }, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, p, renderer, setTod, travel, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
+window.__sv = { get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, p, renderer, setTod, travel, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
 setTimeout(() => hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {}), 30);

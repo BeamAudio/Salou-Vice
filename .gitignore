@@ -3,3 +3,4 @@ data/*.parquet
 data/*.png
 __pycache__/
 dist/ligero.html
+dist/

@@ -1,3 +1,5 @@
+import { azar } from './core/semilla.js';
+import { ahoraMs, ahoraS } from './core/reloj.js';
 // El mobiliario se rompe: farolas y semaforos que se doblan, papeleras y bancos que salen volando, vallas, arbolitos,
 // lunas y paredes con marcas. Lo roto se queda roto diez minutos, aunque te vayas y vuelvas.
 import * as THREE from 'three';
@@ -39,7 +41,7 @@ export function creaDestroz({ scene, M, W, sim, sonido, delito, toast }) {
   }
   // romper: se esconde en su grupo y sale una copia cayendo
   function rompe(ch, q, vx, vz) {
-    quita(ch, q); rotos.set(q.k, Date.now()); recientes.push(q.k); if (recientes.length > 10) recientes.shift();
+    quita(ch, q); rotos.set(q.k, ahoraMs()); recientes.push(q.k); if (recientes.length > 10) recientes.shift();
     const v = Math.hypot(vx, vz), alto = /lamp|signal|post|noapar|plato|fernan|globo|tree|pine|palm|plat|olive|umbrella/.test(q.t);
     for (const a of q.partes) {
       const g = new THREE.Mesh(a.m.geometry, a.m.material); a.antes.decompose(g.position, g.quaternion, g.scale); g.castShadow = true; scene.add(g);
@@ -77,7 +79,7 @@ export function creaDestroz({ scene, M, W, sim, sonido, delito, toast }) {
   return {
     rotos, trozos, rompe, indice, recientes,
     // lo que ha roto otro jugador
-    aplica(k) { if (rotos.has(k)) return; rotos.set(k, Date.now()); for (const ch of W.chunks.values()) { const q = indices.get(ch)?.get(k); if (q) quita(ch, q); } },
+    aplica(k) { if (rotos.has(k)) return; rotos.set(k, ahoraMs()); for (const ch of W.chunks.values()) { const q = indices.get(ch)?.get(k); if (q) quita(ch, q); } },
     // antes de mover un vehiculo: lo que se va a llevar por delante cae (y deja de frenarlo)
     golpea(x, z, h, v, ancho = 1) {
       if (Math.abs(v) < 2) return 0; const s = Math.sign(v), fx = Math.sin(h) * s, fz = Math.cos(h) * s, ax = x + fx * 1.8, az = z + fz * 1.8; let n = 0;
@@ -86,7 +88,7 @@ export function creaDestroz({ scene, M, W, sim, sonido, delito, toast }) {
     },
     // un disparo: marca en la pared (luna rota a la altura de un escaparate) o algo ligero que cae
     disparo(x, y, z, h, largo) {
-      const bx = x + Math.sin(h) * largo, bz = z + Math.cos(h) * largo, alto = y + (Math.random() - .3) * .5, cristal = Math.random() < .4;
+      const bx = x + Math.sin(h) * largo, bz = z + Math.cos(h) * largo, alto = y + (azar.flujo('destroz')() - .3) * .5, cristal = azar.flujo('destroz')() < .4;
       if (enPared(x, z, bx, bz, alto, cristal ? 'cristal' : 'bala', cristal ? 1.1 : .22) && cristal) sonido('cristal', x, z, 1);
     },
     choque(p, fuerza) { const s = p.v >= 0 ? 1 : -1; const ax = p.x, az = p.z, bx = p.x + Math.sin(p.h) * s * 4, bz = p.z + Math.cos(p.h) * s * 4; if (enPared(ax, az, bx, bz, p.y + .7, fuerza > .3 ? 'cristal' : 'rozada', 1 + fuerza)) { if (fuerza > .3) { sonido('cristal', ax, az, 1); delito(1); } return true; } return false; },
@@ -103,7 +105,7 @@ export function creaDestroz({ scene, M, W, sim, sonido, delito, toast }) {
       for (let i = chorros.length - 1; i >= 0; i--) if ((chorros[i].vida -= dt) < 0) chorros.splice(i, 1);
       // reparaciones: pasado un rato, y sin nadie mirando
       if ((revisa -= dt) < 0) {
-        revisa = 3; const t = Date.now();
+        revisa = 3; const t = ahoraMs();
         for (const [k, cuando] of rotos) if (t - cuando > REPARA) rotos.delete(k);
         for (const ch of W.chunks.values()) { const I = indices.get(ch); if (I && Math.hypot(ch.cx * 256 - p.x, ch.cz * 256 - p.z) > 60) for (const q of I.values()) if (q.roto && !rotos.has(q.k)) repone(ch, q); }
       }

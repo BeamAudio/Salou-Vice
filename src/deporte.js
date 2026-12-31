@@ -1,10 +1,11 @@
+import { azar } from './core/semilla.js';
 // Partidos: futbol y baloncesto en las pistas que marca el mapa, y voley en la playa. Pelota con bote, dos equipos
 // que la buscan, goles y canastas. El jugador puede meterse: tocando la pelota la golpea hacia donde mira.
 import * as THREE from 'three';
 import { stride } from './people.js';
 import { angDiff } from './angulo.js';
 
-const rnd = Math.random;
+const rnd = () => azar.flujo('deporte')();
 
 // las mismas medidas con las que se pinta la pista (calle.js)
 function medidas(pts) {
