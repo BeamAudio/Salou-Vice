@@ -1,4 +1,4 @@
-import { aplanaVia } from './world/via.js';
+import { aplanaVia, cercaDe } from './world/via.js';
 import { VERSION } from './protocolo.js';
 import { creaHud } from './hud.js';
 import { volante, ayuda } from './teclado.js';
@@ -15,7 +15,7 @@ import { aceleraMapa } from './geo.js';
 import { toque } from './toque.js';
 import { loadMap, key } from './map.js';
 import { World } from './world.js';
-import { Hierba } from './hierba.js';
+import { Hierba, HierbaLejos } from './hierba.js';
 import { creaImpostores } from './lejos.js';
 import { creaHornero, HORNO } from './horneado.js';
 import { creaTiempo, MODOS, CLIMA } from './tiempo.js';
@@ -41,7 +41,8 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('veg').textContent, det: $('det').textContent, suelo: $('suelo').textContent });
 aceleraMapa(M);
 aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
-M.puente = creaPuentes(PUEBLO.puentes, M); // calzadas sobre puentes, a partir de la red de calles
+M.enVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 6);
+M.puente = creaPuentes(PUEBLO.puentes, M, PUEBLO.tram.p.map(n => n / 10)); // calzadas sobre puentes, a partir de la red de calles
 const geo = (lat, lon) => [(lon - M.lon0) * M.kx, -(lat - M.lat0) * M.ky];
 const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668, 1.0605)], ['Vilafortuny', ...geo(41.0700, 1.0945)], ['Cap Salou', ...geo(41.0622, 1.1690)], ['La Pineda', ...geo(41.0772, 1.1830)], ['Aeroport de Reus', 0, 0], ['PortAventura', 1826, -1350]];
 
@@ -60,7 +61,7 @@ window.SV_TEX = [256, 384, 512, 768][+(store.get('sv_q2') ?? porDefecto)] || 384
 
 let chatter = null;
 const W = new World(scene, M); W.imp = creaImpostores(renderer, W.veg, W.m.prop);
-const hierba = new Hierba(scene, M, W), puertos = barcos(scene);
+const hierba = new Hierba(scene, M, W), matas = new HierbaLejos(scene, M, W), puertos = barcos(scene);
 for (const m of [...W.m.car, ...W.m.cabina]) m.envMap = env.env; W.m.boat.envMap = env.env; W.uSun.value = sunDir;
 W.ortho = window.SV_ORTHO || (window.SV_TILES ? 'dentro' : null);
 const sim = new Sim(scene, M, W);
@@ -516,6 +517,7 @@ function quadro(now) {
   if (densa && !cesped) cesped = new Hierba(scene, M, W, 200, .3); // hasta 30 m alrededor, solo en ultra
   hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 1);
   cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
+  matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && p.mode !== 'plane'); // impostores a lo lejos
   env.follow(camera, T);
   for (let i = tracers.length - 1; i >= 0; i--) if ((tracers[i].t -= dt) < 0) { scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i, 1); }
   if (egain) { const on = playing && (p.veh || ride); egain.gain.value = on ? (p.mode === 'plane' ? .05 : ride ? .015 + p.v * .001 : .025) : 0; if (on) { const t = p.veh?.type, electrico = t === 'patin' || t === 'tramc'; engine.type = electrico ? 'sine' : 'sawtooth'; if (electrico) egain.gain.value = .004 + Math.abs(p.v) * .001; engine.frequency.value = p.mode === 'plane' ? 60 + p.thr * 120 : electrico ? 320 + Math.abs(p.v) * 70 : (esMoto(t) ? 70 : 45) + (Math.abs(p.v) % (esMoto(t) ? 11 : 14)) * (esMoto(t) ? 9 : 6) + Math.abs(p.v) * 1.3; } }

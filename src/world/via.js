@@ -49,3 +49,16 @@ export function aplanaVia(M, puntos) {
   };
   return mejor.size;
 }
+
+// ¿esta (x, z) a menos de r metros del recorrido?
+export function cercaDe(puntos, r) {
+  return (x, z) => {
+    for (let i = 2; i < puntos.length; i += 2) {
+      const ax = puntos[i - 2], az = puntos[i - 1], ux = puntos[i] - ax, uz = puntos[i + 1] - az;
+      if (Math.abs(ax - x) > 60 || Math.abs(az - z) > 60) continue;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
+      if (Math.hypot(x - ax - ux * t, z - az - uz * t) < r) return true;
+    }
+    return false;
+  };
+}

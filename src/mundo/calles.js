@@ -55,7 +55,7 @@ export const CALLES = {
         cara(G.obra, [[xa, ya - 1.1, za], [xb, yb - 1.1, zb], [b.x, yb - 1.1, b.z], [a.x, ya - 1.1, a.z]], 0, -1, 0, [[a.s / 4, 0], [b.s / 4, 0], [b.s / 4, borde / 4], [a.s / 4, borde / 4]]);
       }
       // pilares bajo los vanos altos, sin ponerlos en mitad de otra calle
-      if (sobra > 3.5 && recorrido > 18 && !M.insideRoad(b.x, b.z, e, 1)) {
+      if (sobra > 3.5 && recorrido > 18 && !M.insideRoad(b.x, b.z, e, 1) && !M.enVia?.(b.x, b.z)) { // ni en la calzada ni en la via del tranvia
         recorrido = 0;
         const h = M.H(b.x, b.z) - .3, ux = b.mx * Math.min(2.4, e.hw * .6), uz = b.mz * Math.min(2.4, e.hw * .6), vx = b.dx * .55, vz = b.dz * .55;
         const fuste = (k, y0, y1) => {
