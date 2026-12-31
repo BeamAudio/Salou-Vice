@@ -3,7 +3,7 @@
 // se unen por la calle (tambien en los cruces). Sobre el vano cuelgan libres entre sus vecinas; en los accesos
 // (70 m) descansan sobre el terreno o por encima; mas lejos son el terreno. Asi no puede haber escalones, y las
 // calles que solo se cruzan a distinta altura no se deforman entre si porque no estan unidas.
-// solo calzadas y vias: las sendas peatonales no se levantan. Un puente que no salva al menos HONDO metros no se toca
+// calzadas y vias, y las sendas que van encima de un puente (aceras, carril bici); las demas sendas no se levantan. Un puente que no salva al menos HONDO metros no se toca
 const PASO = 3, ACCESO = 45, TREN = 16, HONDO = 1.2;
 const lleva = e => e.cls <= 9 || e.cls === TREN;
 
@@ -15,7 +15,7 @@ export function creaPuentes(lista, M) {
   };
   // tramos de calle y de via para saber sobre cuales va cada puente
   const tramos = new Map();
-  for (const e of M.E) if (lleva(e)) for (let k = 0; k + 1 < e.np; k++) mete(tramos, e.p[2 * k], e.p[2 * k + 1], e.p[2 * k + 2], e.p[2 * k + 3], 4, 32, [e, k]);
+  for (const e of M.E) for (let k = 0; k + 1 < e.np; k++) mete(tramos, e.p[2 * k], e.p[2 * k + 1], e.p[2 * k + 2], e.p[2 * k + 3], 4, 32, [e, k]);
   const marcas = new Map(); // calle -> [distancias a lo largo que estan sobre un puente]
   for (const [, ...p] of lista) for (let i = 0; i + 3 < p.length; i += 2) {
     const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az); if (L < .1) continue;
@@ -23,18 +23,24 @@ export function creaPuentes(lista, M) {
     for (let s = 0; s <= L; s += PASO) {
       const x = ax + dx * s, z = az + dz * s;
       let mejor = null, md = 3.5;
+      const sendas = []; // sendas paralelas que van sobre el mismo tablero
       for (const [e, k] of tramos.get(clave(Math.floor(x / 32), Math.floor(z / 32))) || []) {
         const x0 = e.p[2 * k], z0 = e.p[2 * k + 1], ux = e.p[2 * k + 2] - x0, uz = e.p[2 * k + 3] - z0, l = Math.hypot(ux, uz); if (l < .1) continue;
         if (Math.abs(ux * dx + uz * dz) / l < .9) continue;
         const t = Math.max(0, Math.min(1, ((x - x0) * ux + (z - z0) * uz) / (l * l))), d = Math.hypot(x - x0 - ux * t, z - z0 - uz * t);
+        if (!lleva(e)) { if (d < 9) sendas.push([e, e.cum[k] + l * t]); continue; }
         if (d < md) { md = d; mejor = [e, e.cum[k] + l * t]; }
       }
+      for (const [e, a] of sendas) { let l = marcas.get(e); if (!l) marcas.set(e, l = []); l.push(a); }
       if (mejor) { let l = marcas.get(mejor[0]); if (!l) marcas.set(mejor[0], l = []); l.push(mejor[1]); }
     }
   }
   // grafo de muestras: nace en las calles marcadas y se extiende ACCESO metros por las calles unidas
   const enNudo = new Map();
-  for (const e of M.E) if (lleva(e)) for (const n of [e.a, e.b]) { const k = (e.cls === TREN ? 't' : '') + n; let l = enNudo.get(k); if (!l) enNudo.set(k, l = []); l.push(e); }
+  // una senda sobre un puente necesita tambien las que la continuan, para bajar suave y no en escalon
+  const conSenda = new Set();
+  for (const e of marcas.keys()) if (!lleva(e)) { conSenda.add(e.a); conSenda.add(e.b); }
+  for (const e of M.E) if (lleva(e) || marcas.has(e) || conSenda.has(e.a) || conSenda.has(e.b)) for (const n of [e.a, e.b]) { const k = (e.cls === TREN ? 't' : '') + n; let l = enNudo.get(k); if (!l) enNudo.set(k, l = []); l.push(e); }
   const X = [], Z = [], vecinos = [], vano = [], cadenas = new Map(), idNudo = new Map();
   const nueva = (x, z) => { X.push(x); Z.push(z); vecinos.push([]); vano.push(false); return X.length - 1; };
   const une = (a, b) => { const d = Math.max(.5, Math.hypot(X[a] - X[b], Z[a] - Z[b])); vecinos[a].push([b, 1 / d]); vecinos[b].push([a, 1 / d]); };

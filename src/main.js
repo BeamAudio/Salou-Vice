@@ -1,3 +1,4 @@
+import { aplanaVia } from './world/via.js';
 import { VERSION } from './protocolo.js';
 import { creaHud } from './hud.js';
 import { volante, ayuda } from './teclado.js';
@@ -39,6 +40,7 @@ const hot = window.claude?.hot;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('veg').textContent, det: $('det').textContent, suelo: $('suelo').textContent });
 aceleraMapa(M);
+aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
 M.puente = creaPuentes(PUEBLO.puentes, M); // calzadas sobre puentes, a partir de la red de calles
 const geo = (lat, lon) => [(lon - M.lon0) * M.kx, -(lat - M.lat0) * M.ky];
 const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668, 1.0605)], ['Vilafortuny', ...geo(41.0700, 1.0945)], ['Cap Salou', ...geo(41.0622, 1.1690)], ['La Pineda', ...geo(41.0772, 1.1830)], ['Aeroport de Reus', 0, 0], ['PortAventura', 1826, -1350]];

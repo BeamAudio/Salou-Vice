@@ -49,9 +49,11 @@ export function creaTransito({ scene, M, W, sim }) {
     const c = new THREE.Mesh(new THREE.PlaneGeometry(1.75, .26), t); c.position.set(0, 2.86, 6.06); m.add(c);
     return m;
   }
+  // la via va por su rasante (terreno ya explanado) o por el tablero de un puente, sin los escalones de las aceras
+  const alturaVia = q => Math.max(M.H(q.x, q.z), M.puente?.(q.x, q.z, q.dx, q.dz) ?? -1e9) + .03;
   const coloca = (mesh, cam, s, atras = 0) => { // entre dos puntos del recorrido, para que doble bien
-    const a = cam.en(s + 2.6), b = cam.en(s - 2.6), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, h = Math.atan2(a.x - b.x, a.z - b.z) + atras, y = W.groundY(x, z, h) + .05;
-    mesh.position.set(x, y, z); mesh.rotation.y = h; mesh.rotation.x = Math.atan2(W.groundY(b.x, b.z, h) - W.groundY(a.x, a.z, h), 5.2) * (atras ? -1 : 1); return { x, y, z, h };
+    const a = cam.en(s + 2.6), b = cam.en(s - 2.6), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, h = Math.atan2(a.x - b.x, a.z - b.z) + atras, via_ = mesh.userData.nom !== undefined, y = via_ ? alturaVia({ x, z, dx: a.x - b.x, dz: a.z - b.z }) + .05 : W.groundY(x, z, h) + .05;
+    mesh.position.set(x, y, z); mesh.rotation.y = h; mesh.rotation.x = Math.atan2((via_ ? alturaVia(b) : W.groundY(b.x, b.z, h)) - (via_ ? alturaVia(a) : W.groundY(a.x, a.z, h)), 5.2) * (atras ? -1 : 1); return { x, y, z, h };
   };
   const activos = new Map(); let repaso = 0;
   function buscaActivos(p, t) {
@@ -83,7 +85,7 @@ export function creaTransito({ scene, M, W, sim }) {
     const C = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, LOSA = C('#77797a'), RAIL = C('#c9cdd1'), GARG = C('#3c3f42');
     const cinta = (cam, desde, hasta, a0, a1, alto, col) => {
       for (let s = desde; s < hasta; s += 6) {
-        const u = cam.en(s), v = cam.en(Math.min(hasta, s + 6)), yu = W.groundY(u.x, u.z, Math.atan2(u.dx, u.dz)) + alto, yv = W.groundY(v.x, v.z, Math.atan2(v.dx, v.dz)) + alto, k = Math.floor(u.x / 500) + ',' + Math.floor(u.z / 500);
+        const u = cam.en(s), v = cam.en(Math.min(hasta, s + 6)), yu = alturaVia(u) + alto, yv = alturaVia(v) + alto, k = Math.floor(u.x / 500) + ',' + Math.floor(u.z / 500);
         const P = (q, y, o) => [q.x - u.dz * o, y, q.z + u.dx * o], A = P(u, yu, a0), B = P(u, yu, a1), D = P(v, yv, a0), E = P(v, yv, a1);
         tri(k, ...A, ...D, ...B, ...B, ...D, ...E); const l = tris.get(k); for (let i = 0; i < 6; i++) l.c.push(...col);
       }
