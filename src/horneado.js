@@ -1,0 +1,139 @@
+// Luz horneada con trazado de rayos: un mapa de alturas (profundidad) de los edificios de alrededor y, a partir de el,
+// una textura con la oclusion del cielo y hasta que altura llega la sombra del sol. La usan todos los materiales con luz
+// (suelo, fachadas, arboles, coches, gente). Se rehace al moverse o al girar el sol, por tiras para no dar tirones.
+import * as THREE from 'three';
+import { CLIMA } from './tiempo.js';
+
+export const HORNO = { hLuz: { value: null }, hArea: { value: new THREE.Vector4(0, 0, 1, 0) } };
+{ const t = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1); t.needsUpdate = true; HORNO.hLuz.value = t; }
+
+// todos los materiales reciben los uniforms, tengan o no su propio onBeforeCompile
+const nada = function () {};
+Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
+  configurable: true,
+  get() { const f = this._obc || nada; return this._con || (this._con = function (s, r) { s.uniforms.hLuz = HORNO.hLuz; s.uniforms.hArea = HORNO.hArea; s.uniforms.uMojado = CLIMA.uMojado; s.uniforms.uRel = CLIMA.uRel; f.call(this, s, r); }); },
+  set(f) { this._obc = f; this._con = null; },
+});
+THREE.Material.prototype.customProgramCacheKey = function () { return (this._obc || nada).toString(); };
+THREE.ShaderChunk.lights_pars_begin += `
+uniform sampler2D hLuz; uniform vec4 hArea; uniform float uMojado, uRel;
+float mjH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float mjN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mjH(i),mjH(i+vec2(1,0)),f.x),mix(mjH(i+vec2(0,1)),mjH(i+1.),f.x),f.y); }
+// pendiente de la onda que deja cada gota al caer en un charco
+vec2 mjOnda(vec2 p){ vec2 g=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(2.3+float(k)*.9)+float(k)*7.3, c=floor(q); vec2 d=fract(q)-.5-(vec2(mjH(c),mjH(c+3.1))-.5)*.4; float t=fract(uRel*1.4+mjH(c+9.)), r=length(d), x=(r-t*.55)*28.;
+    g+=d/max(r,.01)*cos(x)*exp(-x*x*.12)*(1.-t)*(1.-t); } return g; }
+`;
+THREE.ShaderChunk.aomap_fragment += `
+#if defined( RE_Direct )
+  if(uMojado>.01){
+    vec3 mP = cameraPosition - vViewPosition * mat3(viewMatrix), mN = normalize(geometryNormal * mat3(viewMatrix));
+    float cielo = smoothstep(.75,.97,mN.y);
+    reflectedLight.directDiffuse *= 1.0 - uMojado*(.18+.27*cielo); reflectedLight.indirectDiffuse *= 1.0 - uMojado*(.18+.27*cielo);
+    if(cielo>0.){
+      float charco = smoothstep(.52,.70,mjN(mP.xz*.23)+.3*mjN(mP.xz*1.1))*uMojado*cielo, lejos = 1.0-smoothstep(12.,38.,length(vViewPosition));
+      vec2 onda = charco>0. && lejos>0. ? mjOnda(mP.xz)*lejos : vec2(0.);
+      vec3 V = normalize(mP-cameraPosition), Nw = normalize(vec3(onda.x*.22,1.,onda.y*.22)), rf = reflect(V,Nw);
+      float fr = .03+.97*pow(1.0-max(dot(-V,Nw),0.),4.);
+      // lo que se refleja: el cielo arriba y, a ras de horizonte, la silueta oscura de las fachadas
+#ifdef USE_FOG
+      vec3 cieloR = fogColor;
+#else
+      vec3 cieloR = vec3(.45,.5,.58);
+#endif
+      vec3 ref = cieloR*mix(.45, 1.25, smoothstep(.04,.45,rf.y))*(.85+.3*mjN(rf.xz/max(rf.y,.15)*2.));
+      float k = fr*(.22*uMojado*cielo + .85*charco);
+      reflectedLight.directDiffuse *= 1.0-k; reflectedLight.indirectDiffuse *= 1.0-k;
+      totalEmissiveRadiance += ref*(k + charco*(abs(onda.x)+abs(onda.y))*.10);
+    }
+  }
+#endif
+#if defined( RE_Direct )
+  if(hArea.w>0.){
+    vec3 hP = cameraPosition - vViewPosition * mat3(viewMatrix), hN = normalize(geometryNormal * mat3(viewMatrix));
+    vec2 hq = (hP.xz + hN.xz*1.5 - hArea.xy)/hArea.z;
+    float hb = hArea.w*smoothstep(0.0, 0.07, min(min(hq.x,hq.y), min(1.0-hq.x,1.0-hq.y)));
+    if(hb>0.){
+      vec3 h = texture2D(hLuz, hq).rgb;
+      float sol = smoothstep(-0.5, 0.5, hP.y - h.g + 0.3), alto = clamp((hP.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-hN.y));
+      reflectedLight.directDiffuse *= mix(1.0, sol, hb);
+      reflectedLight.indirectDiffuse *= mix(1.0, 0.2+0.8*ao*ao, hb);
+    }
+  }
+#endif`;
+
+export function creaHornero(renderer, M, tactil) {
+  const cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), esc = new THREE.Scene(); esc.add(quad); quad.frustumCulled = false;
+  // cubiertas de cada edificio vistas desde arriba: su altura es el mapa de profundidad
+  const roofs = new THREE.Scene(), arriba = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), porTrozo = new Map(), lista = new Map();
+  const matAlto = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    uniforms: { area: { value: new THREE.Vector3() } },
+    vertexShader: 'uniform vec3 area; varying float y; void main(){ y=position.y; gl_Position=vec4((position.x-area.x)/area.z*2.-1., (position.z-area.y)/area.z*2.-1., 0., 1.); }',
+    fragmentShader: 'varying float y; void main(){ gl_FragColor=vec4(y,0.,0.,1.); }' });
+  const B = M.bld;
+  for (let i = 0; i < B.N; i++) { const k = B.off[i]; if (B.off[i + 1] - k < 3) continue; const id = Math.floor(B.xy[2 * k] / 256) + ',' + Math.floor(B.xy[2 * k + 1] / 256); let l = lista.get(id); if (!l) lista.set(id, l = []); l.push(i); }
+  function malla(id) {
+    let m = porTrozo.get(id); if (m !== undefined) return m;
+    const pos = [];
+    for (const i of lista.get(id) || []) {
+      const P = []; for (let k = B.off[i]; k < B.off[i + 1]; k++) P.push(new THREE.Vector2(B.xy[2 * k], B.xy[2 * k + 1]));
+      const top = M.bTop(i); if (!(top > 0)) continue;
+      for (const t of THREE.ShapeUtils.triangulateShape(P, [])) for (const j of t) pos.push(P[j].x, top, P[j].y);
+    }
+    if (!pos.length) m = null; else { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m = new THREE.Mesh(g, matAlto); m.frustumCulled = false; }
+    porTrozo.set(id, m); return m;
+  }
+  const horno = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
+    uniforms: { alt: { value: null }, suelo: { value: null }, lado: { value: 1 }, sdir: { value: new THREE.Vector2() }, tanE: { value: 1 } },
+    vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
+    fragmentShader: `uniform sampler2D alt, suelo; uniform float lado, tanE; uniform vec2 sdir; varying vec2 u;
+      float H(vec2 q){ return max(texture2D(alt,q).r, texture2D(suelo,q).r); }
+      void main(){
+        float h0=H(u), g=texture2D(suelo,u).r, jit=fract(sin(dot(u,vec2(12.9898,78.233)))*43758.5453);
+        float occ=0.;
+        for(int i=0;i<14;i++){ float a=(float(i)+jit)*0.4488; vec2 d=vec2(cos(a),sin(a))/lado; float m=0., r=1.2;
+          for(int j=0;j<8;j++){ m=max(m,(H(u+d*r)-h0)/r); r*=1.62; }
+          occ+=m/sqrt(1.+m*m); }
+        float sh=-1000., t=0.9+jit*0.8;
+        for(int i=0;i<72;i++){ sh=max(sh, H(u+sdir*(t/lado)) - t*tanE); t+=0.9+t*0.035; }
+        gl_FragColor=vec4(clamp(1.-occ/14.*1.15,0.,1.), sh, g, 1.);
+      }` });
+  const rt = (n, f = THREE.LinearFilter) => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, minFilter: f, magFilter: f, depthBuffer: false });
+  let N = 0, alturas, salidas, suelo, trabajo = null, hecho = null;
+  function prepara(n) {
+    N = n; alturas?.dispose(); salidas?.forEach(s => s.dispose()); alturas = rt(n); salidas = [rt(n), rt(n)]; hecho = null; trabajo = null; HORNO.hArea.value.w = 0;
+  }
+  const SG = 193, datos = new Float32Array(SG * SG * 4);
+  suelo = new THREE.DataTexture(datos, SG, SG, THREE.RGBAFormat, THREE.FloatType); suelo.internalFormat = 'RGBA16F';
+  function empieza(cx, cz, lado, sun) {
+    const x0 = cx - lado / 2, z0 = cz - lado / 2;
+    for (let j = 0; j < SG; j++) for (let i = 0; i < SG; i++) datos[4 * (j * SG + i)] = M.H(x0 + (i + .5) / SG * lado, z0 + (j + .5) / SG * lado);
+    suelo.needsUpdate = true;
+    roofs.clear();
+    for (let i = Math.floor(x0 / 256) - 1; i <= Math.floor((x0 + lado) / 256); i++) for (let j = Math.floor(z0 / 256) - 1; j <= Math.floor((z0 + lado) / 256); j++) { const m = malla(i + ',' + j); if (m) roofs.add(m); }
+    matAlto.uniforms.area.value.set(x0, z0, lado);
+    const antes = renderer.getRenderTarget(), color = renderer.getClearColor(new THREE.Color()), a = renderer.getClearAlpha();
+    renderer.setRenderTarget(alturas); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(roofs, arriba); renderer.setClearColor(color, a); renderer.setRenderTarget(antes);
+    const l = Math.hypot(sun.x, sun.z) || 1e-3, u = horno.uniforms;
+    u.alt.value = alturas.texture; u.suelo.value = suelo; u.lado.value = lado; u.sdir.value.set(sun.x / l, sun.z / l); u.tanE.value = Math.max(.08, sun.y / l);
+    trabajo = { x0, z0, lado, cx, cz, sun: sun.clone(), tira: 0 };
+  }
+  function tira(tiras) {
+    const t = trabajo, out = salidas[0], alto = Math.ceil(N / tiras), antes = renderer.getRenderTarget(), auto = renderer.autoClear;
+    out.scissor.set(0, t.tira * alto, N, alto); out.scissorTest = true; quad.material = horno;
+    renderer.autoClear = false; renderer.setRenderTarget(out); renderer.render(esc, cam); renderer.setRenderTarget(antes); renderer.autoClear = auto;
+    if (++t.tira >= tiras) { salidas.reverse(); HORNO.hLuz.value = salidas[1].texture; HORNO.hArea.value.set(t.x0, t.z0, t.lado, 1); hecho = t; trabajo = null; }
+  }
+  return {
+    // q: nivel grafico; aire: volando
+    paso(x, z, sun, q, aire, noche) {
+      const n = tactil || q < 2 ? 512 : q > 2 ? 1536 : 1024, lado = aire ? 3072 : n === 512 ? 512 : n === 1024 ? 768 : 896;
+      if (q < 1) { HORNO.hArea.value.w = 0; hecho = trabajo = null; return; }
+      if (n !== N) prepara(n);
+      if (trabajo) tira(n > 1024 ? 16 : 8);
+      else if (!hecho || hecho.lado !== lado || Math.hypot(x - hecho.cx, z - hecho.cz) > lado / 8 || hecho.sun.angleTo(sun) > .025) empieza(Math.round(x / 16) * 16, Math.round(z / 16) * 16, lado, sun);
+      if (hecho) HORNO.hArea.value.w = 1 - noche * .65;
+    },
+    apaga() { HORNO.hArea.value.w = 0; },
+    salida: () => salidas[1],
+  };
+}

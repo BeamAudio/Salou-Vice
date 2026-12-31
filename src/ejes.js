@@ -1,0 +1,88 @@
+// Calles reconstruidas a mano a partir de fotos hechas a pie (KartaView, CC BY-SA, solo como referencia visual) y del LiDAR del ICGC
+import * as THREE from 'three';
+const SALOU = [-1100, -700, -420, 420];
+export const EJES = {
+  'Carrer de Barcelona': { hw: 3.5, park: 0, acera: 1, linea: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1, gente: 1 },
+  'Carrer de Ponent': { peatonal: 1, hw: 4.2, farola: 'tripode', arbol: 'magnolia', tiendas: 1, gente: 1 },
+  'Carrer de València': { peatonal: 1, hw: 3.6, farola: 'tripode', arbol: 'magnolia', tiendas: 1 },
+  "Carrer de l'Església": { peatonal: 1, hw: 3.2, farola: 'tripode', tiendas: 1 }
+};
+export function ejes(M) {
+  for (const e of M.E) { const d = EJES[M.names[e.name]]; e.eje = null; if (!d) continue; const x = e.p[0], z = e.p[1]; if (x < SALOU[0] || z < SALOU[1] || x > SALOU[2] || z > SALOU[3] || !!d.peatonal !== (e.cls === 11)) continue; e.eje = d; e.hw = d.hw; if (d.park === 0) e.park = 0; }
+  // cruces de pavimento rosa: donde la calle comercial se encuentra con una peatonal
+  M.rosas = []; for (const e of M.E) if (e.eje && e.eje.peatonal) for (const [n, s] of [[e.a, 0], [e.b, e.len]]) if ((M.nodes.get(n) || []).some(f => f.eje && !f.eje.peatonal)) { const q = M.at(e, s); M.rosas.push([q.x, q.z]); }
+}
+// fachadas conocidas: punto dentro del edificio, material, color, barandilla, tipo de vano
+export const FACH = [
+  { p: [-713, -36], mat: 0, tint: '#efe3c8', st: 1, rk: 1, P: 'TW' },                 // esquina de Mundo Marino y Macson: revoco crema con visera blanca
+  { p: [-708, 4], mat: 0, tint: '#ece4d2', st: 1, rk: 1, P: 'WTW' },                  // Oriol P.
+  { p: [-702, 21], mat: 0, tint: '#e9d9b8', st: 1, rk: 0, P: 'WTW' },
+  { p: [-688, -74], mat: 1, tint: '#d9bf95', st: 1, rk: 1, P: 'WWTW' },               // ladrillo beige de la esquina del estanco
+  { p: [-674, -28], mat: 0, tint: '#eceeee', st: 1, rk: 2, P: 'T', baranda: '#5d6f86' }, // bloque blanco con petos azul pizarra
+  { p: [-742, 9], mat: 0, tint: '#f1ede2', st: 2, rk: 2, P: 'T' },                    // Hotel President
+  { p: [-755, -31], mat: 0, tint: '#e2b765', st: 3, rk: 0, P: 'F' },                  // casa ocre de balcones de forja
+  { p: [-766, 16], mat: 0, tint: '#ecd9c0', st: 1, rk: 1, P: 'WT' }, { p: [-782, -15], mat: 0, tint: '#f7f6f1', st: 1, rk: 0, P: 'WTW' }
+];
+// ---------------------------------------------------------------- pavimentos dibujados al detalle en el propio material (no ocupan archivo)
+const RUIDO = 'float hh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\n';
+export function pavimento(tipo, nt, off) {
+  const m = new THREE.MeshLambertMaterial({ ...off }); m.defines = { USE_UV: '' };
+  m.onBeforeCompile = s => {
+    s.uniforms.oN = { value: nt };
+    s.vertexShader = 'varying vec3 vW; varying vec2 vP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz; vP=uv;');
+    s.fragmentShader = 'uniform sampler2D oN; varying vec3 vW; varying vec2 vP;\n' + RUIDO + s.fragmentShader.replace('#include <map_fragment>', `
+      float fw=max(length(fwidth(vP)),1e-4), nit=1.-smoothstep(.02,.10,fw); vec3 c; float m1=texture2D(oN,vW.xz/3.1).r-.74, m2=texture2D(oN,vW.zx/19.).r-.74, m3=texture2D(oN,vW.xz*1.7).r-.74;
+      ${tipo === 'losa' ? `
+      // loseta gris azulada de 40x20 con ranura central y dos hileras de piezas crema
+      vec2 t=vec2(vP.y/.4,vP.x/.2); t.x+=.5*mod(floor(t.y),2.); vec2 it=floor(t), f=fract(t); float h=hh(it);
+      float fila=floor(vP.x/.2), crema=(fila==5.||fila==11.||fila==17.)?step(mod(floor(vP.y/.4),2.),.5):0.;
+      if(crema>.5){ f=vec2(fract(vP.y/.4),f.y); }
+      vec3 az=mix(vec3(.215,.238,.258),vec3(.305,.328,.345),h); az=mix(az,az*.80,step(fila,3.)*0.); c=mix(az,vec3(.80,.745,.615)*(.92+.14*h),crema);
+      vec2 b=min(f,1.-f)*vec2(.4,.2); float j=smoothstep(.0035,.0035+max(.004,fw),min(b.x,b.y)), r=smoothstep(.002,.002+max(.004,fw),abs(f.y-.5)*.2);
+      c*=mix(1.,mix(.52,1.,j)*mix(.80,1.,mix(1.,r,1.-crema)),nit); c*=mix(.93,1.,nit);` : `
+      // calzada peatonal: piezas rosadas de junta clara y ondulada; a los lados, losa gris con un borde sinuoso
+      float an=vP.x, s=vP.y; float bo=vPmax*.60+vPmax*.24*sin(s*.21)+.35*sin(s*.53+1.7); float dentro=smoothstep(-.02,.02,bo-abs(an+.6*sin(s*.13)));
+      vec2 q=vW.xz/.42; q+=.13*vec2(sin(q.y*3.1),sin(q.x*2.7)); q.x*=1.1547; q.y+=mod(floor(q.x),2.)*.5; vec2 iq=floor(q), fq=abs(fract(q)-.5); float hx=abs(max(fq.x*1.5+fq.y,fq.y*2.)-1.); float h=hh(iq);
+      vec3 ro=mix(vec3(.545,.285,.245),vec3(.640,.375,.330),h); float oc=smoothstep(.55,.75,sin(s*.083+2.1))*step(0.,an); ro=mix(ro,mix(vec3(.70,.49,.24),vec3(.78,.58,.33),h),oc);
+      ro=mix(ro,ro*1.32+.05,(1.-smoothstep(.02,.05+fw,hx))*nit*.75);
+      vec2 g=vec2(s/.6,an/.4); g.x+=.5*mod(floor(g.y),2.); vec2 fg=fract(g); vec2 bg=min(fg,1.-fg)*vec2(.6,.4); vec3 gr=mix(vec3(.50,.49,.455),vec3(.60,.585,.545),hh(floor(g)));
+      gr*=mix(1.,mix(.62,1.,smoothstep(.003,.003+max(.004,fw),min(bg.x,bg.y))),nit); c=mix(gr,ro,dentro);`}
+      c*=1.+.30*m1+.42*m2+.22*m3*nit; float chi=step(.985,hh(floor(vW.xz/.17)))*smoothstep(.075,.03,length(fract(vW.xz/.17)-.5)*.17)*nit; c=mix(c,c*.62,chi*.7);
+      diffuseColor.rgb=c;`).replaceAll('vPmax', '4.0');
+  };
+  m.customProgramCacheKey = () => 'pav' + tipo; return m;
+}
+// corteza de platano de sombra: placas crema, verdosas y grises
+export function cortezaPlatano() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'); let sd = 7; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  g.fillStyle = '#a39a80'; g.fillRect(0, 0, S, S); const C = ['#c9c0a2', '#8a8a70', '#b3a988', '#77735f', '#d8d0b6', '#94906f', '#a8a07f'];
+  for (let i = 0; i < 260; i++) { const x = R() * S, y = R() * S, a = 5 + R() * 15, b = 7 + R() * 24, r = R() * .7 - .35; g.fillStyle = C[R() * C.length | 0]; for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { g.beginPath(); g.ellipse(x + dx, y + dy, a * .5, b * .5, r, 0, 6.3); g.fill(); } }
+  for (let i = 0; i < 900; i++) { g.fillStyle = R() < .5 ? 'rgba(70,64,48,.35)' : 'rgba(235,228,205,.3)'; g.fillRect(R() * S, R() * S, 1 + R() * 2, 1 + R() * 4); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// ---------------------------------------------------------------- mobiliario de esta calle, copiado de las fotos
+export function mueblesEje(P, { part, merge, Box, Cyl, Lat, Sph, T3, extr }) {
+  // farola oscura de plato con anilla dorada
+  P.disco = merge([part(Lat([[.13, 0], [.13, .1], [.085, .16], [.08, 1], [.07, 4.25], [0, 4.27]], 12), '#33383b'), part(Cyl(.092, .092, .05, 12), '#b08a3a', 0, 1.35, 0), part(Cyl(.022, .022, .5, 6), '#33383b', .2, 4.32, 0, 0, 0, Math.PI / 2 + .1), part(Lat([[0, 4.3], [.34, 4.33], [.36, 4.37], [.2, 4.45], [0, 4.48]], 20), '#3b4144', .48, 0, 0), part(Cyl(.24, .24, .012, 18), '#fff3cf', .48, 4.312, 0)]);
+  // tres montantes de acero con luminaria en lo alto
+  P.tripode = merge([...[[-.16, .1], [.16, .1], [0, -.16]].map(([x, z]) => part(Box(.07, 5.4, .1), '#6d675d', x, 2.7, z)), part(Box(.5, .75, .38), '#6a4a38', 0, .38, 0), part(Box(.42, .5, .06), '#4f4a43', 0, 4.1, .12), part(Box(.5, .05, .36), '#6d675d', 0, 5.35, 0), part(Lat([[0, 0], [.27, .03], [.24, .14], [0, .2]], 16), '#b9bcb8', .42, 4.75, .1), part(Cyl(.2, .2, .012, 16), '#fff3cf', .42, 4.755, .1)]);
+  P.papnegra = merge([part(Lat([[.24, 0], [.25, .04], [.27, .86], [.275, .9]], 20), '#26292a'), ...Array.from({ length: 12 }, (_, i) => part(Box(.022, .78, .02), '#3b3f40', Math.sin(i * .5236) * .265, .45, Math.cos(i * .5236) * .265, 0, i * .5236)), part(new THREE.TorusGeometry(.262, .022, 6, 20), '#a8843a', 0, .9, 0, Math.PI / 2), part(Cyl(.2, .2, .01, 16), '#0e0f0f', 0, .87, 0)]);
+  P.bola = merge([part(Sph(.27, 16, 12), '#b5b0a5', 0, .27, 0), part(Cyl(.16, .18, .05, 14), '#9c978c', 0, .025, 0)]);
+  P.macetero = merge([part(extr([[-.5, 0], [.5, 0], [.62, .82], [-.62, .82]], 1.12, .03), '#bdb8ad'), part(Box(1.06, .02, .98), '#43362a', 0, .83, 0)]);
+  P.aro = merge([part(new THREE.CylinderGeometry(.78, .78, .3, 26, 1, true), '#77726a', 0, .12, 0, 0, 0, .12), part(Cyl(.75, .75, .02, 24), '#4d3f30', 0, .16, 0, 0, 0, .12)]);
+  // marco blanco de escalerilla que sujeta los toldos de las paradas
+  const esc = (x, z) => [part(Box(.05, 2.7, .05), '#e9e8e2', x - .18, 1.35, z), part(Box(.05, 2.7, .05), '#e9e8e2', x + .18, 1.35, z), ...[0, 1, 2, 3, 4, 5].map(i => part(Box(.34, .035, .035), '#e9e8e2', x, .3 + i * .45, z))];
+  P.marco = merge([...esc(0, -1.35), ...esc(0, 1.35), part(Box(.06, .06, 2.8), '#e9e8e2', -.18, 2.68, 0), part(Box(.06, .06, 2.8), '#e9e8e2', .18, 2.68, 0), part(Box(1.5, .04, 2.9), '#d9cfb4', .55, 2.62, 0, 0, 0, -.16)]);
+  // expositores de souvenirs, ropa y flotadores
+  const giro = (c, cc) => [part(Cyl(.22, .26, .12, 10), '#efece4', 0, .06, 0), part(Cyl(.02, .02, 1.75, 6), '#cfcabd', 0, .95, 0), ...[0, 1, 2, 3, 4].flatMap(k => Array.from({ length: 8 }, (_, i) => { const a = i * .785 + k * .3; return part(Box(.1, .24, .05), cc[(i * 3 + k * 5) % cc.length], Math.sin(a) * .25, .38 + k * .32, Math.cos(a) * .25, 0, a); })), part(Cyl(.3, .3, .03, 14), c, 0, 1.86, 0)];
+  P.expo = merge(giro('#7fc4b4', ['#7fc4b4', '#f2efe6', '#e98a7a', '#3a5a78', '#d9b36a', '#c9dfe0']));
+  P.postales = merge([...giro('#c9302a', ['#4f8fc0', '#e8b84a', '#f3f1ea', '#c9402f', '#3f7f5a', '#e6d9b8'])]);
+  const ropa = ['#2f4a6d', '#d8c9b0', '#b8434a', '#4d7f86', '#e6b7bb', '#22262a', '#93a96b', '#e9e4d6', '#c98a3c', '#5b4a7a'];
+  P.perchero = merge([...[-.75, .75].flatMap(x => [part(Cyl(.018, .018, 1.55, 6), '#b9bdbf', x, .78, 0), part(Box(.04, .03, .55), '#b9bdbf', x, .03, 0)]), part(Cyl(.016, .016, 1.52, 6), '#b9bdbf', 0, 1.55, 0, 0, 0, Math.PI / 2), ...ropa.map((c, i) => part(Box(.055, .82 + i % 3 * .1, .42), c, -.66 + i * .146, 1.08 - i % 3 * .05, 0, 0, (i % 4 - 1.5) * .12))]);
+  P.flotas = merge([part(Box(.9, .08, .9), '#8a6b48', 0, .1, 0), part(Cyl(.025, .025, 2.1, 6), '#d5d0c4', 0, 1.1, 0), ...[['#e8564a', .55, .35, .3], ['#37a3c9', .3, -.35, 1.6], ['#f2c53c', -.3, .3, 2.9], ['#e98bb4', -.35, -.32, 4.2], ['#6cc08a', .1, .45, 5.3], ['#f1efe8', .05, -.45, .9]].map(([c, x, z, a], i) => part(T3(.27, .085, 8, 16), c, x * .55, .55 + i * .27, z * .8, 0, a)), ...[0, 1, 2, 3].map(i => part(Cyl(.018, .018, 1.1, 5), ['#e8564a', '#f2c53c', '#37a3c9', '#6cc08a'][i], -.35 + i * .2, .65, .5, .12))]);
+  // parada de madera con toldo
+  P.parada = merge([...[[-1.1, -.7], [1.1, -.7], [-1.1, .7], [1.1, .7]].map(([x, z]) => part(Box(.07, 2.3, .07), '#5d4026', x, 1.15, z)), ...[0, 1, 2, 3, 4, 5, 6].map(i => part(Box(2.2, .11, .03), i % 2 ? '#6f4d30' : '#7c5838', 0, .18 + i * .14, -.7)), part(Box(2.2, .06, .75), '#8a6540', 0, .86, -.25), part(Box(2.6, .05, 2), '#e9d9a6', 0, 2.42, .15, .2), part(Box(2.6, .2, .03), '#dcc98f', 0, 2.12, 1.13), ...Array.from({ length: 14 }, (_, i) => part(Box(.13, .2 + i % 3 * .07, .22), ropa[i % 10], -.95 + i * .146, 1.02, -.2 + (i % 2) * .16)), ...Array.from({ length: 9 }, (_, i) => part(Box(.2, .32, .06), ['#a9743f', '#7a4c2c', '#c9a06a'][i % 3], -.9 + i * .225, 1.75, -.62))]);
+  P.cono = merge([part(new THREE.ConeGeometry(.24, .95, 14), '#cf9450', 0, .72, 0, Math.PI), part(Cyl(.3, .32, .16, 14), '#6b5138', 0, .08, 0), part(Sph(.27, 14, 10), '#4f9fd0', 0, 1.32, 0), part(Sph(.24, 14, 10), '#f0cf52', .14, 1.6, .05), part(Sph(.22, 14, 10), '#eda0b8', -.13, 1.6, -.03)]);
+  P.sillon = merge([part(Box(.5, .04, .46), '#23272a', 0, .44, 0), part(Box(.5, .42, .035), '#23272a', 0, .7, -.22, -.12), ...[[-.22, .2], [.22, .2], [-.22, -.2], [.22, -.2]].map(([x, z]) => part(Box(.035, .44, .035), '#2d3235', x, .22, z)), ...[-.25, .25].map(x => part(Box(.035, .035, .44), '#23272a', x, .64, 0))]);
+  P.reclamo = merge([part(Box(.6, 1, .03), '#22282b', 0, .52, .14, -.2), part(Box(.6, 1, .03), '#22282b', 0, .52, -.14, .2), part(Box(.5, .8, .012), '#e8e1cf', 0, .54, .165, -.2), part(Box(.4, .12, .014), '#b5482f', 0, .8, .115, -.2)]);
+}

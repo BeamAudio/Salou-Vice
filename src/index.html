@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Salou Vice</title>
+<meta name="claude:search" content="Juego 3D de mundo abierto y multijugador en la costa de Salou, Cambrils, Vilafortuny, Cap Salou, La Pineda y el aeropuerto de Reus. Se camina, se conduce, se navega y se vuela desde el móvil sobre el plano real, con tráfico, peatones y barcos.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+#gfx{display:flex;flex-direction:column;gap:6px}#gfx[hidden]{display:none}#menu{max-height:80vh;overflow:auto}
+:root{color-scheme:light;--sea:#06395c;--sun:#ffb629;--coral:#f0563c}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#06395c;font:16px/1.35 system-ui,-apple-system,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hide{display:none!important}
+button{font:600 15px system-ui,sans-serif;color:#fff;background:rgba(6,44,72,.62);border:1.5px solid rgba(255,255,255,.55);border-radius:999px;min-height:44px;padding:8px 16px;cursor:pointer;touch-action:none}
+#bRun.on{background:var(--sun);color:#06395c}button.down,button:active{background:var(--coral)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+#hud,#pad{display:none}body.playing #hud,body.playing #pad{display:block}
+#mini{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:118px;height:118px;border-radius:50%;border:3px solid #fff;box-shadow:0 3px 14px #0006}
+#info{position:fixed;left:calc(140px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));max-width:calc(100vw - 320px);text-shadow:0 1px 4px #000b;pointer-events:none}
+#street{font-weight:700;font-size:17px}.say{position:fixed;left:0;top:0;display:none;pointer-events:none;background:#fffc;color:#111;font:500 11px/1.25 system-ui;padding:3px 7px;border-radius:10px;white-space:nowrap}#zone,#count,#net{font-size:13px;opacity:.95}#clock{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));font:800 24px/1 system-ui;font-variant-numeric:tabular-nums;text-shadow:0 2px 6px #000c}
+body[data-sano=si] #hpw{display:none}#net.fin{display:none}#hpw{width:110px;height:6px;background:#0007;border-radius:3px;margin-top:4px;overflow:hidden}#hp{height:100%;background:var(--sun)}
+#speed{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);font-weight:700;font-size:20px;text-shadow:0 1px 5px #000;white-space:nowrap;pointer-events:none}
+#top{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;gap:6px}
+#top button{padding:6px 13px}
+#pad button{position:fixed;width:64px;height:64px;padding:0;font-size:13px}#pad .foot,#top button{background:rgba(10,20,28,.3);border-color:rgba(255,255,255,.4)}#pad .foot{opacity:.85}
+.b1{right:calc(16px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))}
+.b2{right:calc(96px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))}
+.b3{right:calc(16px + env(safe-area-inset-right));bottom:calc(100px + env(safe-area-inset-bottom))}
+.b4{right:calc(96px + env(safe-area-inset-right));bottom:calc(100px + env(safe-area-inset-bottom))}
+#pad #bGas{width:84px;height:84px;background:rgba(20,120,70,.7)}#pad #bBrake{background:rgba(150,40,30,.65)}
+body[data-mode=foot] .veh,body:not([data-mode=foot]) .foot{display:none}
+body[data-mode=rusa] .veh,body[data-mode=boat] #bDrift,body[data-mode=plane] #bDrift,body[data-mode=plane] #bHorn{display:none}
+#stick{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid #fff9;background:#0002;display:none;pointer-events:none}
+#stick.on{display:block}#knob{position:absolute;left:34px;top:34px;width:48px;height:48px;border-radius:50%;background:#fffc}
+#toast{position:fixed;left:50%;top:26%;transform:translateX(-50%);background:rgba(6,44,72,.85);border-radius:999px;padding:8px 18px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+#hurt{position:fixed;inset:0;box-shadow:inset 0 0 90px 30px #c11;opacity:0;pointer-events:none}#hurt.on{opacity:1}
+#menu{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(62px + env(safe-area-inset-top));background:rgba(5,35,58,.93);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:8px;max-height:calc(100% - 80px);overflow:auto}
+#chat{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#bigmap{position:fixed;inset:0;background:#06395cf5;display:flex;flex-direction:column;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom));z-index:5}
+#bmw{position:relative;flex:1;min-height:0;width:100%}#bm{position:absolute;inset:0;width:100%;height:100%;border-radius:12px;touch-action:none}#zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}#zoom button{width:46px;height:46px;padding:0;font-size:24px;background:#06395ce0}
+#bmPie{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center;width:100%}#bmInfo{font-weight:600;font-size:14px;text-align:center}#bmBar{display:contents}#bmBar.hide{display:none}#bmPie button{min-height:42px;padding:6px 14px}#bmGo{background:var(--coral);border-color:var(--coral)}
+body:has(#gps:not(.hide)) #info{max-width:185px}#gps{position:fixed;left:53.5%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:9px;background:rgba(38,14,74,.8);border-radius:16px;padding:5px 5px 5px 13px;max-width:min(330px,34vw);z-index:2}#gps.hide{display:none}#gpsF{font:900 25px/1 system-ui;width:26px;text-align:center;transition:transform .2s}#gpsT{font-weight:700;font-size:14px;line-height:1.2}#gpsD{font-size:12px;opacity:.92}#gps div{min-width:0}#gps div div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gpsX{min-width:44px;min-height:44px;padding:0;background:none;border:0;font-size:22px}
+#places{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#places button,#bmClose{min-height:40px;padding:6px 12px}
+#start{position:fixed;inset:0;overflow:auto;touch-action:pan-y;display:flex;padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(90deg,rgba(4,36,62,.9),rgba(4,36,62,.55) 55%,rgba(4,36,62,.1))}
+#start form{margin:auto auto auto 0;width:min(430px,100%);display:flex;flex-direction:column;gap:11px}
+h1{font-size:clamp(40px,11vw,68px);line-height:.95;font-weight:900;font-style:italic;letter-spacing:-.02em;color:#fff;text-shadow:4px 4px 0 var(--coral)}
+#sub{font-size:14px;opacity:.95}
+input{font:600 17px system-ui;padding:11px 16px;border-radius:999px;border:0;width:100%;color:#06395c;background:#fff;user-select:text;-webkit-user-select:text}
+#spawns{display:flex;flex-wrap:wrap;gap:6px}
+#spawns button{min-height:40px;padding:6px 13px;touch-action:auto}
+#spawns button[aria-pressed=true]{background:var(--sun);color:#06395c;border-color:var(--sun)}
+#go{background:var(--coral);border-color:var(--coral);font-size:20px;min-height:52px;touch-action:auto}
+#go:disabled{opacity:.6}
+#credit{font-size:13px;opacity:.8}
+claude-share{align-self:flex-start;--claude-color:#fff}
+@media(max-height:460px){h1{font-size:38px}#start form{gap:7px;width:min(520px,100%)}#credit{font-size:13px}#mini{width:96px;height:96px}#info{left:calc(116px + env(safe-area-inset-left))}}
+@media(orientation:portrait){#gps{left:50%;top:calc(190px + env(safe-area-inset-top));max-width:calc(100vw - 24px)}#info{max-width:calc(100vw - 160px - env(safe-area-inset-left))}#top{top:calc(136px + env(safe-area-inset-top));right:auto;left:calc(10px + env(safe-area-inset-left))}#top button{font-size:14px;padding:6px 12px}#menu{top:calc(188px + env(safe-area-inset-top));right:auto;left:calc(10px + env(safe-area-inset-left))}}
+#wallet{font-size:14px;margin:2px 0}#money{font-size:17px;color:#ffe08a}#stars{color:#ffb629;letter-spacing:2px;font-size:17px}#enw{width:110px;height:5px;background:#0007;border-radius:3px;margin-top:2px;overflow:hidden}#en{height:100%;background:#5fd68a}
+#obj{position:fixed;left:50%;bottom:calc(48px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:rgba(6,44,72,.82);border-radius:999px;padding:2px 2px 2px 14px;font-weight:600;font-size:13px;max-width:min(460px,52vw)}#obj.hide{display:none}#objT{overflow:hidden;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}#objX{min-width:40px;min-height:40px;padding:0;background:none;border:0;font-size:22px}
+#pad #bAct{right:calc(16px + env(safe-area-inset-right));bottom:calc(182px + env(safe-area-inset-bottom));width:auto;min-width:112px;height:50px;border-radius:999px;padding:0 16px;font-size:15px;background:var(--sun);color:#06395c;border-color:#fff}#pad #bAct.hide{display:none}
+#panel{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom));pointer-events:none;z-index:6}#pbox{pointer-events:auto;width:min(560px,100%);max-height:72%;overflow:auto;touch-action:pan-y;background:rgba(5,35,58,.95);border:1.5px solid #fff5;border-radius:18px;padding:12px}#phead{display:flex;align-items:center;justify-content:space-between;gap:10px}#pt{font-size:19px;line-height:1.2}#ps{font-size:13px;opacity:.85;margin:4px 0 8px}#pl{display:flex;flex-direction:column;gap:6px}.fila{display:flex;gap:6px}.fila button{flex:1;text-align:left;touch-action:pan-y}.fila button+button{flex:0 0 auto;text-align:center}#pbox button:disabled{opacity:.45}#phead button{touch-action:pan-y}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:4}#fade.on{opacity:1}
+body[data-mode=dentro] #pad .veh,body[data-mode=dentro] #bUse,body[data-mode=dentro] #bFire,body[data-mode=dentro] #bJump,body[data-mode=dentro] #speed,body.dentro .say,body.dentro #gps,body.dentro #mini{display:none!important}
+body[data-via] #bDrift,body[data-via] #bHorn,body[data-via] #bUse,body[data-via=pas] #bGas,body[data-via=pas] #bBrake{display:none!important}
+@media(orientation:portrait){#obj{bottom:calc(236px + env(safe-area-inset-bottom));max-width:calc(100vw - 20px)}}
+#carga{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;color:#fff;background:linear-gradient(180deg,#1d1446 0%,#7a2a6b 52%,#ff8a5c 100%);transition:opacity .6s}
+#carga b{font-size:clamp(36px,11vw,76px);letter-spacing:.08em;text-shadow:0 4px 18px rgba(0,0,0,.35)}
+#carga .barra{width:min(320px,72vw);height:6px;border-radius:9px;background:rgba(255,255,255,.25);overflow:hidden}
+#carga .barra i{display:block;width:40%;height:100%;border-radius:9px;background:#ffd166;animation:carga 1.3s ease-in-out infinite;will-change:transform}
+@keyframes carga{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+#carga small{opacity:.8;font-size:13px}#carga.fuera{opacity:0;pointer-events:none}
+#jazz{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));z-index:21;width:44px;height:44px;border-radius:50%;border:0;background:rgba(5,35,58,.6);color:#fff;font-size:20px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-mode="foot">
+<canvas id="c" aria-label="Juego Salou Vice"></canvas>
+<div id="hurt"></div>
+<div id="hud">
+  <canvas id="mini" width="236" height="236" aria-label="Minimapa, toca para abrir el mapa"></canvas>
+  <div id="info"><div id="street"></div><div id="zone"></div><div id="hpw"><div id="hp"></div></div><div id="wallet"><b id="money"></b> <span id="stars"></span><div id="enw" title="Energía"><div id="en"></div></div></div><div id="count"></div><div id="clock"></div><div id="chatter"></div><div id="net">Conectando…</div></div>
+  <div id="top"><button id="bCam">Cámara</button><button id="bMap">Mapa</button><button id="bMenu">Menú</button></div>
+  <div id="gps" class="hide"><span id="gpsF" aria-hidden="true">↑</span><div><div id="gpsT"></div><div id="gpsD"></div></div><button id="gpsX" aria-label="Quitar la ruta">×</button></div>
+  <div id="speed"></div>
+  <div id="obj" class="hide"><span id="objT" role="status"></span><button id="objX" aria-label="Cancelar">×</button></div>
+</div>
+<div id="pad">
+  <button id="bAct" class="hide">Entrar</button>
+  <button id="bUse" class="b4">Subir</button>
+  <button id="bJump" class="b1 foot">Saltar</button>
+  <button id="bFire" class="b2 foot">Disparar</button>
+  <button id="bRun" class="b3 foot">Correr</button>
+  <button id="bGas" class="b1 veh">Gas</button>
+  <button id="bBrake" class="b2 veh">Freno</button>
+  <button id="bDrift" class="b3 veh">Derrape</button>
+  <button id="bHorn" class="veh" style="right:calc(186px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))">Claxon</button>
+</div>
+<div id="stick"><div id="knob"></div></div>
+<div id="menu" class="hide"><button id="bJobs">Trabajos</button><button id="bStuck" type="button">Desatascar</button><button id="qual">Gráficos</button><div id="gfx" hidden></div><button id="tod">Hora</button>
+<button id="clima" type="button">Tiempo: automático</button><div id="chat"></div><claude-share></claude-share></div>
+<div id="panel" class="hide" role="dialog" aria-labelledby="pt"><div id="pbox"><div id="phead"><h2 id="pt"></h2><button id="pc">Cerrar</button></div><p id="ps"></p><div id="pl"></div></div></div>
+<div id="fade"></div>
+<div id="toast" role="status"></div>
+<div id="bigmap" class="hide"><div id="places"></div><div id="bmw"><canvas id="bm" aria-label="Mapa de toda la zona; toca un punto para marcar la ruta"></canvas><div id="zoom"><button id="zMas" aria-label="Acercar">+</button><button id="zMenos" aria-label="Alejar">−</button></div></div><div id="bmPie"><span id="bmInfo" role="status"></span><span id="bmBar" class="hide"><button id="bmGo">Ir conduciendo</button><button id="bmDel">Quitar ruta</button></span><button id="bmClose">Cerrar</button></div></div>
+<div id="start">
+  <form id="form">
+    <h1>SALOU VICE</h1>
+    <p id="sub">Un solo mapa continuo a tamaño real: de Salou a Cambrils, La Pineda o el aeropuerto se va por carretera, sin cortes. Ponte el móvil en horizontal.</p>
+    <input id="name" maxlength="14" placeholder="Tu apodo" aria-label="Tu apodo" autocomplete="off">
+    <p id="lbl">¿En qué punto empiezas?</p>
+    <div id="spawns" role="group" aria-labelledby="lbl"></div>
+    <button id="go" type="submit" disabled>Jugar</button>
+    <claude-share></claude-share>
+    <p id="credit">Mapa © colaboradores de OpenStreetMap y Overture Maps; edificios también del IGN. Foto aérea: PNOA, © Instituto Geográfico Nacional (CC BY 4.0). Árboles, piscinas, suelos y color de los tejados: ortofoto 2025; alturas, tejados, copas de los árboles y volumen de los edificios: LiDAR 2021-2023; © Institut Cartogràfic i Geològic de Catalunya (CC BY 4.0), datos derivados. Comercios: Overture Places. Relieve: Terrain Tiles. Personas: Microsoft Rocketbox (MIT). Texturas: Poly Haven y ambientCG (CC0). Horarios de bus: Generalitat de Catalunya (GTFS). Tranvía: proyecto TramCamp; trazado sobre el antiguo ferrocarril (Overture/OpenStreetMap) y nombres de parada de la Viquipèdia (CC BY-SA). Restaurantes y discotecas: Overture Places; pueden haber cambiado. Juego original, sin relación con ninguna marca.</p>
+  </form>
+</div>
+<div id="carga"><b>SALOU VICE</b><div class="barra"><i></i></div><p id="loading" role="status">Construyendo la ciudad…</p><small>Toca la pantalla para oír la música</small></div>
+<button id="jazz" type="button" aria-label="Música del menú">♪</button>
+<script>
+// Musica del menu: jazz suave original, sintetizado. Suena desde la primera pulsacion (los navegadores no dejan antes) hasta pulsar Jugar.
+window.SV_JAZZ = (() => {
+  let ac, sal, reloj, sig, neg = 0, fin = false, no = false; try { no = localStorage.getItem('sv_jazz') === '0'; } catch (e) {}
+  const boton = document.getElementById('jazz'), pinta = () => { boton.style.opacity = no ? .45 : 1; boton.setAttribute('aria-pressed', !no); };
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12), T = 60 / 74;
+  // dos compases de cuatro por vuelta: Dm9 G13 Cmaj9 A7 / Fmaj9 Em7 Dm9 G7sus
+  const ACORDES = [[38, [53, 57, 60, 64]], [43, [53, 57, 59, 64]], [36, [52, 55, 59, 62]], [45, [49, 55, 58, 64]], [41, [52, 55, 57, 60]], [40, [50, 55, 59, 62]], [38, [53, 57, 60, 64]], [43, [53, 57, 60, 62]]];
+  const ESCALA = [69, 72, 74, 76, 79, 81, 84];
+  let azar = 7; const rnd = () => (azar = azar * 16807 % 2147483647) / 2147483647;
+  function nota(t, f, dur, vol, tipo, ataque, vib) {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = tipo; o.frequency.value = f;
+    if (vib) { const l = ac.createOscillator(), a = ac.createGain(); l.frequency.value = 5; a.gain.value = f * .006; l.connect(a).connect(o.frequency); l.start(t + .2); l.stop(t + dur); }
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + ataque); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(sal); o.start(t); o.stop(t + dur + .05);
+  }
+  let ruido;
+  function escobilla(t, dur, vol, frec) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = ruido; f.type = 'bandpass'; f.frequency.value = frec; f.Q.value = .7;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * .3); g.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f).connect(g).connect(sal); s.start(t); s.stop(t + dur);
+  }
+  function pulso(t, i) {
+    const b = i % 4, c = (i >> 2) % 8, [raiz, voces] = ACORDES[c], otra = ACORDES[(c + 1) % 8][0];
+    if (b === 0) voces.forEach((n, k) => { nota(t + k * .018, hz(n), T * 3.8, .05, 'sine', .03); nota(t + k * .018, hz(n + 12), T * 1.4, .012, 'sine', .01); });
+    else if (b === 2 && rnd() < .5) voces.slice(1).forEach(n => nota(t + T * .66, hz(n), T * 1.2, .03, 'sine', .02));
+    nota(t, hz([raiz, raiz + 7, raiz + 12, otra + (otra > raiz ? -1 : 1)][b]), T * .95, .16, 'triangle', .02);
+    escobilla(t, T * .5, b % 2 ? .05 : .018, 4200); escobilla(t + T * .66, .09, .016, 7500);
+    if ((i >> 5) % 2 || i > 8) for (const d of [0, .66]) if (rnd() < .22) nota(t + T * d, hz(ESCALA[rnd() * ESCALA.length | 0]), T * (rnd() < .3 ? 2.2 : .9), .045, 'triangle', .07, true);
+  }
+  // se programan 12 s por delante: la musica no se corta mientras se construye la ciudad
+  function programa() { while (sig < ac.currentTime + 12) { pulso(sig, neg++); sig += T; } }
+  function suena() {
+    if (ac || fin || no) return;
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    ac = new A(); sal = ac.createGain(); sal.gain.setValueAtTime(.0001, ac.currentTime); sal.gain.exponentialRampToValueAtTime(.8, ac.currentTime + 1.5);
+    const suave = ac.createBiquadFilter(); suave.type = 'lowpass'; suave.frequency.value = 5200; sal.connect(suave).connect(ac.destination);
+    ruido = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = ruido.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    sig = ac.currentTime + .1; neg = 0; programa(); reloj = setInterval(programa, 400); ac.resume?.();
+  }
+  function para(seg) { if (!ac) return; const x = ac; clearInterval(reloj); sal.gain.cancelScheduledValues(x.currentTime); sal.gain.setTargetAtTime(0, x.currentTime, seg / 4); setTimeout(() => x.close(), seg * 1000); ac = null; }
+  const primera = e => { if (e.target !== boton && e.target.id !== 'go') suena(); };
+  addEventListener('pointerup', primera); addEventListener('keyup', primera);
+  boton.addEventListener('click', () => { no = !(no || !ac); try { localStorage.setItem('sv_jazz', no ? '0' : '1'); } catch (e) {} if (no) para(.3); else suena(); pinta(); });
+  pinta();
+  return { calla() { fin = true; para(1.6); boton.remove(); removeEventListener('pointerup', primera); removeEventListener('keyup', primera); }, sonando: () => !!ac };
+})();
+</script>
+<script>window.onerror=(m)=>{const e=document.getElementById('loading')||document.getElementById('toast');if(e){e.textContent='Error: '+m;e.classList.add('on')}};
+// Servidor propio (server.js) o, si la web es estática, relé MQTT público. Pon SV_BROKER a '' para desactivarlo.
+window.SV_ORTHO='https://www.ign.es/wmts/pnoa-ma?service=WMTS&request=GetTile&version=1.0.0&layer=OI.OrthoimageCoverage&style=default&tilematrixset=GoogleMapsCompatible&format=image/jpeg&TileMatrix={z}&TileRow={y}&TileCol={x}';window.SV_SERVER='';window.SV_BROKER='wss://broker.emqx.io:8084/mqtt';</script>
+<script type="application/octet-stream" id="map">/*MAP*/</script>
+<script type="application/octet-stream" id="look">/*LOOK*/</script>
+<script type="application/octet-stream" id="veg">/*VEG*/</script>
+<script type="application/octet-stream" id="det">/*DET*/</script>
+<script type="application/octet-stream" id="suelo">/*SUELO*/</script>
+<script type="application/octet-stream" id="veh">/*VEH*/</script>
+<script type="application/octet-stream" id="people">/*PEOPLE*/</script>
+<script type="application/octet-stream" id="mosaico">/*MOSAICO*/</script>
+<script type="application/octet-stream" id="pueblo">/*PUEBLO*/</script>
+<script type="application/json" id="texs">/*TEXS*/</script>
+<script type="application/json" id="faces">/*FACES*/</script>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

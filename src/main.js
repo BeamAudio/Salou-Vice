@@ -1,0 +1,493 @@
+import * as THREE from 'three';
+import { aceleraMapa } from './geo.js';
+import { toque } from './toque.js';
+import { loadMap, key } from './map.js';
+import { World } from './world.js';
+import { Hierba } from './hierba.js';
+import { creaImpostores } from './lejos.js';
+import { creaHornero, HORNO } from './horneado.js';
+import { creaTiempo, MODOS, CLIMA } from './tiempo.js';
+import { barcos } from './barcos.js';
+import { Sim, angDiff } from './sim.js';
+import { createNet } from './net.js';
+import { stride } from './people.js';
+import { createSky, autoHour } from './sky.js';
+import { ambiente } from './sonido.js';
+import { createPost } from './post.js';
+import { createChatter } from './chatter.js';
+import { Gps, metros } from './gps.js';
+import { creaMapa } from './mapa.js';
+import { esMoto, CARTYPES, BIKETYPES } from './flota.js';
+import { creaTransito } from './transito.js';
+import { creaJuego } from './juego.js';
+import { creaSiniestros } from './siniestros.js';
+
+const $ = id => document.getElementById(id);
+const touch = matchMedia('(pointer: coarse)').matches;
+const hot = window.claude?.hot;
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('veg').textContent, det: $('det').textContent, suelo: $('suelo').textContent });
+aceleraMapa(M);
+const geo = (lat, lon) => [(lon - M.lon0) * M.kx, -(lat - M.lat0) * M.ky];
+const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668, 1.0605)], ['Vilafortuny', ...geo(41.0700, 1.0945)], ['Cap Salou', ...geo(41.0622, 1.1690)], ['La Pineda', ...geo(41.0772, 1.1830)], ['Aeroport de Reus', 0, 0], ['PortAventura', 1826, -1350]];
+
+// ------------------------------------------------------------------ escena
+// potencia del aparato: FLOJO = movil con 4 GB o menos (un Galaxy S9, por ejemplo); MINIMO = 2 GB o menos, o 4 nucleos o menos.
+// Los navegadores que no dicen su memoria (iPhone, ordenadores con Firefox) se quedan con los ajustes normales.
+const RAM = navigator.deviceMemory, MINIMO = touch && RAM !== undefined && (RAM <= 2 || (navigator.hardwareConcurrency || 8) <= 4), FLOJO = touch && RAM !== undefined && RAM <= 4;
+const porDefecto = MINIMO ? 0 : touch ? 1 : 2;
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !MINIMO, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.02;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25, 6000);
+const env = createSky(scene, renderer), post = createPost(renderer);
+const sun = env.sun, sunDir = env.sunDir;
+window.SV_TEX = [256, 384, 512, 768][+(store.get('sv_q2') ?? porDefecto)] || 384;
+
+let chatter = null;
+const W = new World(scene, M); W.imp = creaImpostores(renderer, W.veg, W.m.prop);
+const hierba = new Hierba(scene, M, W), puertos = barcos(scene);
+for (const m of [...W.m.car, ...W.m.cabina]) m.envMap = env.env; W.m.boat.envMap = env.env; W.uSun.value = sunDir;
+W.ortho = window.SV_ORTHO || (window.SV_TILES ? 'dentro' : null);
+const sim = new Sim(scene, M, W);
+PLACES[5][1] = sim.apron ? sim.apron.x : geo(41.1474, 1.1672)[0];
+PLACES[5][2] = sim.apron ? sim.apron.z + 42 : geo(41.1474, 1.1672)[1];
+const p = sim.p;
+const transito = creaTransito({ scene, M, W, sim });
+sim.obstaculos = transito.obstaculos;
+
+// ------------------------------------------------------------------ calidad
+let quality = +(store.get('sv_q2') ?? porDefecto);
+let ahorro = 0; // si el movil va justo se baja primero la resolucion, y solo al final los graficos
+let fotograma = 0;
+let hornero, tiempo;
+const gfx = { sombras: true, oclusion: true, rayos: true, hierba: true, relieve: true, ...JSON.parse(store.get('sv_gfx') || '{}') };
+let cesped = null;
+for (const [k, t] of [['sombras', 'Sombras 4K'], ['oclusion', 'Oclusión ambiental'], ['rayos', 'Rayos de sol'], ['hierba', 'Hierba densa'], ['relieve', 'Relieve de texturas']]) {
+  const bt = document.createElement('button'), pinta = () => bt.textContent = t + ': ' + (gfx[k] ? 'sí' : 'no'); pinta();
+  bt.onclick = () => { gfx[k] = !gfx[k]; store.set('sv_gfx', JSON.stringify(gfx)); pinta(); setQuality(quality); }; $('gfx').append(bt);
+}
+function setQuality(q, manual) {
+  if (touch) q = Math.min(q, 2);
+  quality = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { store.set('sv_q2', q); ahorro = 0; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, MINIMO ? [.85, 1.2, 1.5][b] : FLOJO ? [1, 1.3, 1.75][b] : [1, 1.5, 2][b]) * [1, .82, .68][ahorro]);
+  W.R = [1, 2, 3][b]; sim.maxCars = MINIMO ? [8, 16, 26][b] : FLOJO ? [14, 18, 30][b] : [16, 26, 34][b]; sim.maxPeds = MINIMO ? [12, 24, 40][b] : FLOJO ? [20, 28, 52][b] : [24, 45, 64][b];
+  if (!touch && b === 2) { sim.maxCars = 56; sim.maxPeds = 130; } // ordenador: la ciudad mas llena
+    sun.castShadow = q > 0;
+  if (ultra) { renderer.setPixelRatio(Math.min(2, Math.max(devicePixelRatio, 1.25)) * [1, .82, .68][ahorro]); W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
+  const caja = ultra ? 95 : 75, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, 1536, 2048][b];
+  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .2 : .45; sun.shadow.radius = ultra ? 2 : 1;
+  if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
+  post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
+  if (ultra) { const an = renderer.capabilities.getMaxAnisotropy(); for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
+  post.fino = q > 1 && !ahorro; post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
+  $('qual').textContent = 'Gráficos: ' + ['bajos', 'medios', 'altos'][b];
+  resize();
+}
+let fovBase = 50;
+function resize() { renderer.setSize(innerWidth, innerHeight, false); post.resize(); camera.aspect = innerWidth / innerHeight; camera.fov = fovBase = innerHeight > innerWidth ? 66 : 50; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+
+// ------------------------------------------------------------------ entrada
+const inp = { x: 0, y: 0, gas: false, brake: false, jump: false, run: false };
+const keys = {};
+let camYaw = 0, camPitch = .18, camMode = +(store.get('sv_cam2') ?? 2), lastDrag = 0, playing = false;
+const stick = $('stick'), knob = $('knob');
+let jid = null, jx = 0, jy = 0, jsx = 0, jsy = 0, look = new Map();
+$('c').addEventListener('pointerdown', e => {
+  if (!playing) return;
+  $('c').setPointerCapture?.(e.pointerId);
+  if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .42 && jid === null) {
+    jid = e.pointerId; jsx = e.clientX; jsy = e.clientY;
+    stick.style.left = jsx + 'px'; stick.style.top = jsy + 'px'; stick.classList.add('on'); knob.style.transform = '';
+  } else look.set(e.pointerId, [e.clientX, e.clientY]);
+});
+addEventListener('pointermove', e => {
+  if (e.pointerId === jid) {
+    let dx = e.clientX - jsx, dy = e.clientY - jsy; const l = Math.hypot(dx, dy), m = 56;
+    if (l > m) { dx *= m / l; dy *= m / l; }
+    jx = dx / m; jy = -dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`;
+  } else if (look.has(e.pointerId)) {
+    const [x, y] = look.get(e.pointerId); look.set(e.pointerId, [e.clientX, e.clientY]);
+    camYaw -= (e.clientX - x) * .005; camPitch = Math.max(-.5, Math.min(1.3, camPitch + (e.clientY - y) * .004)); lastDrag = performance.now();
+  }
+});
+const up = e => { if (e.pointerId === jid) { jid = null; jx = jy = 0; stick.classList.remove('on'); } look.delete(e.pointerId); };
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+function hold(id, fn) {
+  const el = $(id), set = v => { fn(v); el.classList.toggle('down', v); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); set(true); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => set(false));
+}
+const btn = {};
+hold('bGas', v => btn.gas = v); hold('bBrake', v => btn.brake = v); hold('bJump', v => btn.jump = v); hold('bDrift', v => btn.drift = v);
+toque('bRun', () => { btn.run = !btn.run; $('bRun').classList.toggle('on', btn.run); $('bRun').textContent = btn.run ? 'Andar' : 'Correr'; });
+hold('bFire', v => btn.fire = v); hold('bHorn', v => { btn.horn = v; horn(v); });
+toque('bUse', () => use());
+toque('bCam', () => cycleCam());
+toque('bMap', () => toggleMap());
+$('mini').addEventListener('click', () => toggleMap());
+toque('bMenu', () => $('menu').classList.toggle('hide'));
+$('bStuck').addEventListener('click', () => { $('menu').classList.add('hide'); if (p.mode !== 'foot' && p.mode !== 'car') return toast('Solo a pie o en coche'); if (juego.dentro || juego.viajando || juego.estrellas) return toast('Ahora no puedes');
+  const r = M.nearRoad(p.x, p.z, 15, e => e.cls < 10); if (!r) return toast('No hay calle cerca'); p.x = r.x; p.z = r.z; p.y = W.groundY(r.x, r.z); p.v = p.vx = p.vz = 0; });
+$('qual').addEventListener('click', () => setQuality((quality + 1) % (touch ? 3 : 4), true));
+const HOURS = [['automática', null], ['mediodía', 13], ['atardecer', 19.1], ['noche', 23]];
+let tod = +(store.get('sv_tod') || 0);
+const setTod = i => { tod = i; store.set('sv_tod', i); $('tod').textContent = 'Hora: ' + HOURS[i][0]; };
+$('clima').addEventListener('click', () => { const t = (tiempo ||= creaTiempo(scene, M)); t.modo = (t.modo + 1) % MODOS.length; $('clima').textContent = 'Tiempo: ' + MODOS[t.modo][0]; });
+$('tod').addEventListener('click', () => setTod((tod + 1) % HOURS.length));
+setTod(tod % HOURS.length);
+const PHRASES = ['¡Hola!', 'Sígueme', '¡Carrera!', 'Vamos a la playa', 'Nos vemos en el puerto', '¡Ups, perdón!'];
+for (const [i, t] of PHRASES.entries()) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { me.mc++; me.msg = i; toast('Tú: ' + t); $('menu').classList.add('hide'); }; $('chat').append(b); }
+addEventListener('keydown', e => {
+  if (!playing || e.target.tagName === 'INPUT') return;
+  keys[e.code] = true;
+  if (e.code === 'KeyE' || e.code === 'Enter') use();
+  if (e.code === 'KeyQ') juego.accion();
+  if (e.code === 'KeyC') cycleCam();
+  if (e.code === 'KeyM') toggleMap();
+  if (e.code === 'KeyH' && !e.repeat) horn(true);
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyH') horn(false); });
+// ---- PC: raton capturado (clic en la pantalla; Esc lo suelta) y mando
+let raton = false, padFire = false; const padAntes = [];
+const lienzoJuego = renderer.domElement;
+lienzoJuego.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || !playing) return; if (document.pointerLockElement !== lienzoJuego) lienzoJuego.requestPointerLock?.()?.catch?.(() => {}); else if (e.button === 0) raton = true; });
+addEventListener('pointerup', e => { if (e.pointerType === 'mouse') raton = false; });
+addEventListener('mousemove', e => { if (document.pointerLockElement !== lienzoJuego) return; camYaw -= e.movementX * .0028; camPitch = Math.max(-.5, Math.min(1.3, camPitch + e.movementY * .0022)); lastDrag = performance.now(); });
+function mando(dt) {
+  padFire = false;
+  const g = [...(navigator.getGamepads?.() || [])].find(g => g?.connected && g.mapping === 'standard'); if (!g) return;
+  const eje = i => Math.abs(g.axes[i]) > .16 ? g.axes[i] : 0, pulsa = i => g.buttons[i]?.pressed, nuevo = i => pulsa(i) && !padAntes[i];
+  if (eje(0) || eje(1)) { inp.x = eje(0); inp.y = -eje(1); }
+  if (eje(2) || eje(3)) { camYaw -= eje(2) * dt * 2.8; camPitch = Math.max(-.5, Math.min(1.3, camPitch + eje(3) * dt * 1.8)); lastDrag = performance.now(); }
+  inp.gas = inp.gas || pulsa(7); inp.brake = inp.brake || pulsa(6); inp.jump = inp.jump || pulsa(0); inp.run = inp.run || pulsa(1); padFire = pulsa(5);
+  if (nuevo(2)) use(); if (nuevo(3)) juego.accion(); if (nuevo(4)) cycleCam(); if (nuevo(8)) toggleMap(); if (nuevo(9)) $('menu').classList.toggle('hide');
+  g.buttons.forEach((b, i) => padAntes[i] = b.pressed);
+}
+function cycleCam() { if (ride) { ride.cam ^= 1; return; } camMode = (camMode + 1) % 3; store.set('sv_cam2', camMode); toast(['Cámara al hombro', 'Cámara lejana', 'A pie de calle'][camMode]); if (camMode === 2) { camPitch = 0; camYaw = p.h; } else camPitch = .18; }
+let ride = null; const rM = new THREE.Matrix4(), rM2 = new THREE.Matrix4(), rA = new THREE.Vector3(), rB = new THREE.Vector3(), rC = new THREE.Vector3(), rQ = new THREE.Quaternion(), rE = new THREE.Euler(0, 0, 0, 'YXZ');
+const reloj = () => Date.now() / 1000;
+function bajaRusa() { const r = ride; ride = null; p.x = r.x; p.z = r.z; p.y = r.y; p.v = 0; camYaw = r.yaw; camPitch = .18; }
+function use() {
+  if (!playing) return;
+  if (ride) return bajaRusa();
+  if (juego.dentro || juego.viajando || (!p.veh && !sim.findVehicle())) { if (juego.accion() !== undefined || juego.dentro || juego.viajando) return; }
+  if (!p.veh && !sim.findVehicle()) { const c = W.rusas && W.rusas.cerca(p.x, p.z); if (c) { ride = { ...W.rusas.sube1(c, reloj()), x: p.x, y: p.y, z: p.z, yaw: camYaw, cam: 0 }; camYaw = 0; camPitch = 0; audio(); toast('¡Agárrate! ' + c.n.split(' - ')[0]); return; } }
+  if (p.veh) { if (!sim.exit(false)) toast('Frena para bajar'); }
+  else if (sim.enter()) { camYaw = p.h; audio(); if (p.mode === 'plane') toast('Gas para acelerar. A más de 110 km/h, tira hacia atrás para despegar'); }
+}
+
+// ------------------------------------------------------------------ sonido
+let calleS = null, ac, engine, egain, hornNodes;
+function audio() {
+  if (ac) { ac.resume(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    engine = ac.createOscillator(); engine.type = 'sawtooth'; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380;
+    egain = ac.createGain(); egain.gain.value = 0; engine.connect(f).connect(egain).connect(ac.destination); engine.start(); calleS = ambiente(ac, M);
+  } catch {}
+}
+function horn(on) {
+  if (!ac) return;
+  if (on && !hornNodes && p.veh) { const g = ac.createGain(); g.gain.value = .08; g.connect(ac.destination); hornNodes = [392, 494].map(f => { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(g); o.start(); return o; }); }
+  if (!on && hornNodes) { hornNodes.forEach(o => o.stop()); hornNodes = null; }
+}
+function bang() {
+  if (!ac) return;
+  const n = ac.sampleRate * .12, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+  const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = .25; s.buffer = b; s.connect(g).connect(ac.destination); s.start();
+}
+
+// ------------------------------------------------------------------ multijugador
+const me = { sh: 0, tg: '', mc: 0, msg: 0, dn: 0, kb: '', kills: 0 };
+let net_t = 0; const net = createNet(m => { $('net').textContent = m === 'solo' ? 'Sin conexión: juegas solo' : 'En línea'; $('net').classList.remove('fin'); clearTimeout(net_t); net_t = setTimeout(() => $('net').classList.add('fin'), 9000); });
+const remote = new Map();   // id -> {mesh, tag, ...}
+function tagSprite(name) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d');
+  g.font = '600 30px sans-serif'; const w = Math.min(250, g.measureText(name).width + 26);
+  g.fillStyle = 'rgba(8,40,66,.8)'; g.beginPath(); g.roundRect((256 - w) / 2, 6, w, 44, 22); g.fill();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(name, 128, 38, 232);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.2, .7, 1); scene.add(s); return s;
+}
+function dropRemote(r) { if (r.mesh) scene.remove(r.mesh); r.tag.removeFromParent(); r.tag.material.map.dispose(); r.tag.material.dispose(); }
+const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.\-]/gu, '').slice(0, 14) || 'Jugador';
+function updateRemote(dt) {
+  net.prune();
+  const list = [];
+  for (const [id, q] of net.peers) {
+    const s = q.to; let r = remote.get(id);
+    if (!r) { remote.set(id, r = { tag: tagSprite(clean(s.n)), sh: s.sh | 0, mc: s.mc | 0, dn: s.dn | 0 }); toast(clean(s.n) + ' ha entrado'); }
+    const k = Math.min(1, dt * 9), far = Math.hypot(s.x - q.x, s.z - q.z) > 60;
+    q.x += (s.x - q.x) * (far ? 1 : k); q.y += ((+s.y || 0) - q.y) * (far ? 1 : k); q.z += (s.z - q.z) * (far ? 1 : k); q.h += angDiff(+s.h || 0, q.h) * k;
+    q.m = s.m | 0; q.s = Math.abs(+s.s || 0); q.hp = +s.hp; q.look = s.lk | 0; q.phase += q.s * dt * stride(q.s); q.aim = Math.max(0, (q.aim || 0) - dt); q.name = clean(s.n);
+    q.dentro = String(s.in || '').slice(0, 40);
+    if (q.dentro) { const ix = +s.ix || 0, iz = +s.iz || 0, d = Math.hypot(ix - (q.ix ?? ix), iz - (q.iz ?? iz)); q.ix = (q.ix ?? ix) + (ix - (q.ix ?? ix)) * k; q.iz = (q.iz ?? iz) + (iz - (q.iz ?? iz)) * k; q.ih = (q.ih || 0) + angDiff(+s.ih || 0, q.ih || 0) * k; q.iv = Math.min(3, d * 6); q.iphase = (q.iphase || 0) + q.iv * dt * stride(q.iv); q.baila = !!s.bl; q.m = 0; }
+    const aqui = !!q.dentro && juego.dentro?.sala.clave === q.dentro, escena = aqui ? juego.dentro.sala.s : scene; if (r.tag.parent !== escena) escena.add(r.tag);
+    const kind = q.m && s.vt !== 'tram' ? ['car', 'boat', 'plane'][q.m - 1] : null;
+    const vt = kind === 'car' ? ([...CARTYPES, ...BIKETYPES, 'bus'].includes(s.vt) ? s.vt : 'sedan') : kind === 'boat' ? (['lancha', 'velero', 'golondrina', 'moto'].includes(s.vt) ? s.vt : 'lancha') : 'small';
+    const sig = kind ? kind + vt + s.vc : '';
+    if (r.sig !== sig) {
+      if (r.mesh) scene.remove(r.mesh); r.mesh = null; r.sig = sig;
+      if (kind) { const v = sim.vehicle(kind, vt, /^#[0-9a-f]{6}$/i.test(s.vc) ? s.vc : '#1b5fa8', q.x, q.z, q.h); sim.loose.pop(); r.mesh = v.mesh; }
+    }
+    if (r.mesh) { r.mesh.position.set(q.x, q.y, q.z); r.mesh.rotation.set(+s.pt || 0, q.h, +s.rl || 0); }
+    q.vt = vt; q.rl = +s.rl || 0;
+    siniestros.compartido.recibe(id, s, kind === 'car' ? r.mesh : null, dt);
+    if (aqui) { r.tag.position.set(q.ix, 2.25, q.iz); r.tag.scale.set(1.3, .29, 1); r.tag.visible = true; }
+    else { r.tag.position.set(q.x, q.y + (q.m && !(q.m === 1 && esMoto(vt)) ? (vt === 'bus' ? 4.3 : 3.2) : 2.5), q.z); r.tag.scale.set(3.2, .7, 1); r.tag.visible = !q.dentro && Math.hypot(q.x - p.x, q.z - p.z) < 350; }
+    if ((s.sh | 0) !== r.sh) { r.sh = s.sh | 0; q.aim = .7; tracer(q.x, q.y + 1.3, q.z, q.h); if (Math.hypot(q.x - p.x, q.z - p.z) < 90) bang(); if (s.tg === net.myId && p.hp > 0) damage(20, id, q.name); }
+    if ((s.mc | 0) !== r.mc) { r.mc = s.mc | 0; if (PHRASES[s.msg | 0]) toast(q.name + ': ' + PHRASES[s.msg | 0]); }
+    if ((s.dn | 0) !== r.dn) { r.dn = s.dn | 0; if (s.kb === net.myId) { me.kills++; toast('Has tumbado a ' + q.name); } }
+    list.push(q);
+  }
+  for (const [id, r] of remote) if (!net.peers.has(id)) { siniestros.compartido.olvida(id); dropRemote(r); remote.delete(id); }
+  return list;
+}
+let sendT = 0;
+function sendState(dt) {
+  if ((sendT -= dt) > 0) return; sendT = .1;
+  const n2 = v => Math.round(v * 100) / 100;
+  net.send({ n: myName, lk: p.look, m: ['foot', 'car', 'boat', 'plane'].indexOf(p.mode), vt: p.veh?.type === 'tramc' ? 'tram' : p.veh?.type || '', vc: p.veh?.color || '', x: n2(p.x), y: n2(p.y), z: n2(p.z), h: n2(p.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
+}
+
+// ------------------------------------------------------------------ combate
+const tracers = [];
+const tmat = new THREE.LineBasicMaterial({ color: 0xffe08a });
+function tracer(x, y, z, h, len = 40) {
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x + Math.sin(h) * .6, y, z + Math.cos(h) * .6), new THREE.Vector3(x + Math.sin(h) * len, y, z + Math.cos(h) * len)]);
+  const l = new THREE.Line(g, tmat); scene.add(l); tracers.push({ l, t: .07 });
+}
+let cool = 0;
+function fire() {
+  if (p.mode !== 'foot' || ride || cool > 0 || p.hp <= 0 || p.swim || juego.dentro) return;
+  cool = .28; audio(); bang(); sim.susto(p.x, p.z);
+  const aim = camYaw; let best = null, bd = 60, tgt = '';
+  const test = (x, z, obj, id) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < bd && d > .5 && Math.abs(angDiff(Math.atan2(dx, dz), aim)) < Math.max(.09, 1.2 / d)) { bd = d; best = obj; tgt = id || ''; } };
+  for (const c of sim.peds) if (!c.down) test(c.x, c.z, c);
+  for (const [id, q] of net.peers) if (q.m === 0 && !q.dentro && q.hp > 0) test(q.x, q.z, q, id);
+  const h = best ? Math.atan2(best.x - p.x, best.z - p.z) : aim;
+  p.h = h; p.aim = .7; me.sh++; me.tg = tgt; tracer(p.x, p.y + 1.35, p.z, h, best ? bd : 45);
+  if (best && !tgt) { best.down = true; best.gone = 0; juego.delito(2, { ruido: true }); } else juego.delito(1, { ruido: true });
+  siniestros.disparo(p.x, p.y + 1.35, p.z, h, best ? bd : 45);
+}
+function damage(n, by, name) {
+  p.hp -= n; $('hurt').classList.add('on'); setTimeout(() => $('hurt').classList.remove('on'), 160);
+  if (p.hp <= 0) { me.dn++; me.kb = by; toast(name + ' te ha tumbado'); p.down = true; setTimeout(respawn, 2600); }
+}
+function respawn() { p.down = false; p.hp = 100; juego.alHospital(); }
+
+// ------------------------------------------------------------------ interfaz
+let toastT;
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2600); }
+const mini = $('mini'), mg = mini.getContext('2d');
+function minimap(peers) {
+  const S = mini.width, R = p.mode === 'plane' ? 700 : p.mode === 'foot' ? 110 : 190, k = S / 2 / R;
+  mg.save(); mg.clearRect(0, 0, S, S); mg.beginPath(); mg.arc(S / 2, S / 2, S / 2, 0, 7); mg.clip();
+  mg.fillStyle = '#e9e1cd'; mg.fillRect(0, 0, S, S);
+  mg.translate(S / 2, S / 2); mg.rotate(camYaw - Math.PI); mg.scale(k, k); mg.translate(-p.x, -p.z);
+  const st = R / 9;
+  mg.fillStyle = '#6fbcd6';
+  for (let x = Math.floor((p.x - R * 1.5) / st) * st; x < p.x + R * 1.5; x += st) for (let z = Math.floor((p.z - R * 1.5) / st) * st; z < p.z + R * 1.5; z += st) if (M.H(x + st / 2, z + st / 2) < -.3) mg.fillRect(x, z, st + 1, st + 1);
+  const done = new Set(); mg.lineCap = 'round';
+  const r = Math.ceil(R * 1.4 / 32), ci = Math.floor(p.x / 32), cj = Math.floor(p.z / 32);
+  mg.beginPath(); const big = new Path2D();
+  for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) for (const s of M.roadGrid.get(key(i, j)) || []) {
+    if (done.has(s) || (p.mode === 'plane' && s.e.cls > 4) || s.e.cls > 11) continue; done.add(s);
+    const path = s.e.cls <= 4 ? big : mg; path.moveTo(s.ax, s.az); path.lineTo(s.bx, s.bz);
+  }
+  mg.strokeStyle = '#8d8a84'; mg.lineWidth = 5; mg.stroke(); mg.strokeStyle = '#e08a2e'; mg.lineWidth = 9; mg.stroke(big); juego.mapaMundo(mg, k);
+  mg.fillStyle = '#e0762a'; for (const h of juego.hogares) { mg.beginPath(); mg.arc(h.x, h.z, 6 / k, 0, 7); mg.fill(); } gps.traza(mg, 7, '#7a2fd0', '#fff');
+  if (gps.dest) { mg.fillStyle = '#7a2fd0'; mg.beginPath(); mg.arc(gps.dest.x, gps.dest.z, 7 / k, 0, 7); mg.fill(); }
+  for (const q of peers) { mg.fillStyle = '#d62d4f'; mg.beginPath(); mg.arc(q.x, q.z, 5 / k, 0, 7); mg.fill(); }
+  mg.restore();
+  mg.save(); mg.translate(S / 2, S / 2); mg.rotate(angDiff(camYaw, p.h)); mg.fillStyle = '#0b5c8c'; mg.strokeStyle = '#fff'; mg.lineWidth = 2.5;
+  mg.beginPath(); mg.moveTo(0, -11); mg.lineTo(8, 9); mg.lineTo(0, 4); mg.lineTo(-8, 9); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
+}
+// un solo mapa continuo: el GPS lleva por carretera de cualquier punto a cualquier otro
+const gps = new Gps(M, scene);
+function travel(x, z) { ride = null; $('bigmap').classList.add('hide'); juego.interrumpe(); sim.teleport(x, z); camYaw = p.h; }
+var siniestros = creaSiniestros({ scene, M, W, sim, p, gps, ac: () => ac, delito: (n, o) => juego.delito(n, o), toast: m => toast(m),
+  herir: (x, z, r, n) => { if (n !== undefined || (p.mode === 'foot' || p.veh) && Math.hypot(p.x - x, p.z - z) < r) damage(n ?? 60, net.myId, 'El golpe'); } });
+const mapa = creaMapa({ M, W, p, gps, net, PLACES, mundo: (g, m) => juego.mapaMundo(g, m), iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
+const toggleMap = () => mapa.abre();
+$('gpsX').addEventListener('click', () => { gps.quita(); $('gps').classList.add('hide'); });
+let guiaT = 0;
+sim.patrullas = () => juego?.patrullas || [];
+sim.sirenas = () => [...(juego?.patrullas || []).filter(c => ['persigue', 'aviso', 'corta', 'bloqueo'].includes(c.modo)), ...siniestros.servicios.activos.filter(a => a.fase === 'va').map(a => ({ x: a.px, z: a.pz }))];
+const juego = creaJuego({ repara: v => siniestros.dano.repara(v), dana: (v, n) => { v.dano = 0; siniestros.dano.golpe(v, Math.min(1, n), 0, 1); v.dano = n; }, scene, camera, M, W, sim, p, gps, transito, toast, store, geo,
+  vista: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get modo() { return camMode; }, set modo(v) { camMode = v; } },
+  ac: () => ac, hora: () => env.hour, ponHora: i => setTod(i), calidad: () => quality, viaja: (vx, vz) => { ride = null; sim.teleport(vx, vz); } });
+function guia() {
+  const ya = performance.now(), dt = Math.min(1, (ya - guiaT) / 1000); guiaT = ya; const r = gps.paso(p, dt), e = $('gps'); e.classList.toggle('hide', !r || !!r.fin); if (!r) return; if (r.fin) { toast('Has llegado: ' + r.fin); gps.quita(); return; }
+  const g = r.giro, a = g ? g.g : r.g || 0; $('gpsF').style.transform = `rotate(${Math.max(-115, Math.min(115, -a * 57.3)).toFixed(0)}deg)`;
+  $('gpsT').textContent = r.nueva ? 'Recalculando la ruta' : g ? (g.a < 25 ? 'Ahora' : 'A ' + metros(g.a)) + (g.calle ? ' · ' + g.calle : g.g > 0 ? ' · a la izquierda' : ' · a la derecha') : r.recto ? 'En línea recta' : 'Sigue recto hasta el final';
+  $('gpsD').textContent = r.nombre + ' · ' + metros(r.queda ?? r.recto) + (r.seg > 45 && p.mode !== 'foot' ? ' · ' + Math.round(r.seg / 60) + ' min' : '');
+}
+
+let hudT = 0, street = '';
+function hud(dt, peers) {
+  if ((hudT -= dt) > 0) return; hudT = .12;
+  const m = juego.dentro ? 'dentro' : ride ? 'rusa' : p.mode;
+  document.body.dataset.mode = m;
+  const f = m === 'foot' ? sim.findVehicle() || (W.rusas && W.rusas.cerca(p.x, p.z)) : null;
+  $('bUse').textContent = m === 'foot' ? (f && f.O ? f.n.split(' - ')[0] : 'Subir') : 'Bajar'; $('bUse').classList.toggle('hide', m === 'foot' && !f);
+  const r = M.nearRoad(p.x, p.z, 25, e => e.name > 0); if (r) street = M.names[r.e.name];
+  let zone = PLACES[0][0], zd = 1e9; for (const q of PLACES) { const d = Math.hypot(q[1] - p.x, q[2] - p.z); if (d < zd) { zd = d; zone = q[0]; } }
+  $('street').textContent = juego.dentro ? juego.dentro.sala.nombre : r ? street : M.H(p.x, p.z) < -.3 ? 'Mar Mediterrani' : zone; $('zone').textContent = zone;
+  $('speed').textContent = m === 'foot' || m === 'dentro' ? '' : m === 'rusa' ? Math.round(p.v * 3.6) + ' km/h · ' + Math.max(0, Math.round(p.y + 1.2 - M.H(p.x, p.z))) + ' m' : Math.round(Math.abs(p.v) * 3.6) + ' km/h' + (m === 'plane' ? ` · ${Math.round(p.y)} m · gas ${Math.round(p.thr * 100)}%` : '');
+  const h = env.hour | 0, mn = (env.hour % 1) * 60 | 0; $('clock').textContent = String(h).padStart(2, '0') + ':' + String(mn - mn % 5).padStart(2, '0');
+  $('hp').style.width = Math.max(0, p.hp) + '%'; document.body.dataset.sano = p.hp >= 100 ? 'si' : 'no';
+  $('count').textContent = (peers.length + 1) + (peers.length ? ' jugadores' : ' jugador') + (me.kills ? ' · ' + me.kills + ' bajas' : '');
+  guia(); minimap(peers);
+}
+
+// ------------------------------------------------------------------ bucle
+let ojoY = 0, paso = 0, fovK = 0;
+const camPos = new THREE.Vector3(), tgt = new THREE.Vector3();
+let last = performance.now(), T = 0, popT = 0, fpsA = 60, lowT = 0;
+// ojos del conductor: [hacia la izquierda, altura, hacia delante]
+const OJOS = { sedan: [.37, 1.19, -.33], hatch: [.36, 1.2, -.3], suv: [.38, 1.39, -.3], van: [.4, 1.72, .8], sport: [.36, 1.02, -.56], bus: [.78, 2.1, 4.75], moto: [0, 1.48, -.12], vespa: [0, 1.46, -.18], patin: [0, 1.82, -.05], buspas: [-.75, 2.2, .7], tramc: [0, 2.25, 2.9], trampas: [-.8, 2.2, -.6] };
+function cameraStep(dt) {
+  if (ride) {
+    rM.extractBasis(rA, rB, rC); const px = rM.elements;
+    if (!ride.cam) { camera.position.set(px[12], px[13], px[14]); rM2.makeBasis(rA.negate(), rB, rC.negate()); rQ.setFromRotationMatrix(rM2); ride.q ? ride.q.slerp(rQ, 1 - Math.exp(-dt * 14)) : ride.q = rQ.clone(); rE.set(-camPitch, camYaw, 0); camera.quaternion.copy(ride.q).multiply(rQ.setFromEuler(rE)); }
+    else { const s = ride.s; W.rusas.pose(ride.v.O, s - 24, rM2, 5); camera.position.setFromMatrixPosition(rM2); camera.lookAt(px[12], px[13], px[14]); }
+    return;
+  }
+  const veh = p.mode !== 'foot';
+  if (veh && performance.now() - lastDrag > 1600 && (Math.abs(p.v) > 1.5 || camMode === 2)) { camYaw += angDiff(p.h, camYaw) * Math.min(1, dt * (camMode === 2 ? 9 : 3.2)); if (camMode !== 2) camPitch += ((p.mode === 'plane' ? .16 + p.pitch : .16) - camPitch) * dt * 1.5; }
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+  if (camMode === 2) {
+    // en coche se mira desde el asiento del conductor, con su salpicadero y su volante
+    const sit = p.mode === 'car' ? OJOS[p.veh.ojos || p.veh.type] || OJOS.sedan : null;
+    const eye = p.mode === 'foot' ? 1.68 : sit ? sit[1] : p.mode === 'boat' ? 2.4 : 2.0;
+    const fwd = sit ? sit[2] : p.mode === 'plane' ? 3.3 : 0;
+    let bx = 0, by = 0; if (sit) bx = -sit[0]; ojoY += (p.y - ojoY) * Math.min(1, dt * (Math.abs(p.y - ojoY) > 1.2 ? 60 : 11));
+    if (p.mode === 'foot') { // la cabeza sube y baja con cada paso, y un poco de lado a lado
+      paso += ((p.swim || p.vy ? 0 : Math.min(1, p.v / 2)) - paso) * Math.min(1, dt * 6); const c = p.phase, k = paso * (p.v > 4 ? 1.7 : 1);
+      by = -Math.abs(Math.sin(c)) * .045 * k + .02 * k + Math.sin(T * 1.3) * .004; bx = Math.sin(c) * .02 * k;
+    }
+    camera.position.set(p.x + Math.sin(p.h) * fwd - fz * bx, (p.mode === 'foot' ? ojoY : p.y) + eye + by, p.z + Math.cos(p.h) * fwd + fx * bx);
+    tgt.set(camera.position.x + fx * Math.cos(camPitch), camera.position.y - Math.sin(camPitch), camera.position.z + fz * Math.cos(camPitch));
+    camera.lookAt(tgt);
+  } else {
+    let dist = [3.3, 9][camMode]; const om = veh || camMode ? 0 : .42; if (veh && !camMode) dist = 5.2; if (p.mode === 'car') dist *= esMoto(p.veh.type) ? .85 : p.veh.type === 'bus' ? 2.3 : p.veh.type === 'tramc' ? 3.3 : 1.35; if (p.mode === 'boat') dist = p.veh.type === 'golondrina' ? 28 : dist * 2; if (p.mode === 'plane') dist = dist * 2 + 6;
+    tgt.set(p.x - fz * om, p.y + (veh ? 1.7 : 1.6), p.z + fx * om);
+    const cp = Math.cos(camPitch), sp = Math.sin(camPitch) + (camMode ? .12 : .03);
+    let d = dist;
+    for (let s = 1; s <= 12; s++) {
+      const dd = dist * s / 12, x = tgt.x - fx * cp * dd, z = tgt.z - fz * cp * dd, y = tgt.y + sp * dd;
+      const i = M.inBuilding(x, z); if (i >= 0 && y < M.bTop(i) + .5) { d = Math.max(.8, dist * (s - 1) / 12); break; }
+    }
+    if (!veh && !camMode) for (const c of W.near(p.x, p.z)) for (const [sx, sz, sr] of c.solids) { // nada se mete entre la camara y el jugador
+      const ax = tgt.x - sx, az = tgt.z - sz, al = ax * fx + az * fz, la = Math.abs(ax * fz - az * fx); if (al > .1 && al - sr - .35 < d * cp && la < sr + .32) d = Math.max(.9, Math.min(d, (al - sr - .35) / Math.max(.2, cp)));
+    }
+    camPos.set(tgt.x - fx * cp * d, tgt.y + sp * d + (d < dist * .5 ? (dist * .5 - d) * .5 : 0), tgt.z - fz * cp * d);
+    camPos.y = Math.max(camPos.y, Math.max(0, M.H(camPos.x, camPos.z)) + .5);
+    camera.position.copy(camPos); camera.lookAt(tgt.x + fx * 2, tgt.y, tgt.z + fz * 2);
+  }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
+  const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  inp.x = kx || jx; inp.y = ky || jy;
+  inp.gas = btn.gas || (p.mode === 'plane' && keys.ShiftLeft); inp.brake = btn.brake || (p.mode === 'plane' && keys.ControlLeft);
+  inp.jump = btn.jump || btn.drift || keys.Space; inp.run = keys.ShiftLeft || btn.run;
+  if (playing) mando(dt);
+  if (!playing) { camYaw += dt * .05; inp.x = inp.y = 0; }
+  cool -= dt;
+  if (playing && (btn.fire || keys.KeyF || raton || padFire)) fire();
+  if (ride) { const r = W.rusas.viaje(ride, reloj(), rM); if (!r || p.down) bajaRusa(); else { ride.s = r.s; const e = rM.elements; p.x = e[12]; p.y = e[13] - 1.2; p.z = e[14]; p.v = r.v; } }
+  sim.hora = env.hour;
+  const ocupado = playing && !p.down && !ride && juego.paso(dt, T, inp);
+  siniestros.antes();
+  if (!p.down && !ride && !ocupado) sim.step(dt, T, inp, camYaw);
+  if (sim.atropellos) { juego.delito(sim.atropellos); sim.atropellos = 0; }
+  if (sim.crash) { sim.crash = false; toast('¡Accidente!'); sim.exit(true); respawn(); }
+  if (sim.bump) { sim.bump = false; navigator.vibrate?.(40); }
+  if ((popT -= dt) < 0) { popT = .5; sim.populate(); }
+  sim.stepNPC(dt, T);
+  siniestros.paso(dt, T);
+  if (p.hp > 0 && p.hp < 100 && juego.E.energia > 25) p.hp = Math.min(100, p.hp + dt * .6);
+  W.update(p.x, p.z, 1, (p.mode === 'plane' || ride) && p.y > 60);
+  const peers = updateRemote(dt); if (playing) sendState(dt);
+  if (juego.dentro) { // dentro de casa o de una discoteca se dibuja esa sala y no la calle
+    const sala = juego.pinta(dt, T, inp, peers);
+    if (egain) egain.gain.value = 0; if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: true });
+    hornero?.apaga(); tiempo?.calla(); post.render(sala, camera, .7, 0); juego.despues(dt, T); hud(dt, peers); return;
+  }
+  sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
+  (chatter || (chatter = createChatter(camera, $('chatter')))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c));
+  { const k = p.mode === 'foot' ? (p.v > 4 ? 4 : 0) : Math.min(9, Math.abs(p.v) * .28); if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
+  if (p.veh && p.mode === 'car' && !esMoto(p.veh.type)) p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;
+  cameraStep(dt); if (window.__foto) { const f = window.__foto; camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); if (camera.fov !== f[6]) { camera.fov = f[6]; camera.updateProjectionMatrix(); } }
+  env.set(HOURS[tod][1] ?? autoHour()); W.setNight(env.night); for (let i = 0; i < 2; i++) W.m.car[i].envMapIntensity = W.m.cabina[i].envMapIntensity = (i ? 1.6 : 1.15) * (1 - env.night * .8); W.m.boat.envMapIntensity = 1 - env.night * .8;
+  const high = Math.max(0, camera.position.y - 40);
+  W.alto = camera.position.y - M.H(camera.position.x, camera.position.z);
+  scene.fog.far = (W.aire ? 13 : W.R + 3.2) * 256 + high * 5; scene.fog.near = scene.fog.far * .22; // hasta donde llega la ciudad lejana
+  (tiempo ||= creaTiempo(scene, M)).paso(env, dt, ac, camera); scene.fog.far *= 1 - .78 * tiempo.lluvia; scene.fog.near *= 1 - .93 * tiempo.lluvia;
+  W.imp.luz.value.setScalar((1 - .35 * tiempo.nubes) * Math.max(.14, 1 - env.night * .86));
+  // fuera de ultra, las sombras se recalculan un fotograma si y otro no
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 || (fotograma ^= 1) === 1;
+  // sombras centradas delante del jugador, ancladas a texel
+  const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 4;
+  // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)
+  if (post.enabled) { sun.intensity *= 1 + .2 * (1 - env.night); env.hemi.intensity *= 1 - .12 * (1 - env.night); }
+  const sx = Math.round((p.x + Math.sin(camYaw) * 30) / tex) * tex, sz = Math.round((p.z + Math.cos(camYaw) * 30) / tex) * tex;
+  sun.target.position.set(sx, p.y, sz); sun.position.set(sx + sunDir.x * 220, p.y + sunDir.y * 220, sz + sunDir.z * 220);
+  puertos(camera.position.x, camera.position.z, T);
+  (hornero ||= creaHornero(renderer, M, touch)).paso(p.x, p.z, sunDir, quality, W.aire, Math.min(1, env.night + .9 * (1 - CLIMA.sol)));
+  const densa = quality === 3 && gfx.hierba;
+  if (densa && !cesped) cesped = new Hierba(scene, M, W, 200, .3); // hasta 30 m alrededor, solo en ultra
+  hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 1);
+  cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
+  env.follow(camera, T);
+  for (let i = tracers.length - 1; i >= 0; i--) if ((tracers[i].t -= dt) < 0) { scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i, 1); }
+  if (egain) { const on = playing && (p.veh || ride); egain.gain.value = on ? (p.mode === 'plane' ? .05 : ride ? .015 + p.v * .001 : .025) : 0; if (on) { const t = p.veh?.type, electrico = t === 'patin' || t === 'tramc'; engine.type = electrico ? 'sine' : 'sawtooth'; if (electrico) egain.gain.value = .004 + Math.abs(p.v) * .001; engine.frequency.value = p.mode === 'plane' ? 60 + p.thr * 120 : electrico ? 320 + Math.abs(p.v) * 70 : (esMoto(t) ? 70 : 45) + (Math.abs(p.v) % (esMoto(t) ? 11 : 14)) * (esMoto(t) ? 9 : 6) + Math.abs(p.v) * 1.3; } }
+  if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: p.mode === 'car' || p.mode === 'plane' || !!ride });
+  post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6));
+  if (playing) juego.despues(dt, T);
+  hud(dt, peers);
+  fpsA += (1 / Math.max(dt, .001) - fpsA) * .02;
+  if (playing && fpsA < 24 && (quality > 0 || ahorro < 2)) { if ((lowT += dt) > 8) { lowT = 0; fpsA = 40; if (ahorro < 2) { ahorro++; setQuality(quality); } else { ahorro = 0; setQuality(quality - 1); toast('Gráficos ajustados para ir más fluido'); } } } else lowT = 0;
+}
+
+// ------------------------------------------------------------------ inicio
+let myName = store.get('sv_name') || '';
+$('name').value = myName;
+// sin teletransportes: quien ya ha jugado aparece donde lo dejo; el punto de salida se elige solo la primera vez
+const guardada = juego.E.pos;
+const SALIDAS = guardada ? [] : [['Tu casa', juego.hogar.x, juego.hogar.z], ...PLACES];
+if (guardada) $('lbl').textContent = 'Sigues donde lo dejaste';
+let start = SALIDAS[0] || ['guardada', guardada[0], guardada[1]];
+const empieza = q => { if (q[0] === 'Tu casa') return juego.aCasa(juego.hogar); sim.teleport(q[1], q[2]); if (q[0] === 'guardada') { p.h = guardada[2] || 0; if (M.inBuilding(q[1], q[2]) < 0) { p.x = q[1]; p.z = q[2]; p.y = W.groundY(p.x, p.z); } } camYaw = p.h; };
+for (const q of SALIDAS) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = q[0]; b.setAttribute('aria-pressed', q === start);
+  b.onclick = () => { start = q; for (const c of $('spawns').children) c.setAttribute('aria-pressed', c === b); empieza(q); W.update(p.x, p.z, 9); };
+  $('spawns').append(b);
+}
+function play() {
+  if (!store.get('sv_visto')) { store.set('sv_visto', 1); setTimeout(juego.ayuda, 900); }
+  window.SV_JAZZ?.calla();
+  myName = clean($('name').value || 'Jugador' + (p.look % 90 + 10)); store.set('sv_name', myName);
+  $('start').classList.add('hide'); document.body.classList.add('playing'); playing = true; ojoY = p.y; camPitch = camMode === 2 ? 0 : .18; camYaw = p.h;
+  audio();
+  if (touch) document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+}
+$('form').addEventListener('submit', e => { e.preventDefault(); play(); });
+function boot(data) {
+  if (data.pos) { sim.teleport(data.pos[0], data.pos[1]); me.kills = data.k | 0; camYaw = p.h; } else empieza(start);
+   setQuality(quality); W.update(p.x, p.z, 999); sim.populate();
+  { const c = $('carga'); $('loading').remove(); c.classList.add('fuera'); setTimeout(() => c.remove(), 700); } $('go').disabled = false;
+  if (data.playing) { $('name').value = data.n || myName; play(); }
+  requestAnimationFrame(frame);
+}
+hot?.snapshot?.(() => ({ pos: [p.x, p.z], k: me.kills, playing, n: myName }));
+window.__sv = { get tiempo() { return tiempo; }, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, p, renderer, setTod, travel, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
+setTimeout(() => hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {}), 30);

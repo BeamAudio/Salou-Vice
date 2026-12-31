@@ -1,0 +1,96 @@
+// Texturas procedurales propias
+import { b64 } from './bin.js';
+import * as THREE from 'three';
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+export const SHOP0 = 14, NSHOP = 8, NL = 36;
+const cv = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };
+export function tex(c, aniso = 8) {
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
+}
+function noise(g, w, h, amt) {
+  const d = g.getImageData(0, 0, w, h), a = d.data;
+  for (let i = 0; i < a.length; i += 4) { const n = (rnd() - 0.5) * amt; a[i] += n; a[i + 1] += n; a[i + 2] += n; }
+  g.putImageData(d, 0, 0);
+}
+// fotos incrustadas (CC0: Poly Haven, ambientCG)
+const IMGS = () => IMGS.d || (IMGS.d = JSON.parse(document.getElementById('texs').textContent));
+const load = n => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.src = 'data:image/webp;base64,' + b64(IMGS()[n]); });
+export function photo(n, aniso = 8) {
+  const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
+  load(n).then(im => { t.image = im; t.needsUpdate = true; }); return t;
+}
+function layers(n, cols, count, S, fill, mask) {
+  const data = new Uint8Array(S * S * 4 * count).fill(fill), T = new THREE.DataArrayTexture(data, S, S, count);
+  T.colorSpace = THREE.SRGBColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = 8; T.needsUpdate = true;
+  Promise.all([load(n), mask ? load(mask) : null]).then(([im, mk]) => {
+    const [, g] = cv(S), q = im.width / cols, r = mk ? mk.width / cols : 0;
+    for (let L = 0; L < count; L++) {
+      const x = L % cols, y = L / cols | 0, get = (i, w) => { g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(i, x * w, y * w, w, w, 0, 0, S, S); g.restore(); return g.getImageData(0, 0, S, S).data; };
+      const a = get(im, q), o = L * S * S * 4; data.set(a, o); if (mk) { const m = get(mk, r); for (let i = 0; i < m.length; i += 4) data[o + i + 3] = m[i]; }
+    }
+    T.needsUpdate = true;
+  });
+  return T;
+}
+export const ground = () => layers('suelo', 3, 6, Math.min(768, (window.SV_TEX || 384) * 2), 150);
+export function paint() {
+  const [c, g] = cv(256); g.fillStyle = '#e9e7df'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1400; i++) { g.fillStyle = 'rgba(90,90,92,.4)'; g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1 + rnd() * 2); }
+  noise(g, 256, 256, 30); return tex(c);
+}
+export function railing() { // tres filas (de abajo arriba): barrotes negros, barrotes blancos, cristal
+  const W = 256, [c, g] = cv(W, 3 * W); g.clearRect(0, 0, W, 3 * W);
+  for (let k = 0; k < 2; k++) { const y = (2 - k) * W; g.fillStyle = k ? '#e6e7e4' : '#26292c'; g.fillRect(0, y + 4, W, 13); g.fillRect(0, y + W - 26, W, 9); for (let x = 12; x < W; x += 28.44) g.fillRect(x, y + 6, 5, W - 26); }
+  g.fillStyle = 'rgba(150,178,186,.42)'; g.fillRect(0, 10, W, W - 22); g.fillStyle = '#c3c8ca'; g.fillRect(0, 3, W, 12); g.fillRect(0, W - 16, W, 9); g.fillRect(0, 3, 6, W - 12);
+  return tex(c, 8);
+}
+export function noiseTex() {
+  const [c, g] = cv(256); g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 500; i++) { const v = 150 + rnd() * 105 | 0; g.fillStyle = `rgba(${v},${v},${v},.35)`; g.beginPath(); g.arc(rnd() * 256, rnd() * 256, 2 + rnd() * 16, 0, 7); g.fill(); }
+  noise(g, 256, 256, 80); const t = tex(c, 4); t.colorSpace = THREE.NoColorSpace; return t;
+}
+export function sign(text, bg = '#fbfaf4', fg = '#123b63') {
+  const [c, g] = cv(512, 112);
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 112); g.strokeStyle = fg; g.lineWidth = 7; g.strokeRect(9, 9, 494, 94);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let s = 50; do { g.font = `600 ${s}px sans-serif`; s -= 3; } while (g.measureText(text).width > 466 && s > 16);
+  g.fillText(text, 256, 59); const t = tex(c, 4); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+
+// ---- rotulos reales: todos los de una manzana en una sola textura. [texto, letra, fondo, esquinas, normal, tipografia]
+const DIB = {
+  esgrafiado(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.fillStyle = g.strokeStyle = a; g.lineWidth = w * .035; g.strokeRect(w * .06, w * .06, w * .88, h - w * .12); g.lineWidth = w * .04; for (let y = h * .1; y < h * .9; y += w * .42) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(w / 2, y); g.bezierCurveTo(w / 2 + s * w * .45, y + w * .05, w / 2 + s * w * .42, y + w * .34, w / 2 + s * w * .12, y + w * .26); g.stroke(); g.beginPath(); g.ellipse(w / 2 + s * w * .2, y + w * .12, w * .07, w * .035, s * .7, 0, 7); g.fill(); } g.beginPath(); g.ellipse(w / 2, h * .5, w * .2, w * .3, 0, 0, 7); g.fill(); g.fillStyle = b; g.beginPath(); g.ellipse(w / 2, h * .5, w * .13, w * .22, 0, 0, 7); g.fill(); },
+  guirnalda(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = a; g.lineWidth = h * .05; for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = w / 2 + s * (w * .1 + i * w * .1); g.beginPath(); g.arc(x, h * (.62 - i * .02), w * .055, 0, 5); g.stroke(); g.beginPath(); g.ellipse(x, h * .4, w * .03, w * .05, s * .6, 0, 7); g.fill(); } g.beginPath(); g.ellipse(w / 2, h * .5, w * .09, h * .36, 0, 0, 7); g.fill(); },
+  sol(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.strokeStyle = a; g.lineWidth = w * .06; g.strokeRect(w * .05, h * .05, w * .9, h * .9); g.fillStyle = '#f0b93a'; for (let i = 0; i < 16; i++) { g.save(); g.translate(w / 2, h / 2); g.rotate(i * Math.PI / 8); g.beginPath(); g.moveTo(-w * .05, w * .2); g.lineTo(w * .05, w * .2); g.lineTo(0, w * (i % 2 ? .33 : .4)); g.fill(); g.restore(); } g.beginPath(); g.arc(w / 2, h / 2, w * .2, 0, 7); g.fill(); g.fillStyle = a; for (const s of [-1, 1]) { g.beginPath(); g.arc(w / 2 + s * w * .07, h * .47, w * .022, 0, 7); g.fill(); } g.lineWidth = w * .02; g.beginPath(); g.arc(w / 2, h * .51, w * .08, .4, 2.7); g.stroke(); },
+  verge(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.strokeStyle = a; g.lineWidth = w * .06; g.strokeRect(w * .05, w * .05, w * .9, h - w * .1); g.fillStyle = '#e8c15a'; g.beginPath(); g.ellipse(w / 2, h * .46, w * .33, h * .36, 0, 0, 7); g.fill(); g.fillStyle = a; g.beginPath(); g.moveTo(w * .5, h * .2); g.lineTo(w * .76, h * .82); g.lineTo(w * .24, h * .82); g.fill(); g.fillStyle = '#f1d3b4'; g.beginPath(); g.arc(w / 2, h * .28, w * .085, 0, 7); g.fill(); g.beginPath(); g.arc(w * .58, h * .46, w * .055, 0, 7); g.fill(); g.fillStyle = '#c64a4a'; g.fillRect(w * .42, h * .4, w * .16, h * .36); },
+  greca(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.strokeStyle = a; g.lineWidth = h * .09; g.strokeRect(0, h * .08, w, h * .84); const p = h; for (let x = p * .1; x < w; x += p) { g.beginPath(); g.moveTo(x, h * .75); g.lineTo(x + p * .4, h * .25); g.lineTo(x + p * .8, h * .75); g.stroke(); g.beginPath(); g.arc(x + p * .4, h * .62, h * .08, 0, 7); g.stroke(); } },
+  info(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.fillStyle = a; g.textAlign = 'center'; g.font = `italic 700 ${w * .9}px serif`; g.fillText('i', w / 2, h * .42); g.font = `700 ${w * .17}px sans-serif`; g.fillText('TURISME', w / 2, h * .62); g.fillText('SALOU', w / 2, h * .74); },
+  placa(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.fillStyle = a; for (let i = 0; i < 6; i++) g.fillRect(w * .15, h * (.15 + i * .13), w * (i ? .7 - (i % 3) * .1 : .5), h * .04); },
+  escut(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = a; g.lineWidth = w * .05; g.beginPath(); g.moveTo(w * .25, h * .15); g.lineTo(w * .75, h * .15); g.lineTo(w * .75, h * .55); g.quadraticCurveTo(w * .72, h * .8, w / 2, h * .9); g.quadraticCurveTo(w * .28, h * .8, w * .25, h * .55); g.closePath(); g.stroke(); g.fillRect(w * .46, h * .25, w * .08, h * .5); g.fillRect(w * .33, h * .38, w * .34, h * .07); },
+  pendon(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.fillStyle = a; g.textAlign = 'center'; g.save(); g.translate(w * .62, h / 2); g.rotate(-Math.PI / 2); g.font = `800 ${w * .42}px sans-serif`; g.fillText('TORRE VELLA', 0, 0, h * .86); g.restore(); g.fillStyle = '#f2b632'; g.fillRect(0, h * .94, w, h * .06); },
+};
+export function rotulos(l, px = 64) {
+  const W = 1024, it = l.map((r, i) => { const [a, b, , d] = r[3], w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), k = Math.min(px * (h > 1.2 ? .7 : 1.35), 500 / w, 330 / h); return { i, w: Math.max(8, w * k | 0), h: Math.max(8, h * k | 0) }; });
+  it.sort((a, b) => b.h - a.h); let x = 0, y = 0, rh = 0; for (const t of it) { if (x + t.w + 2 > W) { x = 0; y += rh + 2; rh = 0; } t.x = x; t.y = y; x += t.w + 2; rh = Math.max(rh, t.h); }
+  const H = Math.min(4096, Math.max(16, y + rh + 1)), [c, g] = cv(W, H), uv = [];
+  for (const t of it) {
+    const [s, fg, bg, , , f] = l[t.i]; g.save(); g.beginPath(); g.rect(t.x, t.y, t.w, t.h); g.clip(); g.translate(t.x, t.y);
+    if (s[0] === '§') DIB[s.slice(1)](g, t.w, t.h, fg, bg);
+    else { g.fillStyle = bg; g.fillRect(0, 0, t.w, t.h); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; let z = t.h * .74; do { g.font = (f || '700 $px sans-serif').replace('$', z.toFixed(1)); z *= .93; } while (g.measureText(s).width > t.w * .92 && z > 5); g.fillText(s, t.w / 2, t.h * .54); }
+    g.restore(); uv[t.i] = [(t.x + .5) / W, 1 - (t.y + t.h - .5) / H, (t.x + t.w - .5) / W, 1 - (t.y + .5) / H];
+  }
+  const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.anisotropy = 4; return { T, uv };
+}
+// hueco de cada capa de fachada [x, y, ancho, alto] en metros y su profundidad, para darle relieve real
+export const HUECOS = (() => {
+  const s = [[.12, 0, 2.96, 2.32]], t = { 0: [[1.02, .85, 1.16, 1.3]], 1: [[.42, 0, 1, 2.2], [1.95, .95, .95, 1.15]], 2: [[.4, 0, 2.4, 2.28]], 3: [[.55, 0, 2.1, 2.5]], 4: [[.1, 0, 3, 2.42]], 5: [[0, 0, 3.2, 2.44]], 6: [[1.05, 0, 1.1, 2.4]], 7: [[.95, 0, 1.3, 2.45]], 8: [[.9, 1.5, 1.4, .6]], 9: [[.3, 0, 2.6, 2.6]], 10: [[.4, .7, 1, 1.7], [1.8, .7, 1, 1.7]], 13: [[1.3, 1.1, .6, .75]], 14: s, 15: s, 16: s, 17: s, 18: s, 19: s, 20: s, 21: s, 31: s, 22: [[.95, .85, 1.3, 1.3]], 23: [[.55, .9, .72, 1.15], [1.95, .9, .72, 1.15]], 24: [[.35, .9, 1.05, 1.3], [1.8, .9, 1.05, 1.3]], 25: [[.3, .9, 1.6, 1.3]], 26: [[1.05, 0, 1.1, 2.3]], 27: [[.12, 0, 2.96, 2.5]], 28: [[1.05, .8, 1.1, 1.75]], 29: [[.3, 0, 2.6, 2.3]] }, d = { 4: .34, 5: .14, 8: .08, 9: .1, 27: .4, 29: .16 }, r = [];
+  for (let i = 0; i < NL; i++) for (let k = 0; k < 2; k++) { const q = (t[i] || [])[k]; r.push(q ? new THREE.Vector4(q[0] / 3.2, q[1] / 3, (q[0] + q[2]) / 3.2, (q[1] + q[3]) / 3) : new THREE.Vector4(2, 2, 2, 2)); }
+  return { r, d: Array.from({ length: NL }, (_, i) => d[i] || .22) };
+})();
+// ---- fachadas: capa = 1 vano (3,2 m) x 1 planta (3 m). alfa: 255 tintable, 128 color fijo, 0 cristal
+export const facades = (S = 384) => layers('fac', 6, NL, S, 200, 'facm');
+export function glow(inner = 'rgba(255,236,190,1)') {
+  const [c, g] = cv(64), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, inner); gr.addColorStop(.35, 'rgba(255,205,120,.45)'); gr.addColorStop(1, 'rgba(255,190,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}

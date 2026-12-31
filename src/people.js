@@ -1,0 +1,153 @@
+// Personas realistas (Microsoft Rocketbox, licencia MIT) con esqueleto en GPU: una textura de huesos para todas
+import * as THREE from 'three';
+import { gunzipSync } from 'fflate';
+import { bytes, b64 } from './bin.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { part } from './models.js';
+const TAU = Math.PI * 2, _c = new THREE.Color();
+const rand = (look, k) => { const s = Math.sin(look * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
+const pick = (l, r) => l[r * l.length | 0];
+const CLOTH = ['#ffffff', '#ffffff', '#c9d4ea', '#b9a99a', '#8f9bb5', '#e6d2b8', '#9fb3a6', '#6f7686'];
+const SWIM = ['#d8364a', '#1f6fc2', '#f0b429', '#1c8f6a', '#1d2330', '#e8e6df', '#8a3fae', '#ef6a32'];
+const CAPS = ['#16181d', '#b3202c', '#e9e6de', '#1f3d75', '#6a5138', '#2f5a3c'];
+const BAGS = ['#17181b', '#5f4126', '#26354f', '#7d1f26', '#c9c2b0'];
+// avance por zancada -> radianes de fase por metro
+export const stride = v => 4.05 + (2.45 - 4.05) * Math.max(0, Math.min(1, (v - 2.2) / 1.6));
+function unpack(txt) {
+  const raw = gunzipSync(bytes(txt)), n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
+  return { meta: JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), buf, o: 4 + n };
+}
+export class Crowd {
+  constructor(scene, max) {
+    const { meta, buf, o } = unpack(document.getElementById('people').textContent), tex = JSON.parse(document.getElementById('faces').textContent);
+    const B = this.B = meta.bones.length; this.max = max; this.n = 0; this.todos = []; this.bi = Object.fromEntries(meta.bones.map((b, i) => [b.replace('Bip01_', ''), i]));
+    this.data = new Float32Array(B * 3 * 4 * max);
+    this.tex = new THREE.DataTexture(this.data, B * 3, max, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
+    const HEAD = `uniform highp sampler2D bones; attribute vec4 joints, wts; attribute float row;
+      vec4 bt(int c){ return texelFetch(bones, ivec2(c, int(row+0.5)), 0); }
+      mat4 boneM(){ vec4 a=vec4(0.),b=a,c=a; for(int i=0;i<4;i++){ float w=wts[i]; if(w<0.01) continue; int j=int(joints[i]+0.5)*3; a+=w*bt(j); b+=w*bt(j+1); c+=w*bt(j+2); }
+        return mat4(a.x,b.x,c.x,0., a.y,b.y,c.y,0., a.z,b.z,c.z,0., a.w,b.w,c.w,1.); }\n`;
+    this.kinds = meta.people.map(p => {
+      const g = new THREE.BufferGeometry(), at = (T, off, n) => new T(buf, o + off, n);
+      const q = at(Int16Array, p.p, p.v * 3), pos = new Float32Array(q.length); for (let i = 0; i < q.length; i++) pos[i] = q[i] / 10000;
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, p.n, p.v * 4), 4, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(at(Uint16Array, p.u, p.v * 2), 2, true)); g.setAttribute('joints', new THREE.BufferAttribute(at(Uint8Array, p.j, p.v * 4), 4)); g.setAttribute('wts', new THREE.BufferAttribute(at(Uint8Array, p.w, p.v * 4), 4, true));
+      const rows = () => new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage), g2 = new THREE.BufferGeometry(); for (const a in g.attributes) g2.setAttribute(a, g.attributes[a]);
+      g.setIndex(new THREE.BufferAttribute(at(Uint16Array, p.x, p.i), 1)); g2.setIndex(new THREE.BufferAttribute(at(Uint16Array, p.xl, p.il), 1));
+      const row = rows(), row2 = rows(); g.setAttribute('row', row); g2.setAttribute('row', row2);
+      const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; const im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; mesh.visible = lo.visible = true; }; im.src = 'data:image/webp;base64,' + b64(tex[p.name]);
+      const mat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .35, alphaToCoverage: true, side: THREE.DoubleSide }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+      mat.onBeforeCompile = s => {
+        s.uniforms.bones = { value: this.tex };
+        s.vertexShader = HEAD + s.vertexShader.replace('#include <beginnormal_vertex>', 'mat4 bM=boneM(); vec3 objectNormal = mat3(bM)*normal; if(dot(objectNormal,objectNormal)<0.01) objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vec3 transformed = (bM*vec4(position,1.)).xyz;');
+        // la ropa (tonos que no son piel) admite tinte: la misma persona no se repite igual
+        s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `float cm = vMapUv.x<0.5 && vMapUv.y<0.667 ? smoothstep(-0.035,0.02,diffuseColor.b-diffuseColor.g) : 0.0;
+          ${p.use ? 'cm *= 1.0; float lm = dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*(0.35+lm*1.6), cm);' : 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, cm);'}`);
+      };
+      mat.customProgramCacheKey = () => 'gente' + p.use;
+      dep.onBeforeCompile = s => { s.uniforms.bones = { value: this.tex }; s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', 'mat4 bM=boneM(); vec3 transformed = (bM*vec4(position,1.)).xyz;'); };
+      dep.customProgramCacheKey = () => 'gente-sombra';
+      const mk = q => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
+      const mesh = mk(g), lo = mk(g2);
+      const mq = at(Int16Array, p.m, meta.clips.reduce((s, c) => s + c[1], 0) * B * 12), anim = new Float32Array(mq.length); for (let i = 0; i < mq.length; i++) anim[i] = mq[i] / 32767 * (i % 4 === 3 ? 4 : 2);
+      const clips = {}; let f = 0; meta.clips.forEach(([n, N], i) => { clips[n] = { f, N, len: p.info[i * 2], dur: p.info[i * 2 + 1] }; f += N; });
+      const K = { ...p, mesh, row, lo, row2, anim, clips }; K.sit = this.sitPose(K); K.poses = { moto: this.ridePose(K, 'moto'), vespa: this.ridePose(K, 'vespa'), silla: this.ridePose(K, 'silla'), patin: this.ridePose(K, 'patin') }; return K;
+    });
+    this.street = this.kinds.filter(k => !k.use); this.beach = this.kinds.filter(k => k.use);
+    // accesorios: gorra con marca inventada y riñonera
+    const lam = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), W = '#ffffff';
+    const dome = new THREE.SphereGeometry(.108, 20, 10, 0, TAU, 0, Math.PI * .5); dome.scale(.93, .92, 1.1);
+    const brim = new THREE.CylinderGeometry(.088, .092, .008, 18, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 1.05);
+    const cap = mergeGeometries([part(dome, W, 0, 0, 0), part(brim, W, 0, -.002, .085, .16), part(new THREE.SphereGeometry(.009, 8, 6), W, 0, .1, 0)]);
+    const logo = mergeGeometries([part(new THREE.BoxGeometry(.05, .026, .004), '#e8d9a6', 0, .045, .106, -.42), part(new THREE.BoxGeometry(.034, .005, .006), '#1c1c1c', 0, .05, .106, -.42), part(new THREE.BoxGeometry(.022, .005, .006), '#8d1f2a', 0, .04, .109, -.42)]);
+    const bagBody = new THREE.SphereGeometry(.1, 18, 12); bagBody.scale(1.15, .62, .5);
+    const strap = new THREE.TorusGeometry(.15, .013, 6, 28); strap.scale(1.02, .82, 1.6);
+    const bag = mergeGeometries([part(bagBody, W, 0, 0, .15), part(new THREE.BoxGeometry(.15, .005, .006), '#c4c7cc', 0, .022, .197), part(new THREE.BoxGeometry(.012, .02, .008), '#c4c7cc', .06, .014, .195), part(strap, '#1b1b1d', 0, .012, .01, Math.PI / 2)]);
+    // casco: obligatorio en moto y en vespa
+    const casco = new THREE.SphereGeometry(.138, 20, 14, 0, TAU, 0, Math.PI * .72); casco.scale(.96, 1.02, 1.1);
+    const visor = new THREE.SphereGeometry(.141, 16, 6, Math.PI * .08, Math.PI * .84, Math.PI * .36, Math.PI * .2); visor.scale(.96, 1.02, 1.11);
+    const helmet = mergeGeometries([part(casco, W, 0, 0, 0), part(visor, '#10141a', 0, 0, 0)]);
+    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = k !== 'logo'; m.count = 0; scene.add(m); this.todos.push(m); }
+    this.m1 = new THREE.Matrix4(); this.m2 = new THREE.Matrix4(); this.m3 = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.looks = new Map();
+  }
+  mueve(scene) { for (const m of this.todos) scene.add(m); } // las mismas personas, en otra escena (un interior)
+  // gira en el espacio del cuerpo una rama del esqueleto alrededor de su articulacion
+  turn(K, A, o, bones, jb, rot) {
+    const j = K.joints[jb], q = o + jb * 12, x = A[q] * j[0] + A[q + 1] * j[1] + A[q + 2] * j[2] + A[q + 3], y = A[q + 4] * j[0] + A[q + 5] * j[1] + A[q + 6] * j[2] + A[q + 7], z = A[q + 8] * j[0] + A[q + 9] * j[1] + A[q + 10] * j[2] + A[q + 11];
+    const R = new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationFromEuler(rot)).multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z)).elements;
+    for (const b of bones) { const s = o + b * 12, M = A.slice(s, s + 12); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) A[s + r * 4 + c] = R[r] * M[c] + R[4 + r] * M[4 + c] + R[8 + r] * M[8 + c] + (c === 3 ? R[12 + r] : 0); }
+  }
+  sitPose(K) {
+    const A = K.anim.slice(K.clips.idle.f * this.B * 12, (K.clips.idle.f + 1) * this.B * 12), i = this.bi, E = (x, y = 0, z = 0) => new THREE.Euler(x, y, z);
+    const arm = s => [i[s + '_UpperArm'], i[s + '_Forearm'], i[s + '_Hand']], leg = s => [i[s + '_Thigh'], i[s + '_Calf'], i[s + '_Foot'], i[s + '_Toe0']];
+    const all = [...Array(this.B).keys()], L = [...leg('L'), ...leg('R')], up = all.filter(b => !L.includes(b) && b !== i.Pelvis && b !== i.Bip01);
+    this.turn(K, A, 0, up, i.Spine, E(-.42));
+    for (const [s, d] of [['L', 1], ['R', -1]]) { this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(-1.78, d * .16)); this.turn(K, A, 0, leg(s).slice(1), i[s + '_Calf'], E(d > 0 ? .95 : .45)); this.turn(K, A, 0, arm(s), i[s + '_UpperArm'], E(.62, 0, d * .22)); }
+    this.turn(K, A, 0, [i.Head], i.Head, E(.3));
+    const j = K.joints[i.Pelvis], q = i.Pelvis * 12, y = A[q + 4] * j[0] + A[q + 5] * j[1] + A[q + 6] * j[2] + A[q + 7]; for (let b = 0; b < this.B; b++) A[b * 12 + 7] -= y - .13;
+    return A;
+  }
+  // postura al manillar: sentado echado hacia delante (moto), erguido (vespa) o de pie (patinete)
+  ridePose(K, tipo) {
+    const f = K.clips.idle.f * this.B * 12, A = K.anim.slice(f, f + this.B * 12), i = this.bi, E = (x, y = 0, z = 0) => new THREE.Euler(x, y, z);
+    const arm = s => [i[s + '_UpperArm'], i[s + '_Forearm'], i[s + '_Hand']], leg = s => [i[s + '_Thigh'], i[s + '_Calf'], i[s + '_Foot'], i[s + '_Toe0']];
+    const all = [...Array(this.B).keys()], L = [...leg('L'), ...leg('R')], up = all.filter(b => !L.includes(b) && b !== i.Pelvis && b !== i.Bip01);
+    const P = { silla: { tronco: -.06, muslo: -1.5, ab: .12, rodilla: 1.45, pie: 0, brazo: -.55, codo: -.7, y: .56, z: -.12 }, moto: { tronco: .38, muslo: -1.34, ab: .24, rodilla: 1.55, pie: -.2, brazo: -1.12, codo: -.25, y: .98, z: -.26 }, vespa: { tronco: .08, muslo: -1.5, ab: .1, rodilla: 1.32, pie: .1, brazo: -.82, codo: -.45, y: .9, z: -.34 }, patin: { tronco: .08, muslo: 0, ab: .03, rodilla: 0, pie: 0, brazo: -.78, codo: -.4, y: 0, z: -.07 } }[tipo];
+    this.turn(K, A, 0, up, i.Spine, E(P.tronco));
+    for (const [s, d] of [['L', 1], ['R', -1]]) {
+      if (P.muslo) { this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(P.muslo, d * P.ab)); this.turn(K, A, 0, leg(s).slice(1), i[s + '_Calf'], E(P.rodilla)); this.turn(K, A, 0, leg(s).slice(2), i[s + '_Foot'], E(P.pie)); } else this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(d > 0 ? -.14 : .1));
+      this.turn(K, A, 0, arm(s), i[s + '_UpperArm'], E(P.brazo, 0, -d * .05)); this.turn(K, A, 0, arm(s).slice(1), i[s + '_Forearm'], E(P.codo));
+    }
+    this.turn(K, A, 0, [i.Head], i.Head, E(-P.tronco * .7));
+    const j = K.joints[i.Pelvis], q = i.Pelvis * 12, y = A[q + 4] * j[0] + A[q + 5] * j[1] + A[q + 6] * j[2] + A[q + 7];
+    const dy = tipo === 'patin' ? .18 : P.y - y; for (let b = 0; b < this.B; b++) { A[b * 12 + 7] += dy; A[b * 12 + 11] += P.z; }
+    return A;
+  }
+  begin(ex = 0, ez = 0) { this.ex = ex; this.ez = ez; this.n = 0; for (const k of this.kinds) k.mesh.count = k.lo.count = 0; for (const k in this.acc) this.acc[k].count = 0; }
+  traits(look, beach) {
+    const id = look * 2 + beach; let T = this.looks.get(id); if (T) return T;
+    const r = k => rand(look, k), l = beach ? this.beach : this.street, K = l[look % l.length];
+    // accesorios al azar entre todos, sin relacion con el aspecto
+    T = { K, tint: pick(K.use ? SWIM : CLOTH, r(2)), h: .95 + r(3) * .1, cap: K.cap && r(4) < .4 ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && r(7) < .3 ? pick(BAGS, r(8)) : null, t: r(9) * 40 };
+    this.looks.set(id, T); return T;
+  }
+  mix(out, o, A, f, w, first) { // suma ponderada de dos fotogramas contiguos
+    const L = this.B * 12, i = Math.floor(f.x), a = (f.f + i % f.N) * L, b = (f.f + (i + 1) % f.N) * L, k = f.x - i, u = (1 - k) * w, v = k * w;
+    if (first) for (let q = 0; q < L; q++) out[o + q] = A[a + q] * u + A[b + q] * v; else for (let q = 0; q < L; q++) out[o + q] += A[a + q] * u + A[b + q] * v;
+  }
+  place(k, b, T, inst, x, y, z, color) {
+    const m = this.acc[k], D = this.data, s = this.cur + b * 12, j = T.K.joints[b];
+    this.m2.set(D[s], D[s + 1], D[s + 2], D[s + 3], D[s + 4], D[s + 5], D[s + 6], D[s + 7], D[s + 8], D[s + 9], D[s + 10], D[s + 11], 0, 0, 0, 1);
+    this.m3.multiplyMatrices(inst, this.m2).multiply(this.m2.makeTranslation(x, j[1] + y, j[2] + z)); m.setMatrixAt(m.count, this.m3); m.setColorAt(m.count++, _c.set(color));
+  }
+  // v en m/s; aim: apunta con el brazo derecho
+  add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null) {
+    if (this.n >= this.max) return; const T = this.traits(look, beach ? 1 : 0), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, t = performance.now() / 1000 + T.t;
+    const monta = typeof sit === 'string';
+    if (sit && !fallen) D.set(monta ? K.poses[sit] : K.sit, o);
+    else {
+      const w = fallen ? 0 : Math.min(1, v / .7), r = Math.max(0, Math.min(1, (v - 2.3) / 1.5)), C = K.clips, ph = ((phase / TAU) % 1 + 1) % 1, f = (c, u) => ({ f: c.f, N: c.N, x: u * c.N });
+      let first = true; if (w < 1) { const p = (t / C.idle.dur) % 2, e = C.idle; this.mix(D, o, K.anim, { f: e.f, N: e.N, x: (p < 1 ? p : 2 - p) * (e.N - 1.001) }, 1 - w, first); first = false; }
+      if (w > 0 && r < 1) { this.mix(D, o, K.anim, f(C.walk, ph), w * (1 - r), first); first = false; }
+      if (w > 0 && r > 0) this.mix(D, o, K.anim, f(C.run, ph), w * r, first);
+    }
+    const i = this.bi; if (aim && !fallen) this.turn(K, D, o, [i.R_UpperArm, i.R_Forearm, i.R_Hand], i.R_UpperArm, new THREE.Euler(-1.35, .1, 0));
+    if (baila !== null) { // brazos al ritmo (baila = pulsos de la musica)
+      const a = Math.sin(baila * Math.PI), b = Math.sin(baila * Math.PI + 2.1), E = (x, y, z) => new THREE.Euler(x, y, z);
+      for (const [l, q, d] of [['L', a, 1], ['R', b, -1]]) { this.turn(K, D, o, [i[l + '_UpperArm'], i[l + '_Forearm'], i[l + '_Hand']], i[l + '_UpperArm'], E(-.75 - q * .65, 0, d * (.25 + q * .15))); this.turn(K, D, o, [i[l + '_Forearm'], i[l + '_Hand']], i[l + '_Forearm'], E(-1.05 - q * .45, 0, 0)); }
+      y += Math.abs(a) * .05; h += Math.sin(baila * Math.PI * .5) * .3;
+    }
+    const s = monta ? .98 : T.h, M = this.m1.makeRotationY(h); if (roll) M.multiply(this.m2.makeRotationZ(roll)); M.scale(this.v.set(s, s, s)); M.setPosition(x, y + (fallen ? .14 : 0), z);
+    if (fallen) { this.m2.makeRotationX(-Math.PI / 2 * fallen); M.multiply(this.m2); }
+    const far = Math.abs(x - this.ex) + Math.abs(z - this.ez) > 24, m = far ? K.lo : K.mesh, c = m.count++; m.setMatrixAt(c, M); m.setColorAt(c, _c.set(T.tint)); (far ? K.row2 : K.row).array[c] = row;
+    const casco = sit === 'moto' || sit === 'vespa';
+    if (casco) this.place('helmet', i.Head, T, M, 0, .075, .012, CAPS[look % CAPS.length]);
+    else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }
+    if (T.bag && !sit) this.place('bag', i.Pelvis, T, M, 0, .06, 0, T.bag);
+  }
+  end() {
+    this.tex.needsUpdate = true;
+    for (const K of this.kinds) for (const [m, r] of [[K.mesh, K.row], [K.lo, K.row2]]) if (m.count) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = r.needsUpdate = true;
+    for (const k in this.acc) { const m = this.acc[k]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
+  }
+}
