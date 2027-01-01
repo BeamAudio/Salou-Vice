@@ -4,14 +4,14 @@ import { CLIMA } from './tiempo.js';
 const K = [ // hora, cenit, horizonte, sol, intensidad, cielo, suelo, intensidad, noche
   [0, '#04091a', '#101d3a', '#8fa8e0', .36, '#283b68', '#523924', .64, 1],
   [5.5, '#0c1638', '#3c3664', '#96ace0', .4, '#324472', '#64452b', .72, 1],
-  [7, '#3464b8', '#ffad78', '#ffba74', 2.2, '#b8ccf0', '#8a6b52', 1.08, .12],
-  [10, '#1859c2', '#b3d6f2', '#fff4e0', 3.9, '#b8d8ff', '#9c8a72', 1.26, 0],
-  [15.5, '#2060bc', '#c9d7e0', '#ffebc4', 3.8, '#c2d8f8', '#a28864', 1.22, 0],
-  [17.4, '#245ab2', '#e8be8c', '#ffc97e', 3.4, '#c4d2ee', '#a07e52', 1.15, 0],
-  [19.05, '#2e4a96', '#ff8e52', '#ff8c42', 3.2, '#c89e98', '#8c5e42', 1.05, .08],
-  [20.1, '#1a285e', '#b85a68', '#d47462', .9, '#5e649c', '#74503c', .88, .68],
-  [21.3, '#04091a', '#101d3a', '#8fa8e0', .36, '#283b68', '#523924', .64, 1],
-  [24, '#04091a', '#101d3a', '#8fa8e0', .36, '#283b68', '#523924', .64, 1],
+  [7, '#3868b8', '#f5b888', '#ffc88c', 2.15, '#c2d4f0', '#967c62', 1.12, .12],
+  [10, '#1e60c4', '#bedbf2', '#fff8ee', 3.45, '#c2dcff', '#a8967c', 1.32, 0],
+  [15.5, '#2464be', '#cedbe6', '#fff2dc', 3.35, '#c8ddf6', '#ac9470', 1.28, 0],
+  [17.4, '#295eb4', '#e8c89e', '#ffd498', 3.05, '#cad6ee', '#a88862', 1.20, 0],
+  [19.05, '#314c94', '#f89e6a', '#ff9e62', 2.85, '#cca89e', '#946a4e', 1.10, .08],
+  [20.1, '#1c2a5e', '#b0646e', '#d68270', .88, '#666c9e', '#7a5844', .90, .68],
+  [21.3, '#050b1c', '#12203e', '#9ab2e6', .38, '#2d406e', '#563e28', .68, 1],
+  [24, '#050b1c', '#12203e', '#9ab2e6', .38, '#2d406e', '#563e28', .68, 1],
 ].map(k => k.map(v => typeof v === 'string' ? new THREE.Color(v) : v));
 // reloj comun a todos los jugadores: 30 min reales = 1 dia, con la noche mas corta
 export function autoHour() {
@@ -25,7 +25,7 @@ export function createSky(scene, renderer) {
   const sun = new THREE.DirectionalLight(0xffffff, 2.5), hemi = new THREE.HemisphereLight();
   sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 72, bottom: -72, near: 10, far: 450 });
   sun.shadow.bias = -.00025; sun.shadow.normalBias = .075; scene.add(sun, sun.target, hemi);
-  scene.fog = new THREE.Fog(0xb3d6f2, 160, 850);
+  scene.fog = new THREE.FogExp2(0xbedbf2, 0.0011);
   const uNubesA = { value: null }, uNubesB = { value: null }, uFunde = { value: 0 };
   // ---- nubes volumetricas rapidas: 384x128 amortizadas en 32 franjas (~5x mas ligeras y bordes suaves)
   const NW = 384, NH = 128, NF = 32, nubes = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(NW, NH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
@@ -171,6 +171,6 @@ export function createSky(scene, renderer) {
     if (d > -.01 && d < 1.01) { const an = Math.PI * Math.max(0, Math.min(1, d)); sunDir.set(Math.cos(an) * .85, Math.sin(an) * .8 + .12, .3 + Math.sin(an) * .35).normalize(); }
     else sunDir.set(-.35, .75, .45).normalize();
   };
-  out.follow = (camera, T, q = 2) => { if (q > 0 || !hechas || franja > 0 || (++nubeTick & 7) === 0) pintaNubes(); sky.position.copy(camera.position); sky.scale.setScalar(q === 0 ? .25 : 1); sea.position.set(camera.position.x, 0, camera.position.z); U.t.value = T; };
+  out.follow = (camera, T, q = 2) => { if (q > 0 || !hechas || franja > 0 || (++nubeTick & 7) === 0) pintaNubes(); sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * .85 / 4000)); sea.position.set(camera.position.x, 0, camera.position.z); U.t.value = T; };
   return out;
 }

@@ -142,7 +142,7 @@ export function creaCiudadLejana(scene, M, U) {
     im.onerror = () => { pidiendo--; };
     im.onload = () => {
       pidiendo--; if (piezas.get(i + ',' + j) !== q) return;
-      const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.needsUpdate = true;
+      const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = matchMedia('(pointer:coarse)').matches ? 1 : 4; t.needsUpdate = true;
       const g = new THREE.PlaneGeometry(LADO, LADO, 64, 64).rotateX(-Math.PI / 2).translate(x0 + LADO / 2, 0, z0 + LADO / 2), p = g.attributes.position, uv = g.attributes.uv;
       for (let k = 0; k < p.count; k++) { const x = p.getX(k), z = p.getZ(k), h = M.H(x, z); p.setY(k, h > .3 ? Math.max(.35, h - .25) : -1.5); uv.setXY(k, (x - x0) / LADO, (z - z0) / LADO); }
       g.computeVertexNormals();
@@ -167,18 +167,18 @@ export function creaCiudadLejana(scene, M, U) {
   return {
     mallas,
     // cerca: los trozos con detalle que ya estan cargados; radio en trozos
-    paso(cx, cz, radio, cerca, aire) {
+    paso(cx, cz, radio, cerca, aire, low = false) {
       // la de lejos solo se quita cuando la de cerca ya se ve: recien construida llega vacia y sube a trozos
       const tapa = k => { const ch = !aire && cerca.get(k); return !!ch && !(ch.cola && !ch.viejo); }, porVez = aire ? 6 : 2;
       if (aire && !base && U.uHay.value) scene.add(base = suelo());
       if (base) base.visible = aire;
       fotos(cx, cz, aire);
-      // teselas de 256 m, de cerca a lejos; a partir del cuarto anillo van las cajas. Al acercarse, la detallada se
+      // teselas de 256 m, de cerca a lejos; en bajos desde el anillo 2 van las cajas. Al acercarse, la detallada se
       // construye antes de quitar la otra, asi no queda ningun hueco
       let hechos = 0;
       for (let d = 0; d <= radio && hechos < porVez; d++) for (let i = -d; i <= d; i++) for (let j = -d; j <= d; j += Math.abs(i) === d ? 1 : 2 * d || 1) {
         const a = cx + i, b = cz + j, k = key(a, b), L = grupos.get(k); if (!L || hechos >= porVez) continue; // tambien bajo las de cerca (ocultas): listas para cuando aquellas se vayan
-        const q = mallas.get(k), simple = d > (q && !q.simple ? 4 : 3); // con holgura, para no rehacer en la frontera
+        const q = mallas.get(k), simple = low ? d > 1 : d > (q && !q.simple ? 4 : 3); // con holgura, para no rehacer en la frontera
         if (q && q.simple === simple) continue;
         const m = construye(L, simple); if (q?.m) { scene.remove(q.m); q.m.geometry.dispose(); }
         mallas.set(k, { m, a, b, simple }); if (m) scene.add(m); hechos++;

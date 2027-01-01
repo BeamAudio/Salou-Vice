@@ -31,7 +31,7 @@ function leafTex(kind) {
       else { g.fillStyle = `hsl(${80 + rnd() * 34},${42 + rnd() * 24}%,${li}%)`; g.beginPath(); g.ellipse(x, y, 11 + rnd() * 5, 5 + rnd() * 3, rnd() * 3.14, 0, 7); g.fill(); }
     }
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4; return t;
 }
 // ramillete de hojas dibujado una a una: tallos, hojas con nervio y las de atras en sombra (asi la copa tiene fondo y volumen)
 function ramo(tipo) {
@@ -69,7 +69,7 @@ function ramo(tipo) {
       g.strokeStyle = `hsla(${tono - 14},${sat}%,${luz + 19}%,.65)`; g.lineWidth = 1.25; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L * .8, 0); g.stroke(); g.restore();
     }
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4; return t;
 }
 // lamina curva con textura de hojas
 function card(w, h, x, y, z, rx, ry, rz, center, tint, bend = .22) {
@@ -136,14 +136,14 @@ function crece({ h, r, tuerce = .2, ramas = 5, abre = 1.5, sube = 1.6, hijas = 2
   const R = Math.max(...L.map(q => Math.hypot(q[0], q[2]) + q[3]));
   return { hi: [[limbs(M), corteza], [fronda(L, cartas, lado), hoja]], lo: [[limbs([[0, 0, 0, ...top, r, r * .6]]), corteza], [fronda(L, 26, Math.max(1.1, R * .62), .6), hoja]] };
 }
-export function vegetation() {
+export function vegetation(uUltra = { value: .75 }) {
   // hojas con translucidez a contraluz, viento suave y sin cross(dFdx,dFdy) degenerados que metian NaN en HalfFloat
   const leaf = (map, keyName) => {
     const m = new THREE.MeshLambertMaterial({ map, alphaTest: .32, side: THREE.DoubleSide, vertexColors: true });
     m.onBeforeCompile = s => {
-      s.uniforms.uViento = CLIMA.uViento; s.uniforms.uRel = CLIMA.uRel;
-      s.vertexShader = 'uniform vec3 uViento; uniform float uRel;\nvarying vec3 vFWorld;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        { float fase=0.;
+      s.uniforms.uViento = CLIMA.uViento; s.uniforms.uRel = CLIMA.uRel; s.uniforms.uUltra = uUltra;
+      s.vertexShader = 'uniform vec3 uViento; uniform float uRel, uUltra;\nvarying vec3 vFWorld;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        if(uUltra>0.05){ float fase=0.;
           #ifdef USE_INSTANCING
             fase=instanceMatrix[3].x*.37+instanceMatrix[3].z*.23;
           #endif
@@ -155,26 +155,29 @@ export function vegetation() {
         #else
           vFWorld=(modelMatrix*vec4(transformed,1.)).xyz;
         #endif`);
-      s.fragmentShader = 'varying vec3 vFWorld;\n' + s.fragmentShader
+      s.fragmentShader = 'uniform float uUltra; varying vec3 vFWorld;\n' + s.fragmentShader
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n float _nl=length(vNormal); normal=_nl>1e-4?vNormal/_nl:vec3(0.,1.,0.);')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
           // translucidez suave cuando el sol ilumina por detras de la copa
-          vec3 _flV = normalize(cameraPosition - vFWorld);
-          vec3 _flL = normalize((vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz);
-          float _sss = pow(max(dot(-_flV, _flL), 0.), 3.2) * 0.22;
-          reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.06, 1.02, 0.72) * _sss;
+          if(uUltra>0.05){
+            vec3 _flV = normalize(cameraPosition - vFWorld);
+            vec3 _flL = normalize((vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz);
+            float _sss = pow(max(dot(-_flV, _flL), 0.), 3.2) * 0.22;
+            reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.06, 1.02, 0.72) * _sss;
+          }
 #endif
           // evita NaN/Inf en las copas para que HalfFloat/bloom nunca genere cuadros negros
           reflectedLight.directDiffuse = clamp(reflectedLight.directDiffuse, vec3(0.), vec3(10.));
           reflectedLight.indirectDiffuse = clamp(reflectedLight.indirectDiffuse, vec3(0.), vec3(6.));`);
     };
-    m.customProgramCacheKey = () => 'foliage-' + keyName;
+    m.customProgramCacheKey = () => 'foliage-v2-' + keyName;
     return m;
   };
   const corteza = (n, map) => {
     const nMap = map?.userData?.norm || photoNormal(n, 3.1, 4);
     const m = new THREE.MeshLambertMaterial({ map: map || photo(n), normalMap: nMap, normalScale: new THREE.Vector2(1.2, 1.2), color: n === 'pbark' ? 0xd8d2cc : 0xe9e4dc });
+    m.userData.nm = nMap;
     m.onBeforeCompile = s => {
       s.vertexShader = 'attribute vec3 eje;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -186,13 +189,15 @@ export function vegetation() {
     return m;
   };
   const HOJA = ramo('hoja');
+  const barkN = photoNormal('bark', 3.0, 4);
   const mats = {
     leaf: leaf(HOJA, 'std'),
     tbark: corteza('tbark'),
     pbark: corteza('pbark'),
     frond: leaf(leafTex('frond'), 'std'),
-    bark: new THREE.MeshLambertMaterial({ map: photo('bark'), normalMap: photoNormal('bark', 3.0, 4), normalScale: new THREE.Vector2(1.2, 1.2) }),
+    bark: new THREE.MeshLambertMaterial({ map: photo('bark'), normalMap: barkN, normalScale: new THREE.Vector2(1.2, 1.2) }),
   };
+  mats.bark.userData.nm = barkN;
   // palmeras: datilera del paseo, washingtonia alta y canaria gruesa
   const palmera = ({ h, r, lean, n, len, wd, lifts, flare = .5, skirt = 0, hi = true }) => {
     const path = new THREE.CatmullRomCurve3([...Array(9)].map((_, i) => new THREE.Vector3((i / 8) ** 2 * lean, i / 8 * h - .1, 0))), sg = hi ? Math.round(h * 2.1) : 3, tube = new THREE.TubeGeometry(path, sg, r, hi ? 9 : 5), x = lean;

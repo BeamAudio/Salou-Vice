@@ -40,9 +40,10 @@ export function photo(n, aniso = 8) {
   const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
   load(n).then(im => { t.image = im; t.needsUpdate = true; }); return t;
 }
+const initAniso = () => (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4;
 function layers(n, cols, count, S, fill, mask) {
   const data = new Uint8Array(S * S * 4 * count).fill(fill), T = new THREE.DataArrayTexture(data, S, S, count);
-  T.colorSpace = THREE.SRGBColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = 8; T.needsUpdate = true;
+  T.colorSpace = THREE.SRGBColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = initAniso(); T.needsUpdate = true;
   Promise.all([load(n), mask ? load(mask) : null]).then(([im, mk]) => {
     const [, g] = cv(S), q = im.width / cols, r = mk ? mk.width / cols : 0;
     for (let L = 0; L < count; L++) {
@@ -71,13 +72,13 @@ const normData = (px, S, str, flip = false) => {
   }
   return out;
 };
-const mkNormTex = (data, S, aniso = 8) => {
+const mkNormTex = (data, S, aniso = 4) => {
   const t = new THREE.DataTexture(data, S, S);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
-  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = initAniso() === 1 ? 1 : aniso; t.needsUpdate = true; return t;
 };
 const _normC = new Map();
-export function photoNormal(n, strength = 2.8, aniso = 8) {
+export function photoNormal(n, strength = 2.8, aniso = 4) {
   const k = n + ':' + strength; if (_normC.has(k)) return _normC.get(k);
   const t = mkNormTex(new Uint8Array([128, 128, 255, 180]), 1, aniso);
   load(n).then(im => {
@@ -88,25 +89,32 @@ export function photoNormal(n, strength = 2.8, aniso = 8) {
   });
   _normC.set(k, t); return t;
 }
-export function canvasNormal(c, strength = 2.4, aniso = 8) {
+export function canvasNormal(c, strength = 2.4, aniso = 4) {
   const S = Math.min(512, c.width || 512), [, g] = cv(S);
   g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(c, 0, 0, S, S); g.restore();
   return mkNormTex(normData(g.getImageData(0, 0, S, S).data, S, strength), S, aniso);
 }
 function normalArray(n, cols, count, S, strength = 2.8) {
-  const data = new Uint8Array(S * S * 4 * count);
-  for (let i = 0; i < data.length; i += 4) { data[i] = 128; data[i + 1] = 128; data[i + 2] = 255; data[i + 3] = 180; }
-  const T = new THREE.DataArrayTexture(data, S, S, count);
-  T.colorSpace = THREE.NoColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = 8; T.needsUpdate = true;
-  load(n).then(im => {
-    const [, g] = cv(S), q = im.width / cols;
-    for (let L = 0; L < count; L++) {
-      const x = L % cols, y = L / cols | 0;
-      g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(im, x * q, y * q, q, q, 0, 0, S, S); g.restore();
-      data.set(normData(g.getImageData(0, 0, S, S).data, S, strength), L * S * S * 4);
-    }
-    T.needsUpdate = true;
-  });
+  const stub = new Uint8Array(4 * count);
+  for (let i = 0; i < stub.length; i += 4) { stub[i] = 128; stub[i + 1] = 128; stub[i + 2] = 255; stub[i + 3] = 180; }
+  const T = new THREE.DataArrayTexture(stub, 1, 1, count);
+  T.colorSpace = THREE.NoColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = initAniso(); T.needsUpdate = true;
+  let loaded = false;
+  T.userData.load = () => {
+    if (loaded) return; loaded = true;
+    load(n).then(im => {
+      const data = new Uint8Array(S * S * 4 * count), [, g] = cv(S), q = im.width / cols;
+      for (let L = 0; L < count; L++) {
+        const x = L % cols, y = L / cols | 0;
+        g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(im, x * q, y * q, q, q, 0, 0, S, S); g.restore();
+        data.set(normData(g.getImageData(0, 0, S, S).data, S, strength), L * S * S * 4);
+      }
+      T.dispose();
+      T.image = { data, width: S, height: S, depth: count };
+      T.needsUpdate = true;
+    });
+  };
+  if (typeof window !== 'undefined' && window.SV_Q > 0) T.userData.load();
   return T;
 }
 export const ground = () => layers('suelo', 3, 6, Math.min(768, (window.SV_TEX || 384) * 2), 150);
@@ -173,7 +181,7 @@ export function* rotulos(l, px = 64, toca = () => false) {
     g.restore(); uv[t.i] = [(t.x + .5) / W, 1 - (t.y + t.h - .5) / H, (t.x + t.w - .5) / W, 1 - (t.y + .5) / H];
     if (toca()) yield;
   }
-  const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.anisotropy = 4; return { T, uv };
+  const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.anisotropy = initAniso(); return { T, uv };
 }
 // hueco de cada capa de fachada [x, y, ancho, alto] en metros y su profundidad, para darle relieve real
 export const HUECOS = (() => {

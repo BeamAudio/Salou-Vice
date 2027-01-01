@@ -54,63 +54,57 @@ function geoConcha() {
 }
 
 export function creaDetalles(scene, M, W) {
-  const matMate = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
-  const matCol = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide });
-  const matBrillo = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
-  matBrillo.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  const mkBrillo = side => {
+    const m = new THREE.MeshLambertMaterial({ color: '#ffffff', side });
+    m.onBeforeCompile = s => {
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-      { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
-        totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(normal,_h),0.),36.) * max(dot(normal,_l),0.) * 0.28; }
+        { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+          totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(normal,_h),0.),36.) * max(dot(normal,_l),0.) * 0.28; }
 #endif`);
+    };
+    m.customProgramCacheKey = () => 'litter-sheen';
+    return m;
   };
-  matBrillo.customProgramCacheKey = () => 'litter-sheen';
+  const matMate = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+  const matMateSolid = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.FrontSide });
+  const matColSolid = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.FrontSide });
+  const matBrillo = mkBrillo(THREE.DoubleSide);
+  const matBrilloSolid = mkBrillo(THREE.FrontSide);
 
   const piedraG = new THREE.DodecahedronGeometry(.032, 0).scale(1.1, .46, .85);
   const cartonG = new THREE.BoxGeometry(.16, .012, .12); cartonG.translate(0, .006, 0);
   const malla = (g, tono, max = 420, mat = matMate, dy = 0) => {
     const m = new THREE.InstancedMesh(g, mat, max);
-    m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.visible = false;
+    m.count = 0; m.frustumCulled = false; m.receiveShadow = false; m.castShadow = false; m.visible = false;
     scene.add(m);
     return { m, max, dy, tono: tono.map(c => new THREE.Color(c)) };
   };
 
   const hojas = malla(geoHoja(), ['#685228', '#563c22', '#786836', '#4a542b', '#87632a', '#685228', '#d47494', '#e4a4b8'], 700, matMate, .006);
-  const piedras = malla(piedraG, ['#8d877c', '#a8a196', '#6d6a64', '#b8ad99'], 580, matMate, .010);
+  const piedras = malla(piedraG, ['#8d877c', '#a8a196', '#6d6a64', '#b8ad99'], 580, matMateSolid, .010);
   const papeles = malla(geoPapel(), ['#ece8dc', '#e2dac6', '#d8dee4', '#eee2c2', '#dcd6c8'], 320, matMate, .006);
-  const latas = malla(geoLata(), ['#b82c2c', '#26589e', '#3f8446', '#c2c7cc', '#d6cbb8', '#c67828'], 180, matBrillo, 0);
-  const botellas = malla(geoBotella(), ['#69401a', '#2c5b30', '#a9c8d0', '#4f7a38'], 140, matBrillo, 0);
-  const colillas = malla(geoColilla(), ['#ffffff', '#f5f2eb'], 260, matCol, 0);
-  const carton = malla(cartonG, ['#96744e', '#846442', '#7e3b38', '#365878', '#b58d3c'], 160, matMate, 0);
-  const ramas = malla(geoRama(), ['#5a442f', '#725d45', '#4c3826'], 260, matMate, 0);
+  const latas = malla(geoLata(), ['#b82c2c', '#26589e', '#3f8446', '#c2c7cc', '#d6cbb8', '#c67828'], 180, matBrilloSolid, 0);
+  const botellas = malla(geoBotella(), ['#69401a', '#2c5b30', '#a9c8d0', '#4f7a38'], 140, matBrilloSolid, 0);
+  const colillas = malla(geoColilla(), ['#ffffff', '#f5f2eb'], 260, matColSolid, 0);
+  const carton = malla(cartonG, ['#96744e', '#846442', '#7e3b38', '#365878', '#b58d3c'], 160, matMateSolid, 0);
+  const ramas = malla(geoRama(), ['#5a442f', '#725d45', '#4c3826'], 260, matMateSolid, 0);
   const conchas = malla(geoConcha(), ['#ebe2d0', '#dfc6b4', '#c9baa5', '#4c5234'], 340, matBrillo, .005);
   const toallaG = geoPapel().clone(); toallaG.computeBoundingBox(); const _tb = toallaG.boundingBox; toallaG.center(); toallaG.scale(.86 / Math.max(.01, _tb.max.x - _tb.min.x), .02 / Math.max(.005, _tb.max.y - _tb.min.y), 1.65 / Math.max(.01, _tb.max.z - _tb.min.z));
   const hierbaG = geoHoja().clone(); hierbaG.computeBoundingBox(); const _hb = hierbaG.boundingBox; hierbaG.center(); hierbaG.scale(.07 / Math.max(.01, _hb.max.x - _hb.min.x), .05 / Math.max(.005, _hb.max.y - _hb.min.y), .07 / Math.max(.01, _hb.max.z - _hb.min.z)); hierbaG.rotateX(1.05);
   const toallas = malla(toallaG, ['#e04f3e', '#247ba0', '#f4b942', '#2a9d8f', '#e76f51', '#d94f8a', '#3d5a80'], 110, matMate, .012);
   const hierbajo = malla(hierbaG, ['#4f6e32', '#5f7d3a', '#6b8444', '#7a8a46', '#46612b'], 360, matMate, .02);
   const todos = [hojas, piedras, papeles, latas, botellas, colillas, carton, ramas, conchas, toallas, hierbajo];
+  const idxOf = new Map(todos.map((c, i) => [c, i]));
 
   const o = new THREE.Object3D();
-  let ux = 1e9, uz = 1e9;
-  function pon(c, x, y, z, i, j, k, escMin = .65, escVar = .55, tilt = .28) {
-    const n = c.m.count; if (n >= c.max) return;
-    o.position.set(x, y + c.dy, z);
-    o.rotation.set((azar(i, j, k) - .5) * tilt, azar(i, j, k + 1) * 6.283, (azar(i, j, k + 2) - .5) * tilt);
-    o.scale.setScalar(escMin + azar(i, j, k + 3) * escVar);
-    o.updateMatrix();
-    c.m.setMatrixAt(n, o.matrix);
-    c.m.setColorAt(n, c.tono[azar(i, j, k + 4) * c.tono.length | 0]);
-    c.m.count++;
+  let ux = 1e9, uz = 1e9, job = null;
+  function pon(lists, c, x, y, z, i, j, k, escMin = .65, escVar = .55, tilt = .28) {
+    const l = lists[idxOf.get(c)]; if (l.length >= c.max) return;
+    l.push([x, y + c.dy, z, (azar(i, j, k) - .5) * tilt, azar(i, j, k + 1) * 6.283, (azar(i, j, k + 2) - .5) * tilt, escMin + azar(i, j, k + 3) * escVar, azar(i, j, k + 4) * c.tono.length | 0]);
   }
-
-  return (x, z, ver) => {
-    if (!ver) { for (const c of todos) c.m.visible = false; return; }
-    if (Math.hypot(x - ux, z - uz) < 4.5) { for (const c of todos) c.m.visible = c.m.count > 0; return; }
-    ux = x; uz = z;
-    for (const c of todos) c.m.count = 0;
-
-    const i0 = Math.round(x / PASO), j0 = Math.round(z / PASO), n = Math.ceil(RADIO / PASO);
-    for (let r = 0; r <= n; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+  function stepRing(lists, i0, j0, r) {
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
       if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
       const i = i0 + a, j = j0 + b;
       const corro = azar(Math.floor(i / 4), Math.floor(j / 4), 9), v = azar(i, j, 0);
@@ -130,54 +124,74 @@ export function creaDetalles(scene, M, W) {
 
       const y = W.groundY(px, pz);
       if (!playa && enBordillo && azar(i, j, 51) < .38) {
-        pon(hierbajo, px, y, pz, i, j, 53, .85, 1.45, .35);
-        if (azar(i, j, 55) < .55) pon(hierbajo, px + (azar(i, j, 57) - .5) * .12, y, pz + (azar(i, j, 59) - .5) * .12, i, j, 61, .7, 1.3, .45);
+        pon(lists, hierbajo, px, y, pz, i, j, 53, .85, 1.45, .35);
+        if (azar(i, j, 55) < .55) pon(lists, hierbajo, px + (azar(i, j, 57) - .5) * .12, y, pz + (azar(i, j, 59) - .5) * .12, i, j, 61, .7, 1.3, .45);
       }
       if (playa) {
         const pick = azar(i, j, 3);
-        if (pick < .07 && azar(i, j, 47) < .45) pon(toallas, px, y + .005, pz, i, j, 49, .9, 1.15, .04);
+        if (pick < .07 && azar(i, j, 47) < .45) pon(lists, toallas, px, y + .005, pz, i, j, 49, .9, 1.15, .04);
         else if (pick < .74) {
-          pon(conchas, px, y, pz, i, j, 11, .75, .75, .20);
-          if (corro > .68) pon(conchas, px + (azar(i, j, 20) - .5) * .45, y, pz + (azar(i, j, 30) - .5) * .45, i, j, 41, .6, .6, .2);
-        } else if (pick < .88) pon(ramas, px, y, pz, i, j, 15, .8, .8, .12);
-        else if (pick < .95) pon(botellas, px, y, pz, i, j, 19, .85, .3, .08);
-        else pon(latas, px, y, pz, i, j, 23, .85, .25, .08);
+          pon(lists, conchas, px, y, pz, i, j, 11, .75, .75, .20);
+          if (corro > .68) pon(lists, conchas, px + (azar(i, j, 20) - .5) * .45, y, pz + (azar(i, j, 30) - .5) * .45, i, j, 41, .6, .6, .2);
+        } else if (pick < .88) pon(lists, ramas, px, y, pz, i, j, 15, .8, .8, .12);
+        else if (pick < .95) pon(lists, botellas, px, y, pz, i, j, 19, .85, .3, .08);
+        else pon(lists, latas, px, y, pz, i, j, 23, .85, .25, .08);
         continue;
       }
 
       const pick = azar(i, j, 3), sub = azar(i, j, 6);
       if (enCalzada) {
-        if (pick < .7) pon(hojas, px, y, pz, i, j, 11, .34, .3, .1);
-        else pon(piedras, px, y, pz, i, j, 17, .5, .5, .2);
+        if (pick < .7) pon(lists, hojas, px, y, pz, i, j, 11, .34, .3, .1);
+        else pon(lists, piedras, px, y, pz, i, j, 17, .5, .5, .2);
         continue;
       }
 
       if ((enBordillo || (enAcera && urbano)) && sub < (enBordillo ? .46 : .28)) {
         // basura urbana realista en bordillos y aceras
-        if (pick < .34) pon(papeles, px, y, pz, i, j, 11, .75, .6, .16);
+        if (pick < .34) pon(lists, papeles, px, y, pz, i, j, 11, .75, .6, .16);
         else if (pick < .56) {
-          pon(colillas, px, y, pz, i, j, 13, .9, .35, .1);
-          if (sub < .2) pon(colillas, px + (azar(i, j, 25) - .5) * .3, y, pz + (azar(i, j, 35) - .5) * .3, i, j, 51, .85, .3, .1);
+          pon(lists, colillas, px, y, pz, i, j, 13, .9, .35, .1);
+          if (sub < .2) pon(lists, colillas, px + (azar(i, j, 25) - .5) * .3, y, pz + (azar(i, j, 35) - .5) * .3, i, j, 51, .85, .3, .1);
         }
-        else if (pick < .74) pon(latas, px, y, pz, i, j, 19, .85, .3, .08);
-        else if (pick < .87) pon(carton, px, y, pz, i, j, 21, .7, .6, .08);
-        else pon(botellas, px, y, pz, i, j, 27, .85, .25, .08);
+        else if (pick < .74) pon(lists, latas, px, y, pz, i, j, 19, .85, .3, .08);
+        else if (pick < .87) pon(lists, carton, px, y, pz, i, j, 21, .7, .6, .08);
+        else pon(lists, botellas, px, y, pz, i, j, 27, .85, .25, .08);
       } else if (pick < (corro > .72 ? .72 : .42)) {
-        pon(hojas, px, y, pz, i, j, 11, .34, .4, .28);
-        if (corro > .72) for (let k = 0; k < 2; k++) pon(hojas, px + (azar(i, j, 20 + k) - .5) * .55, y, pz + (azar(i, j, 30 + k) - .5) * .55, i, j, 40 + k * 7, .32, .35, .28);
+        pon(lists, hojas, px, y, pz, i, j, 11, .34, .4, .28);
+        if (corro > .72) for (let k = 0; k < 2; k++) pon(lists, hojas, px + (azar(i, j, 20 + k) - .5) * .55, y, pz + (azar(i, j, 30 + k) - .5) * .55, i, j, 40 + k * 7, .32, .35, .28);
       } else if (pick < .82) {
-        pon(piedras, px, y, pz, i, j, 11, .45, .65, .35);
+        pon(lists, piedras, px, y, pz, i, j, 11, .45, .65, .35);
       } else {
-        pon(ramas, px, y, pz, i, j, 15, .65, .65, .15);
+        pon(lists, ramas, px, y, pz, i, j, 15, .65, .65, .15);
       }
     }
-
-    for (const c of todos) {
-      c.m.visible = c.m.count > 0;
-      if (c.m.count > 0) {
-        c.m.instanceMatrix.needsUpdate = true;
-        if (c.m.instanceColor) c.m.instanceColor.needsUpdate = true;
+  }
+  function flush(lists) {
+    for (let t = 0; t < todos.length; t++) {
+      const c = todos[t], l = lists[t]; c.m.count = l.length;
+      for (let i = 0; i < l.length; i++) {
+        const q = l[i]; o.position.set(q[0], q[1], q[2]); o.rotation.set(q[3], q[4], q[5]); o.scale.setScalar(q[6]); o.updateMatrix();
+        c.m.setMatrixAt(i, o.matrix); c.m.setColorAt(i, c.tono[q[7]]);
       }
+      c.m.visible = c.m.count > 0;
+      if (c.m.count > 0) { c.m.instanceMatrix.needsUpdate = true; if (c.m.instanceColor) c.m.instanceColor.needsUpdate = true; }
+    }
+  }
+
+  return (x, z, ver) => {
+    if (!ver) { for (const c of todos) c.m.visible = false; return; }
+    const n = Math.ceil(RADIO / PASO), first = ux === 1e9;
+    if (!job && Math.hypot(x - ux, z - uz) >= 4.5) {
+      ux = x; uz = z;
+      job = { i0: Math.round(x / PASO), j0: Math.round(z / PASO), r: 0, lists: todos.map(() => []) };
+    }
+    if (job) {
+      const budget = first ? n + 1 : 650; let done = 0;
+      while (job.r <= n && (first || done < budget)) { stepRing(job.lists, job.i0, job.j0, job.r); done += job.r ? job.r * 8 : 1; job.r++; }
+      if (job.r > n) { flush(job.lists); job = null; }
+      else { for (const c of todos) c.m.visible = c.m.count > 0; }
+    } else {
+      for (const c of todos) c.m.visible = c.m.count > 0;
     }
   };
 }

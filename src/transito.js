@@ -18,7 +18,7 @@ const TREN = [['tramc', 3.6, 0], ['tramm', 9.7, 0], ['tramm', 15.5, 0], ['tramc'
 function cartel(texto, fondo, w = 256, h = 40, letra = 26) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
   g.fillStyle = fondo; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${letra}px system-ui,sans-serif`; g.fillText(texto, w / 2, h / 2 + 1, w - 10);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4; return t;
 }
 
 export function creaTransito({ scene, M, W, sim }) {
@@ -83,7 +83,7 @@ export function creaTransito({ scene, M, W, sim }) {
       const col = sim.red.color(c.e, c.n, sim.reloj || 0);
       if (col === 2 || col === 1 && c.s - s > a.m.v * a.m.v / 5) tope = Math.min(tope, c.s);
       // en la rotonda manda quien ya gira: se espera a que no venga nadie por la izquierda, o a que pase un rato
-      else if (col === null && (a.cede || 0) < 12 && sim.traffic.some(o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 13 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2)) tope = Math.min(tope, c.s);
+      else if (col === null && (a.cede || 0) < 12 && (sim.trafico?.hayCerca ? sim.trafico.hayCerca(c.x, c.z, 13, o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 13 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2, sim.traffic) : sim.traffic.some(o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 13 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2))) tope = Math.min(tope, c.s);
     }
     a.cede = tope < Infinity && a.m.v < .3 ? (a.cede || 0) + dt : a.m.v > 1 ? 0 : a.cede || 0;
     for (const q of a.v.pasos) if (q.s > s - .5 && q.s < s + vista && sim.peatonEn(q.x, q.z, q.r)) tope = Math.min(tope, q.s);
@@ -93,8 +93,8 @@ export function creaTransito({ scene, M, W, sim }) {
   function cortado(a, p) {
     const alcance = 9 + a.m.v * a.m.v / 8;
     for (let d = 7; d <= alcance; d += 2.5) {
-      const u = a.v.cam.en(a.m.s + d), hay = o => Math.abs(o.x - u.x) < 1.9 && Math.abs(o.z - u.z) < 1.9;
-      if (hay(p) || sim.traffic.some(o => hay(o) && Math.cos(o.h - Math.atan2(u.dx, u.dz)) > -.3)) return true;
+      const u = a.v.cam.en(a.m.s + d), hay = o => Math.abs(o.x - u.x) < 1.9 && Math.abs(o.z - u.z) < 1.9, hd = Math.atan2(u.dx, u.dz);
+      if (hay(p) || (sim.trafico?.hayCerca ? sim.trafico.hayCerca(u.x, u.z, 2, o => hay(o) && Math.cos(o.h - hd) > -.3, sim.traffic) : sim.traffic.some(o => hay(o) && Math.cos(o.h - hd) > -.3))) return true;
     }
     return false;
   }
@@ -116,11 +116,11 @@ export function creaTransito({ scene, M, W, sim }) {
       for (let s = desde; s < hasta; s += 6) {
         const u = cam.en(s), v = cam.en(Math.min(hasta, s + 6)), yu = alturaVia(u) + alto, yv = alturaVia(v) + alto, k = Math.floor(u.x / 500) + ',' + Math.floor(u.z / 500);
         const P = (q, y, o) => [q.x - u.dz * o, y, q.z + u.dx * o], A = P(u, yu, a0), B = P(u, yu, a1), D = P(v, yv, a0), E = P(v, yv, a1);
-        tri(k, ...A, ...D, ...B, ...B, ...D, ...E); const l = tris.get(k); for (let i = 0; i < 6; i++) l.c.push(...col);
+        tri(k, ...A, ...B, ...D, ...B, ...E, ...D); const l = tris.get(k); for (let i = 0; i < 6; i++) l.c.push(...col);
       }
     };
     for (const o of [-1.9, 1.9]) { const c = lado(o); cinta(c, 0, c.L, -1.35, 1.35, .09, LOSA); for (const r of [-.72, .72]) { cinta(c, 0, c.L, r - .09, r + .09, .11, GARG); cinta(c, 0, c.L, r - .035, r + .035, .135, RAIL); } }
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     for (const l of tris.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(l.c, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); }
   }
   const liso = new THREE.MeshLambertMaterial({ vertexColors: true });

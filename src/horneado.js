@@ -4,29 +4,29 @@
 import * as THREE from 'three';
 import { CLIMA } from './tiempo.js';
 
-export const HORNO = { hLuz: { value: null }, hArea: { value: new THREE.Vector4(0, 0, 1, 0) } };
+export const HORNO = { hLuz: { value: null }, hArea: { value: new THREE.Vector4(0, 0, 1, 0) }, uShadowTaps: { value: 4 }, uCalidad: { value: 0 } };
 { const t = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1); t.needsUpdate = true; HORNO.hLuz.value = t; }
 
 // todos los materiales reciben los uniforms, tengan o no su propio onBeforeCompile
 const nada = function () {};
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
   configurable: true,
-  get() { const f = this._obc || nada; return this._con || (this._con = function (s, r) { s.uniforms.hLuz = HORNO.hLuz; s.uniforms.hArea = HORNO.hArea; s.uniforms.uMojado = CLIMA.uMojado; s.uniforms.uRel = CLIMA.uRel; s.uniforms.uCharco = CLIMA.uCharco; s.uniforms.uCharcoO = CLIMA.uCharcoO; s.uniforms.uFarolas = CLIMA.uFarolas; s.uniforms.uFarolasO = CLIMA.uFarolasO; s.uniforms.uFarolasB = CLIMA.uFarolasB; f.call(this, s, r); }); },
+  get() { const f = this._obc || nada; return this._con || (this._con = function (s, r) { s.uniforms.hLuz = HORNO.hLuz; s.uniforms.hArea = HORNO.hArea; s.uniforms.uShadowTaps = HORNO.uShadowTaps; s.uniforms.uCalidad = HORNO.uCalidad; s.uniforms.uMojado = CLIMA.uMojado; s.uniforms.uRel = CLIMA.uRel; s.uniforms.uCharco = CLIMA.uCharco; s.uniforms.uCharcoO = CLIMA.uCharcoO; s.uniforms.uFarolas = CLIMA.uFarolas; s.uniforms.uFarolasO = CLIMA.uFarolasO; s.uniforms.uFarolasB = CLIMA.uFarolasB; f.call(this, s, r); }); },
   set(f) { this._obc = f; this._con = null; },
 });
 THREE.Material.prototype.customProgramCacheKey = function () { return this._obc ? this._obc.toString() : 'plain'; };
-// 12-tap rotated Vogel disk PCF shadow filter: dramatically smoother penumbras without stippling
+// rotated Vogel disk PCF shadow filter tiered by quality (4 Med, 8 High, 12 Ultra)
 {
   const p5 = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \) \* radius, shadowCoord\.z \) \)[\s\S]*?\) \* 0\.2;/;
   if (p5.test(THREE.ShaderChunk.shadowmap_pars_fragment)) {
     THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
       p5,
-      'float _sh = 0.0; for ( int _i = 0; _i < 12; _i ++ ) { _sh += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( _i, 12, phi ) * radius, shadowCoord.z ) ); } shadow = _sh * ( 1.0 / 12.0 );'
+      'float _sh = 0.0, _taps = max(1.0, uShadowTaps); int _nt = int(_taps + 0.5); for ( int _i = 0; _i < 12; _i ++ ) { if ( _i >= _nt ) break; _sh += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( _i, _nt, phi ) * radius, shadowCoord.z ) ); } shadow = _sh / _taps;'
     );
   }
 }
 THREE.ShaderChunk.lights_pars_begin += `
-uniform sampler2D hLuz, uCharco, uFarolas; uniform vec4 hArea, uCharcoO, uFarolasO; uniform float uMojado, uRel, uFarolasB;
+uniform sampler2D hLuz, uCharco, uFarolas; uniform vec4 hArea, uCharcoO, uFarolasO; uniform float uMojado, uRel, uFarolasB, uShadowTaps, uCalidad;
 float mjH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float mjN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mjH(i),mjH(i+vec2(1,0)),f.x),mix(mjH(i+vec2(0,1)),mjH(i+1.),f.x),f.y); }
 // pendiente de la onda que deja cada gota al caer en un charco
@@ -35,12 +35,12 @@ vec2 mjOnda(vec2 p){ vec2 g=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(2.3+float(
 `;
 THREE.ShaderChunk.aomap_fragment += `
 #if defined( RE_Direct )
-  if(uMojado>.01 || uFarolasO.w>0. || hArea.w>0.){
+  if((uMojado>.01 && uCalidad>0.5) || uFarolasO.w>0. || hArea.w>0.){
     vec3 _hp = cameraPosition - vViewPosition * mat3(viewMatrix);
     vec3 _hnRaw = geometryNormal * mat3(viewMatrix);
     float _hnl = length(_hnRaw);
     vec3 _hn = _hnl > 1e-4 ? _hnRaw / _hnl : vec3(0., 1., 0.);
-    if(uMojado>.01){
+    if(uMojado>.01 && uCalidad>0.5){
       float cielo = smoothstep(.75,.97,_hn.y);
       reflectedLight.directDiffuse *= 1.0 - uMojado*(.12+.18*cielo); reflectedLight.indirectDiffuse *= 1.0 - uMojado*(.12+.18*cielo);
       if(cielo>0.){
@@ -71,7 +71,7 @@ THREE.ShaderChunk.aomap_fragment += `
       float fb = step(0.,min(fq.x,fq.y))*step(max(fq.x,fq.y),1.)*(1.-smoothstep(.38,.5,max(abs(fq.x-.5),abs(fq.y-.5))));
       if(fb>0.){ vec2 f = texture2D(uFarolas, fq).rg; float encima = _hp.y - (uFarolasB + f.g*63.75);
         float v = f.r*fb*(1.-smoothstep(-.4,2.8,encima))*(.5+.5*max(_hn.y,0.));
-        totalEmissiveRadiance += min(diffuseColor.rgb*vec3(1.0,.72,.38)*v*uFarolasO.w*2.2, vec3(5.));
+        totalEmissiveRadiance += min(diffuseColor.rgb*vec3(1.0,.78,.48)*v*uFarolasO.w*2.0, vec3(5.));
       }
     }
     if(hArea.w>0.){
@@ -81,11 +81,11 @@ THREE.ShaderChunk.aomap_fragment += `
         vec3 h = texture2D(hLuz, hq).rgb;
         float sol = smoothstep(-0.5, 0.5, _hp.y - h.g + 0.3), alto = clamp((_hp.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-_hn.y));
         reflectedLight.directDiffuse *= mix(1.0, sol, hb);
-        vec3 coolShade = mix(vec3(0.84, 0.92, 1.08), vec3(1.0), sol);
-        reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.20 + 0.80 * ao * ao), hb);
+        vec3 coolShade = mix(vec3(0.93, 0.96, 1.03), vec3(1.0), sol);
+        reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.24 + 0.76 * ao * ao), hb);
 #if NUM_DIR_LIGHTS > 0
         float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - _hn.y, 0.0, 1.0);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.82,.58) * (.12 * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/7.0) * hb);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.88,.72) * (.08 * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/7.0) * hb);
 #endif
       }
     }

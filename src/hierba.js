@@ -23,7 +23,7 @@ export class Hierba {
     };
     m.customProgramCacheKey = () => 'hierba-cerca';
     const max = N * N;
-    this.I = new THREE.InstancedMesh(g, m, max); this.I.frustumCulled = false; this.I.receiveShadow = true;
+    this.I = new THREE.InstancedMesh(g, m, max); this.I.frustumCulled = false; this.I.receiveShadow = false;
     this.I.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
     this.I.count = 0;
     this.slot = new Int32Array(max).fill(-1);
@@ -88,7 +88,7 @@ function textura() {
     const gr = g.createLinearGradient(0, S, 0, S - alto); gr.addColorStop(0, `rgb(${v * .55 | 0},${v * .55 | 0},${v * .55 | 0})`); gr.addColorStop(1, `rgb(${Math.min(255, v * 1.25 | 0)},${Math.min(255, v * 1.2 | 0)},${v})`); g.fillStyle = gr;
     g.beginPath(); g.moveTo(x - ancho, S); g.quadraticCurveTo(x - ancho * .3 + caida * .3, S - alto * .65, x + caida, S - alto); g.quadraticCurveTo(x + ancho * .5 + caida * .3, S - alto * .6, x + ancho, S); g.fill();
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4; return t;
 }
 export class HierbaLejos extends Hierba {
   constructor(scene, M, W, N = 84, paso = 1.45) {

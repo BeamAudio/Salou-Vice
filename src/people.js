@@ -21,9 +21,12 @@ function unpack(txt) {
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(1, 1, 1), _m = new THREE.Matrix4(), _t = new THREE.Matrix4();
 export const UNIFORME = 1e6;
 export class Crowd {
-  constructor(scene, max) {
+  constructor(scene, max, uUltra = { value: .75 }) {
     const { meta, buf, o } = unpack(document.getElementById('people').textContent), tex = JSON.parse(document.getElementById('faces').textContent);
     const B = this.B = meta.bones.length; this.max = max; this.n = 0; this.todos = []; this.bi = Object.fromEntries(meta.bones.map((b, i) => [b.replace('Bip01_', ''), i]));
+    this.uUltra = uUltra; this.texs = []; this.mats = []; this.loDist = (typeof window !== 'undefined' && window.SV_Q === 0) ? 8 : 16;
+    const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    const aniso = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4;
     this.data = new Float32Array(B * 3 * 4 * max);
     this.tex = new THREE.DataTexture(this.data, B * 3, max, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
     const HEAD = `uniform highp sampler2D bones; attribute vec4 joints, wts; attribute float row;
@@ -38,14 +41,15 @@ export class Crowd {
       const rows = () => new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage), g2 = new THREE.BufferGeometry(); for (const a in g.attributes) g2.setAttribute(a, g.attributes[a]);
       g.setIndex(new THREE.BufferAttribute(at(Uint16Array, p.x, p.i), 1)); g2.setIndex(new THREE.BufferAttribute(at(Uint16Array, p.xl, p.il), 1));
       const row = rows(), row2 = rows(); g.setAttribute('row', row); g2.setAttribute('row', row2);
-      const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; const im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; mesh.visible = lo.visible = true; }; im.src = 'data:image/webp;base64,' + b64(tex[p.name]);
-      const mat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .35, alphaToCoverage: true, side: THREE.DoubleSide }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+      const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = aniso; this.texs.push(t); const im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; mesh.visible = lo.visible = true; }; im.src = 'data:image/webp;base64,' + b64(tex[p.name]);
+      const mat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .35, alphaToCoverage: !touch && !(typeof window !== 'undefined' && window.SV_Q === 0), side: THREE.DoubleSide }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+      this.mats.push(mat);
       mat.onBeforeCompile = s => {
-        s.uniforms.bones = { value: this.tex }; s.uniforms.uPiel = { value: meta.bones.map(b => /Head|Neck|Hand|Finger/.test(b) ? 1 : 0) };
+        s.uniforms.bones = { value: this.tex }; s.uniforms.uUltra = this.uUltra; s.uniforms.uPiel = { value: meta.bones.map(b => /Head|Neck|Hand|Finger/.test(b) ? 1 : 0) };
         const J = b => p.joints[this.bi[b]]?.[1] ?? 1; s.uniforms.uCota = { value: new THREE.Vector4(J('Pelvis'), J('R_UpperArm'), J('R_Calf'), J('R_Foot')) };
         s.vertexShader = `uniform float uPiel[${B}]; varying float vPiel; varying vec3 vBase;\n` + HEAD + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vBase=position; vPiel=0.; for(int i=0;i<4;i++) vPiel+=wts[i]*uPiel[int(joints[i]+.5)];').replace('#include <beginnormal_vertex>', 'mat4 bM=boneM(); vec3 objectNormal = mat3(bM)*normal; if(dot(objectNormal,objectNormal)<0.01) objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vec3 transformed = (bM*vec4(position,1.)).xyz;');
         // la ropa (tonos que no son piel) admite tinte: la misma persona no se repite igual
-        s.fragmentShader = 'varying float vPiel; varying vec3 vBase; uniform vec4 uCota;\n' + s.fragmentShader.replace('#include <color_fragment>', `
+        s.fragmentShader = 'uniform float uUltra; varying float vPiel; varying vec3 vBase; uniform vec4 uCota;\n' + s.fragmentShader.replace('#include <color_fragment>', `
           if(vColor.r>1.5){ // uniforme pintado sobre la ropa: camisa, franja del pecho, cinturon, pantalon y botas
 int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11)), pecho=uCota.y-.10; bool franja=abs(vBase.x)<.26 && y>pecho-.045 && y<pecho+.045, arriba=y>=pecho+.045; float dam=mod(floor(vBase.x/.045)+floor((y-pecho)/.03),2.);
             vec3 c=vec3(.016,.034,.10); // camisa
@@ -61,7 +65,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
           ${p.use ? 'cm *= 1.0; float lm = dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*(0.35+lm*1.6), cm);' : 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, cm);'} }`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-          { vec3 _pv=normalize(vViewPosition), _pl=directionalLights[0].direction, _ph=normalize(_pl+_pv);
+          if(uUltra>0.05){ vec3 _pv=normalize(vViewPosition), _pl=directionalLights[0].direction, _ph=normalize(_pl+_pv);
             float _pfr=pow(clamp(1.-max(dot(normal,_pv),0.),0.,1.),3.5);
             float _pnd=max(dot(normal,_pl),0.);
             float _psp=pow(max(dot(normal,_ph),0.), mix(18., 28., smoothstep(.35,.65,vPiel))) * mix(0.06, 0.09, smoothstep(.35,.65,vPiel)) * _pnd;
@@ -69,11 +73,11 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
             totalEmissiveRadiance += min(directionalLights[0].color * (_psp + _pfr * 0.055), vec3(1.2)); }
 #endif`);
       };
-      mat.customProgramCacheKey = () => 'gente-v2-' + p.use;
+      mat.customProgramCacheKey = () => 'gente-v3-' + p.use;
       dep.onBeforeCompile = s => { s.uniforms.bones = { value: this.tex }; s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', 'mat4 bM=boneM(); vec3 transformed = (bM*vec4(position,1.)).xyz;'); };
       dep.customProgramCacheKey = () => 'gente-sombra';
       const mk = (q, sh) => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
-      const mesh = mk(g, true), lo = mk(g2, false);
+      const mesh = mk(g, !(typeof window !== 'undefined' && window.SV_Q === 0)), lo = mk(g2, false);
       const mq = at(Int16Array, p.m, meta.clips.reduce((s, c) => s + c[1], 0) * B * 12), anim = new Float32Array(mq.length); for (let i = 0; i < mq.length; i++) anim[i] = mq[i] / 32767 * (i % 4 === 3 ? 4 : 2);
       const clips = {}; let f = 0; meta.clips.forEach(([n, N], i) => { clips[n] = { f, N, len: p.info[i * 2], dur: p.info[i * 2 + 1] }; f += N; });
       const K = { ...p, mesh, row, lo, row2, anim, clips }; K.sit = this.sitPose(K); K.poses = { moto: this.ridePose(K, 'moto'), vespa: this.ridePose(K, 'vespa'), silla: this.ridePose(K, 'silla'), patin: this.ridePose(K, 'patin'), bici: this.ridePose(K, 'bici') }; for (let i = 0; i < 8; i++) K.poses['bici' + i] = this.ridePose(K, 'bici', i / 8); return K;
@@ -101,9 +105,15 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, cigarro, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = false; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); }
     ['POLICIA|SALOU', 'MOSSOS|D’ESQUADRA', 'POLICIA|CAMBRILS', 'POLICIA|VILA-SECA', 'POLICIA|REUS'].forEach((txt, i) => { // letras de la espalda, sin escudos
       const c = document.createElement('canvas'); c.width = 256; c.height = 112; const g = c.getContext('2d'); g.fillStyle = ['#0c1834', '#0a1024', '#5d86b4', '#8ea61c', '#0c0d12'][i]; g.fillRect(0, 0, 256, 112); g.fillStyle = i === 3 ? '#0c1834' : '#f2f4f6'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const [l1, l2] = txt.split('|'); g.font = '900 54px system-ui,sans-serif'; g.fillText(l1, 128, 36, 244); g.font = '800 38px system-ui,sans-serif'; g.fillText(l2, 128, 84, 236); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.acc['poli' + (i + 1)].material = new THREE.MeshLambertMaterial({ map: t });
+      const [l1, l2] = txt.split('|'); g.font = '900 54px system-ui,sans-serif'; g.fillText(l1, 128, 36, 244); g.font = '800 38px system-ui,sans-serif'; g.fillText(l2, 128, 84, 236); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; this.texs.push(t); this.acc['poli' + (i + 1)].material = new THREE.MeshLambertMaterial({ map: t });
     });
     this.m1 = new THREE.Matrix4(); this.m2 = new THREE.Matrix4(); this.m3 = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.looks = new Map();
+  }
+  setQuality(q, touch) {
+    this.loDist = q === 0 ? 8 : 16;
+    const atc = !touch && q > 0;
+    for (const m of this.mats) if (m.alphaToCoverage !== atc) { m.alphaToCoverage = atc; m.needsUpdate = true; }
+    for (const K of this.kinds) K.mesh.castShadow = q > 0;
   }
   mueve(scene) { for (const m of this.todos) scene.add(m); } // las mismas personas, en otra escena (un interior)
   // gira en el espacio del cuerpo una rama del esqueleto alrededor de su articulacion
@@ -203,7 +213,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       M.multiply(this.m2.makeTranslation(0, 1.15, 0)).multiply(this.m2.makeRotationX(v > .4 ? 1.22 : .22)).multiply(this.m2.makeTranslation(0, -1.15, 0));
       M.elements[13] += (v > .4 ? 0 : -.22) + Math.sin(t * 2.4) * .03;
     }
-    const far = Math.abs(x - this.ex) + Math.abs(z - this.ez) > 16, m = far ? K.lo : K.mesh, c = m.count++; m.setMatrixAt(c, M); m.setColorAt(c, _c.set(T.tint)); (far ? K.row2 : K.row).array[c] = row;
+    const far = Math.abs(x - this.ex) + Math.abs(z - this.ez) > this.loDist, m = far ? K.lo : K.mesh, c = m.count++; m.setMatrixAt(c, M); m.setColorAt(c, _c.set(T.tint)); (far ? K.row2 : K.row).array[c] = row;
     const casco = sit === 'moto' || sit === 'vespa';
     if (casco) this.place('helmet', i.Head, T, M, 0, .075, .012, CAPS[look % CAPS.length]);
     else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }

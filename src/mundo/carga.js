@@ -97,7 +97,7 @@ export const CARGA = {
     const M = this.M, cx = Math.floor((x - M.X0) / 256), cz = Math.floor((z - M.Z0) / 256), R = this.R + (high ? 2 : 0);
     // volando alto se ve la zona como en la foto aerea: huellas y alturas reales sobre la ortofoto, sin el detalle de calle
     this.aire = this.alto > (this.aire ? 110 : 140); const low = this.R <= 1;
-    const TR = vuelo ? 12 : R + (low ? 4 : 3); // en avion, terreno y ciudad lejana hasta el horizonte
+    const TR = vuelo ? 12 : R + (low ? 2 : 3); // en avion, terreno y ciudad lejana hasta el horizonte
     const need = [];
     for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
       const a = cx + i, b = cz + j; if (a < 0 || b < 0 || a >= M.NCX || b >= M.NCZ) continue;
@@ -160,7 +160,7 @@ export const CARGA = {
       }
     }
     this.orthoStep(cx, cz); this.detailParked(x, z); this.detalle(x, z);
-    (this.lejos ||= creaCiudadLejana(this.scene, M, this.uMo)).paso(cx, cz, this.aire ? 12 : TR, this.chunks, this.aire);
+    (this.lejos ||= creaCiudadLejana(this.scene, M, this.uMo)).paso(cx, cz, this.aire ? 12 : TR, this.chunks, this.aire, low);
     for (const [k, t] of this.terr) if (Math.abs(t.a - cx) > IR + 1 || Math.abs(t.b - cz) > IR + 1) { if (t.m) { this.scene.remove(t.m); t.m.geometry.dispose(); } this.terr.delete(k); }
     return this.trabajos.size;
   },
@@ -211,10 +211,10 @@ export const CARGA = {
   detalle(x, z) {
     if ((this.deT = (this.deT || 0) + 1) % 8 !== 1) return;
     // los coches aparcados de bloques lejanos no se dibujan: a esa distancia son un punto y cuestan cientos de miles de triangulos
-    const lejosC = [90, 120, 170, 260][this.R - 1] || 120;
-    for (const c of this.chunks.values()) { const dx = Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), dz = Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128), ver = Math.hypot(dx, dz) < lejosC; for (const o of c.group.children) if (o.userData.aparcados) o.visible = ver; } const f = [.55, .75, .95][this.R - 1] || .8;
+    const lejosC = [58, 120, 170, 260][this.R - 1] || 120;
+    for (const c of this.chunks.values()) { const dx = Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), dz = Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128), ver = Math.hypot(dx, dz) < lejosC; for (const o of c.group.children) if (o.userData.aparcados) o.visible = ver; } const f = [.35, .75, .95][this.R - 1] || .8;
     // las mallas de un bloque son de 256 m y no se recortan solas: solo proyectan sombra las que alcanzan la sombra viva, y las barandillas lejanas no se pintan
-    const lejosB = [150, 220, 300, 600][this.R - 1] || 220, cerca = this.sombraR || 60;
+    const lejosB = [92, 220, 300, 600][this.R - 1] || 220, cerca = this.sombraR || 60;
     for (const c of this.chunks.values()) { const d = Math.hypot(Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128));
       for (const o of c.group.children) { if (o.userData.fino) o.visible = d < lejosB; if (o.isMesh && !o.isInstancedMesh) { o.userData.som ??= o.castShadow; o.castShadow = o.userData.som && d < cerca; } } }
     for (const c of this.chunks.values()) for (const l of c.lods) { const d = Math.hypot(l.x - x, l.z - z) - l.r, n = d < l.d * f * this.lodK; const tres = n && (!l.mid || d < 20 * f * this.lodK); l.hi.visible = tres; if (l.mid) l.mid.visible = n && !tres; if (l.lo) { const lejos = !!l.far && d > 100 * f * this.lodK; l.lo.visible = !n && !lejos && d < l.max; if (l.far) l.far.visible = lejos && d < l.max; } }

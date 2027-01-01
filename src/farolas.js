@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { CLIMA } from './tiempo.js';
 
-const N = 160, CELDA = 1.5, LADO = N * CELDA, RADIO = 13;
+const N = 96, CELDA = 2.5, LADO = N * CELDA, RADIO = 13;
 export function creaFarolas(W) {
   const datos = new Uint8Array(N * N * 4), luz = new Float32Array(N * N), alto = new Float32Array(N * N), fuerte = new Float32Array(N * N);
   const tex = new THREE.DataTexture(datos, N, N); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;

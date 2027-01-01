@@ -45,16 +45,17 @@ export const MATERIALES = {
     for (const q of this.rotM) q.emissiveIntensity = n * .75;
   },
   tejaMat() { // teja arabe: terracota calida con mapa de normales profundo y brillo al sol
-    const m = new THREE.MeshLambertMaterial({ map: TX.photo('tile', 4), normalMap: TX.photoNormal('tile', 3.5, 4), normalScale: new THREE.Vector2(1.35, 1.35), vertexColors: true, side: THREE.DoubleSide });
+    const m = new THREE.MeshLambertMaterial({ map: TX.photo('tile', 4), normalMap: TX.photoNormal('tile', 3.5, 4), normalScale: new THREE.Vector2(1.35, 1.35), vertexColors: true, side: THREE.DoubleSide }), U = this.uUltra;
     m.onBeforeCompile = s => {
-      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.68)*vec3(.96,.96,.98);')
+      s.uniforms.uUltra = U;
+      s.fragmentShader = 'uniform float uUltra;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.68)*vec3(.96,.96,.98);')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-        { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+        if(uUltra>0.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
           totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(normal,_h),0.),24.) * max(dot(normal,_l),0.) * 0.14; }
 #endif`);
     };
-    m.customProgramCacheKey = () => 'teja-nm';
+    m.customProgramCacheKey = () => 'teja-nm-v2';
     return m;
   },
   aguaMat() { // agua de piscina: gresite claro, reflejos vivos y cielo en angulo rasante
@@ -110,7 +111,7 @@ export const MATERIALES = {
     return m;
   },
   facadeMat() {
-    const m = new THREE.MeshLambertMaterial(), T = TX.facades(window.SV_TEX || 384), TN = TX.facadesNormal(window.SV_TEX || 384), U = this.uUltra;
+    const m = new THREE.MeshLambertMaterial(), T = this.fT = TX.facades(window.SV_TEX || 384), TN = this.fN = TX.facadesNormal(window.SV_TEX || 384), U = this.uUltra;
     m.onBeforeCompile = s => {
       s.uniforms.facTex = { value: T }; s.uniforms.facNorm = { value: TN }; s.uniforms.ntex = { value: this.nt || (this.nt = TX.noiseTex()) }; s.uniforms.night = this.uNight; s.uniforms.sunD = this.uSun; s.uniforms.uUltra = U; s.uniforms.hue = { value: TX.HUECOS.r }; s.uniforms.hon = { value: TX.HUECOS.d };
       s.vertexShader = 'attribute vec2 fuv; attribute vec3 tint; attribute vec3 lay; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF=fuv; vT=tint; vL=lay; vWp=position; vNw=normal;');
@@ -170,22 +171,29 @@ export const MATERIALES = {
           float _vnl = length(_vn); if(_vnl > 1e-4) normal = _vn / _vnl;
         }
         if(imp>0.5){ // terraza fingida: forjado, barandilla delantera (con paralaje), paños y sombra del forjado de arriba
-          float k=imp-1., est=mod(k,4.), cada1=mod(floor(k/4.),2.), claro=mod(floor(k/8.),2.), balc=floor(k/16.);
-          vec3 Vi=normalize(vWp-cameraPosition); float par=clamp(Vi.y/max(-dot(Vi,N),.25)*mix(.36,.18,balc),-.28,.28);
-          float yr=fract(vF.y+par+.065), ay=fwidth(vF.y)+.002, fy=fract(vF.y);
-          float ancho=mix(1.,step(abs(fu.x-.5),.24),balc);
-          float forj=(1.-smoothstep(.07-ay,.07+ay,yr))*ancho, bar=smoothstep(.07-ay,.07+ay,yr)*(1.-smoothstep(.39-ay,.39+ay,yr))*ancho;
-          vec3 crema=vec3(.80,.77,.69), cb=mt>.5&&mt<1.5?crema:vT;
-          c*=1.-(1.-balc)*(.42*smoothstep(.45,.98,fy)+.10*step(.39,yr));
-          float xb=vF.x*12., ax=clamp(fwidth(xb),0.,1.);
-          float rejas=mix(step(.72,fract(xb)),.28,smoothstep(.25,.8,ax)), pasa=1.-smoothstep(.35-ay,.35+ay,yr);
-          vec3 hierro=est<.5?vec3(.02,.022,.025):vec3(.75,.76,.73);
-          vec3 baranda= est>2.5 ? cb : est>1.5 ? mix(mix(c,vec3(.30,.44,.50),.45),vec3(.55,.58,.60),1.-pasa) : mix(c,hierro,max(rejas,1.-pasa));
-          c=mix(c,baranda,bar);
-          c=mix(c, claro>.5?crema:cb, forj);
-          float x2=vF.x/mix(2.,1.,cada1), sep=1.-smoothstep(.016,.016+fwidth(x2),abs(fract(x2+.5)-.5));
-          c=mix(c, cb*.9, sep*(1.-balc)*smoothstep(.07,.09,yr));
-          vec3 ni=mat3(viewMatrix)*(N+vec3(0.,forj*.9-smoothstep(.7,1.,fy)*.5*(1.-balc),0.)); normal=normalize(ni);
+          if(uUltra<=0.05){
+            float fy=fract(vF.y), balc=floor((imp-1.)/16.), ancho=mix(1.,step(abs(fu.x-.5),.24),balc);
+            c*=1.-(1.-balc)*0.34*smoothstep(.52,.98,fy);
+            c=mix(c,mix(vT,vec3(.80,.77,.69),0.55),step(fy,.08)*ancho);
+            c=mix(c,vec3(.32,.36,.40),step(.08,fy)*(1.-step(.34,fy))*ancho*0.42);
+          } else {
+            float k=imp-1., est=mod(k,4.), cada1=mod(floor(k/4.),2.), claro=mod(floor(k/8.),2.), balc=floor(k/16.);
+            vec3 Vi=normalize(vWp-cameraPosition); float par=clamp(Vi.y/max(-dot(Vi,N),.25)*mix(.36,.18,balc),-.28,.28);
+            float yr=fract(vF.y+par+.065), ay=fwidth(vF.y)+.002, fy=fract(vF.y);
+            float ancho=mix(1.,step(abs(fu.x-.5),.24),balc);
+            float forj=(1.-smoothstep(.07-ay,.07+ay,yr))*ancho, bar=smoothstep(.07-ay,.07+ay,yr)*(1.-smoothstep(.39-ay,.39+ay,yr))*ancho;
+            vec3 crema=vec3(.80,.77,.69), cb=mt>.5&&mt<1.5?crema:vT;
+            c*=1.-(1.-balc)*(.42*smoothstep(.45,.98,fy)+.10*step(.39,yr));
+            float xb=vF.x*12., ax=clamp(fwidth(xb),0.,1.);
+            float rejas=mix(step(.72,fract(xb)),.28,smoothstep(.25,.8,ax)), pasa=1.-smoothstep(.35-ay,.35+ay,yr);
+            vec3 hierro=est<.5?vec3(.02,.022,.025):vec3(.75,.76,.73);
+            vec3 baranda= est>2.5 ? cb : est>1.5 ? mix(mix(c,vec3(.30,.44,.50),.45),vec3(.55,.58,.60),1.-pasa) : mix(c,hierro,max(rejas,1.-pasa));
+            c=mix(c,baranda,bar);
+            c=mix(c, claro>.5?crema:cb, forj);
+            float x2=vF.x/mix(2.,1.,cada1), sep=1.-smoothstep(.016,.016+fwidth(x2),abs(fract(x2+.5)-.5));
+            c=mix(c, cb*.9, sep*(1.-balc)*smoothstep(.07,.09,yr));
+            vec3 ni=mat3(viewMatrix)*(N+vec3(0.,forj*.9-smoothstep(.7,1.,fy)*.5*(1.-balc),0.)); normal=normalize(ni);
+          }
         }
         diffuseColor.rgb = c;
         float isShop = cell.y<0.5 && ((ly>13.5&&ly<21.5)||ly==31.) ? 1. : 0.;
@@ -203,7 +211,7 @@ export const MATERIALES = {
         }
 #endif`);
     };
-    m.customProgramCacheKey = () => 'fachada-v5';
+    m.customProgramCacheKey = () => 'fachada-v6';
     return m;
   },
   terrainMat() {

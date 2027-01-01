@@ -30,8 +30,8 @@ export class World {
     // ¿este punto cae en una calzada por la que circulan coches?
     M.calzada ||= (x, z, m = 0) => { for (const s of M.roadGrid.get(key(Math.floor(x / 32), Math.floor(z / 32))) || []) { if (s.e.cls > 8) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.e.hw + m) return true; } return false; };
     this.scene = scene; this.M = M; this.chunks = new Map(); this.terr = new Map(); this.R = 2; this.trabajos = new Map(); this.plazo = Infinity; this.paso = (r => (x, z) => r(x, z) || aguaParque(x, z) || enKarting(x, z))(pasoRusas()); this.fijas = new Cercas(); this.yaFija = new Set();
-    this.P = props(); this.veg = vegetation(); this.signCache = new Map();
     this.uUltra = { value: 0 }; this.lodK = 1;
+    this.P = props(); this.veg = vegetation(this.uUltra); this.signCache = new Map();
     this.uNight = { value: 0 }; this.uSun = { value: new THREE.Vector3(.4, .7, .5) }; this.rotM = new Set(); this.texSize = 384;
     this.ortho = null; this.orthoC = new Map(); this.orthoBusy = 0;
     const L = (o) => new THREE.MeshLambertMaterial(o);
@@ -120,8 +120,28 @@ export class World {
     for (const k of ['losa', 'rosa']) if (this.m[k]) this.relieve(this.m[k], .012);
     this.fach = new Map(); for (const f of FACH) { const i = M.inBuilding(...f.p); if (i >= 0) this.fach.set(M.own[i], f); }
     this.poolGeo = new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2);
+    this.treeShadowQ = typeof window !== 'undefined' && window.SV_Q !== undefined ? window.SV_Q : 2;
     this.setNight(0);
     this.buildGlobal();
+  }
+  ensureNormals(on = true) {
+    if (on) { this.fN?.userData.load?.(); this.gN?.userData.load?.(); }
+    const list = [this.m.asph, this.m.pave, this.m.prom, this.m.dirt, this.m.roof, this.m.tile, this.m.obra, this.m.talud, ...Object.values(this.veg?.mats || {})];
+    for (const m of list) {
+      if (!m) continue;
+      if (m.userData.nm === undefined) m.userData.nm = m.normalMap || null;
+      if (!m.userData.nm) continue;
+      const target = on ? m.userData.nm : null;
+      if (m.normalMap !== target) { m.normalMap = target; m.needsUpdate = true; }
+    }
+  }
+  setTreeShadowMode(q) {
+    this.treeShadowQ = q;
+    for (const c of this.chunks.values()) c.group.traverse(o => {
+      if (o.isInstancedMesh && o.userData.treePart) {
+        o.castShadow = !!o.userData.origSh && (q >= 2 || (q === 1 && !o.userData.isLeaf));
+      }
+    });
   }
   ck(x, z) { return key(Math.floor((x - this.M.X0) / 256), Math.floor((z - this.M.Z0) / 256)); }
   // h (rumbo) y ya (altura actual) deciden si se esta sobre un puente o pasando por debajo
@@ -334,7 +354,7 @@ export class World {
     }
     if (G.rot.length) { // rotulos con el nombre real de cada local
       const { T, uv } = yield* TX.rotulos(G.rot, window.SV_TEX > 300 ? 72 : 52, () => this.toca()), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });
-      const m = new THREE.MeshLambertMaterial({ map: T, emissive: 0xffffff, emissiveMap: T, emissiveIntensity: this.uNight.value * .75, side: THREE.DoubleSide }), me = g.mesh(m); me.userData.rot = m; this.rotM.add(m); group.add(me);
+      const m = new THREE.MeshLambertMaterial({ map: T, emissive: 0xffffff, emissiveMap: T, emissiveIntensity: this.uNight.value * .75, side: THREE.FrontSide }), me = g.mesh(m); me.userData.rot = m; this.rotM.add(m); group.add(me);
     }
     const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond', 'h_platano', 'h_pino', 'h_olivo', 'h_adelfa', 'h_ficus', 'h_almez']);
     const manada = (geo, mat, l, sh, tono) => {
@@ -345,7 +365,7 @@ export class World {
       if (this.toca()) yield;
       const l = inst[t]; l.t = t; const v = this.veg[t], box = new THREE.Box3(); for (const p of l) box.expandByPoint(o.position.set(p[0], p[1], p[2])); const c = box.getCenter(new THREE.Vector3()), r = box.getSize(o.position).length() / 2;
       if (v) {
-        const mk = (L, sh) => { const g = new THREE.Group(); for (const [geo, m] of L) g.add(manada(geo, m ? this.veg.mats[m] : this.m.prop, l, sh, VERDE.has(m))); group.add(g); return g; };
+        const mk = (L, sh) => { const g = new THREE.Group(); for (const [geo, m] of L) { const isLeaf = VERDE.has(m), q = this.treeShadowQ ?? 2, im = manada(geo, m ? this.veg.mats[m] : this.m.prop, l, !!sh && (q >= 2 || (q === 1 && !isLeaf)), isLeaf); im.userData.treePart = true; im.userData.isLeaf = isLeaf; im.userData.origSh = !!sh; g.add(im); } group.add(g); return g; };
         let far = null;
         if (this.imp && t !== 'seto') { const h = this.imp.de(t, v.hi); if (h) { far = manada(h.geo, h.m, l, false, true); group.add(far); } }
         if (!near) { if (!far) mk(v.lo, false); }

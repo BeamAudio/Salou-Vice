@@ -101,7 +101,18 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
         const dj = Math.hypot(p.x - c.x, p.z - c.z);
         if (!(c.susto > 0) && q.recuerda > .3 && dj < 13 && p.mode === 'foot' && !sim.disfraz && ve(c.x, c.z, p.x, p.z)) { escapa(c, p.x, p.z, 3 + q.recuerda * 4, true); habla(c, 'recuerda'); }
         // el miedo se contagia: si alguien pasa corriendo asustado, los que dudan corren tambien
-        if (!(c.susto > 0) && q.t.valor < .75) { let n = 0, sx = 0, sz = 0; for (const o of L) if (o.susto > 2 && Math.abs(o.x - c.x) < 9 && Math.abs(o.z - c.z) < 9) { n++; sx += o.x - Math.sin(o.huye) * 15; sz += o.z - Math.cos(o.huye) * 15; } if (n > 1 + q.t.valor * 4) { q.miedo = Math.max(q.miedo, .5); escapa(c, sx / n, sz / n, 3 + rnd() * 3, true); } }
+        if (!(c.susto > 0) && q.t.valor < .75) {
+          let n = 0, sx = 0, sz = 0; const G = sim.andando;
+          if (G && G.size) {
+            const i0 = Math.floor((c.x - 9) / 8), i1 = Math.floor((c.x + 9) / 8), j0 = Math.floor((c.z - 9) / 8), j1 = Math.floor((c.z + 9) / 8);
+            for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const o of G.get(i * 16384 + j) || []) {
+              if (o.susto > 2 && Math.abs(o.x - c.x) < 9 && Math.abs(o.z - c.z) < 9) { n++; sx += o.x - Math.sin(o.huye) * 15; sz += o.z - Math.cos(o.huye) * 15; }
+            }
+          } else {
+            for (const o of L) if (o.susto > 2 && Math.abs(o.x - c.x) < 9 && Math.abs(o.z - c.z) < 9) { n++; sx += o.x - Math.sin(o.huye) * 15; sz += o.z - Math.cos(o.huye) * 15; }
+          }
+          if (n > 1 + q.t.valor * 4) { q.miedo = Math.max(q.miedo, .5); escapa(c, sx / n, sz / n, 3 + rnd() * 3, true); }
+        }
         // si llueve, deja de pasear y aprieta el paso
         if (c.ped && c.v && lluvia() > .25 && !q.prisa) { q.prisa = c.v; c.v = Math.min(3, c.v * (1.5 + .5 * (1 - q.t.sociable))); c.charla = 0; } else if (q.prisa && lluvia() < .1) { c.v = q.prisa; q.prisa = 0; }
       });

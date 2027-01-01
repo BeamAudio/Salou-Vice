@@ -116,7 +116,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     const err = angDiff(Math.atan2(tx - c.x, tz - c.z), c.h); let quiere = punta * Math.max(.28, 1 - Math.abs(err) / 1.5);
     const urge = c.modo === 'persigue' || c.modo === 'aviso' || c.modo === 'corta' || c.modo === 'bloqueo';
     if (c.modo === 'persigue' && c.visto && d < 30) quiere = d < (p.mode === 'foot' ? 7 : 3.8) ? 0 : Math.min(quiere, p.mode === 'foot' ? 2 + d * .45 : Math.abs(p.v) + 3 + d * .35);
-    else { const fx = Math.sin(c.h), fz = Math.cos(c.h); for (const t of sim.traffic) { const ex = t.x - c.x, ez = t.z - c.z, f = ex * fx + ez * fz; if (f > 0 && f < 9 && Math.abs(ex * fz - ez * fx) < 2) { if (urge) t.v *= .5; else quiere = Math.min(quiere, Math.max(0, f - 5) * 2); } } }
+    else { const fx = Math.sin(c.h), fz = Math.cos(c.h); for (const t of sim.traffic) { const ex = t.x - c.x, ez = t.z - c.z; if (ex > 11 || ex < -11 || ez > 11 || ez < -11) continue; const f = ex * fx + ez * fz; if (f > 0 && f < 9 && Math.abs(ex * fz - ez * fx) < 2) { if (urge) t.v *= .5; else quiere = Math.min(quiere, Math.max(0, f - 5) * 2); } } }
     if (c.atras > 0) { c.atras -= dt; c.v = -4; c.h -= Math.sign(err || 1) * dt * 1.4; }
     else { c.v += Math.max(-26 * dt, Math.min((c.modo === 'patrulla' ? 2.5 : 5) * dt, quiere - c.v)); c.h += Math.max(-3.4 * dt, Math.min(3.4 * dt, err * Math.min(1, dt * 7))) * Math.min(1, Math.abs(c.v) / 3); }
     const ax = c.x, az = c.z; c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt; M.collide(c, 1.15);

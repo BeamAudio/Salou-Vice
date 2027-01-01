@@ -29,21 +29,22 @@ export const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= 
 export class Sim {
   constructor(scene, M, W) {
     this.scene = scene; this.M = M; this.W = W;
-    this.crowd = new Crowd(scene, matchMedia('(pointer: coarse)').matches ? 96 : 200);
+    this.crowd = new Crowd(scene, matchMedia('(pointer: coarse)').matches ? 96 : 200, W.uUltra);
     this.traffic = []; this.peds = []; this.boats = []; this.loose = [];
     this.p = { mode: 'foot', x: 0, y: 2, z: 0, h: 0, v: 0, vx: 0, vz: 0, vy: 0, phase: 0, hp: 100, veh: null, pitch: 0, roll: 0, thr: 0, look: (rnd() * 9999) | 0, swim: false };
     this.maxCars = 30; this.maxPeds = 55; this.obstaculos = [];
     this.red = creaRed(M); this.mente = creaMente(this, { dice: (c, t) => this.dice?.(c, t), lluvia: () => CLIMA.lluvia }); this.trafico = creaTrafico(M, this.red); this.saltos = 0; this.luces = creaLuces(scene, M, this.red); this.deporte = creaDeporte(scene, M, this); this.playa = creaPlaya(scene, M, this, this.deporte); this.porTramo = new Map(); this.andando = new Map();
     this.parkedBoats(); this.airport();
   }
-  mesh(geo, mat, beam) {
+  mesh(geo, mat, beam, blob = false) {
     const m = new THREE.Mesh(geo, mat || this.W.m.car); m.castShadow = true; m.rotation.order = 'YXZ'; this.scene.add(m);
     if (beam) { const b = new THREE.Mesh(this.beamGeo || (this.beamGeo = new THREE.PlaneGeometry(6, 11).rotateX(-Math.PI / 2)), this.W.m.beam); b.position.set(0, .08, 7.4); if (beam === 2) b.scale.set(.55, 1, .7), b.position.z = 5; m.add(b); }
+    if (blob && this.W.carShGeo && this.W.m.carSh) { const sh = new THREE.Mesh(this.W.carShGeo, this.W.m.carSh); sh.visible = !!this.bajo; m.userData.blob = sh; m.add(sh); }
     return m;
   }
   vehicle(kind, type, color, x, z, h) {
     const geo = kind === 'car' ? carGeo(type, color) : kind === 'boat' ? boatGeo(type) : avionGeo(type, color);
-    const v = { kind, type, color, x, z, y: kind === 'boat' ? 0 : this.M.H(x, z), h, mesh: this.mesh(geo, kind === 'boat' ? this.W.m.boat : type === 'kart' || type === 'bici' ? matKart() : null, kind !== 'car' || type === 'patin' || type === 'kart' || type === 'bici' ? 0 : esMoto(type) ? 2 : 1) };
+    const v = { kind, type, color, x, z, y: kind === 'boat' ? 0 : this.M.H(x, z), h, mesh: this.mesh(geo, kind === 'boat' ? this.W.m.boat : type === 'kart' || type === 'bici' ? matKart() : null, kind !== 'car' || type === 'patin' || type === 'kart' || type === 'bici' ? 0 : esMoto(type) ? 2 : 1, kind === 'car' && !esMoto(type) && type !== 'kart' && type !== 'bici') };
     if (kind === 'plane' && type !== 'big') { const H = meta('small').helice, e = v.helice = new THREE.Mesh(pieza('helice'), this.W.m.car); e.position.set(0, H[1], H[0]); v.mesh.add(e); }
     v.mesh.position.set(x, v.y, z); v.mesh.rotation.y = h; this.loose.push(v); return v;
   }
@@ -260,7 +261,7 @@ export class Sim {
       let type = enBici ? 'bici' : tipoCalle(); if ((type === 'patin' || type === 'bici') && r.e.cls < 3) type = 'hatch';
       const c = { e: r.e, dir, s: dir > 0 ? r.s : r.e.len - r.s, side: rnd() < .5 ? -1 : 1, v: 6, type, color: CARCOL[rnd() * CARCOL.length | 0], look: rnd() * 9999 | 0 };
       Object.assign(c, this.target(c)); c.ruta = null; if (Math.hypot(c.x - p.x, c.z - p.z) < 14 || this.traffic.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 9)) continue;
-      if (c.type === 'bici') { c.color = COLBICI[c.look % COLBICI.length]; c.v = 4; } c.mesh = this.mesh(carGeo(c.type, c.color), c.type === 'bici' ? matKart() : null, c.type === 'bici' ? 0 : esMoto(c.type) ? 2 : 1); this.traffic.push(c); (this.porRutar ||= []).push(c);
+      if (c.type === 'bici') { c.color = COLBICI[c.look % COLBICI.length]; c.v = 4; } c.mesh = this.mesh(carGeo(c.type, c.color), c.type === 'bici' ? matKart() : null, c.type === 'bici' ? 0 : esMoto(c.type) ? 2 : 1, c.type !== 'bici' && !esMoto(c.type)); this.traffic.push(c); (this.porRutar ||= []).push(c);
     }
     for (let k = 0; (first || turno === 1) && k < (first ? 70 : 3) && this.peds.length < maxP; k++) {
       let c;
@@ -309,7 +310,11 @@ export class Sim {
       if (esMoto(c.type)) c.mesh.rotation.z += (Math.max(-.4, Math.min(.4, -dh * c.v * .06)) - c.mesh.rotation.z) * Math.min(1, dt * 5);
       const y = Math.max(M.H(c.x, c.z), M.puente?.eje(c.e, c.dir > 0 ? c.s : c.e.len - c.s) ?? -1e9) + .06;
       c.mesh.position.set(c.x, y, c.z); c.mesh.rotation.y = c.h;
-      c.mesh.rotation.x = Math.atan((M.H(c.x - fx * 1.5, c.z - fz * 1.5) - M.H(c.x + fx * 1.5, c.z + fz * 1.5)) / 3);
+      if (c.px0 === undefined || Math.abs(c.x - c.px0) + Math.abs(c.z - c.pz0) > .35) {
+        c.px0 = c.x; c.pz0 = c.z;
+        c.pitch = Math.atan((M.H(c.x - fx * 1.5, c.z - fz * 1.5) - M.H(c.x + fx * 1.5, c.z + fz * 1.5)) / 3);
+      }
+      c.mesh.rotation.x = c.pitch;
     }
     // quien esta al telefono no se mueve hasta colgar
     const alHabla = this.peds.filter(c => c.llama > 0 && !c.down).map(c => [c, c.x, c.z, c.h]);
@@ -394,7 +399,7 @@ export class Sim {
   }
   ruedas(v, on) {
     if (v.kind !== 'car' || v.type === 'kart' || v.type === 'bici') return;
-    if (!on) { for (const w of v.sueltas || []) v.mesh.remove(w); v.sueltas = null; v.mesh.material = this.W.m.car; v.mesh.geometry = carGeo(v.type, v.color, 0); return; }
+    if (!on) { for (const w of v.sueltas || []) v.mesh.remove(w); v.sueltas = null; v.mesh.material = this.W.m.car; v.mesh.geometry = carGeo(v.type, v.color, 0); v.lod = 0; return; }
     const M = meta(v.type); v.mesh.geometry = geoVeh(v.type, v.color, 0, undefined, false); v.giro = 0;
     v.sueltas = ejes(v.type).map(([x, z, esp, del]) => { const w = new THREE.Mesh(pieza('r_' + v.type), this.W.m.car); w.position.set(x, M.r, z); w.scale.x = esp ? -1 : 1; w.rotation.order = 'YXZ'; w.castShadow = true; w.userData.del = del && !esMoto(v.type); v.mesh.add(w); return w; });
   }
@@ -530,9 +535,21 @@ export class Sim {
   }
   drawPeople(peers, firstPerson, cam) { // quien queda pegado a la camara no se dibuja: se le veria por dentro
     const C = this.crowd, p = this.p; C.begin(p.x, p.z); const andando = this.andares(); this.radares?.gente(C); this.canis?.gente(C);
-    for (const c of this.traffic) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); c.mesh.geometry = c.geoRota && c.mesh.geometry === c.geoRota && d < 90 ? c.geoRota : carGeo(c.type, c.color, this.bajo ? (d < 40 ? 1 : 2) : d < 15 * (this.lodK || 1) ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2); }
-    for (const c of this.traffic) c.mesh.castShadow = Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 60;
-    for (const c of this.loose) if (c.kind === 'car' && !(c.geoRota && c.mesh.geometry === c.geoRota)) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); c.mesh.geometry = carGeo(c.type, c.color, this.bajo ? (d < 40 ? 1 : 2) : d < 15 ? 0 : d < 75 ? 1 : 2); }
+    for (const c of this.traffic) {
+      const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z);
+      const lod = this.bajo ? (d < 40 ? 1 : 2) : d < 15 * (this.lodK || 1) ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2;
+      if (c.geoRota && c.mesh.geometry === c.geoRota && d < 90) c.lod = -1;
+      else if (c.lod !== lod) { c.lod = lod; c.mesh.geometry = carGeo(c.type, c.color, lod); }
+      c.mesh.castShadow = !this.bajo && d < 60;
+      if (c.mesh.userData.blob) c.mesh.userData.blob.visible = !!this.bajo;
+    }
+    for (const c of this.loose) if (c.kind === 'car' && !(c.geoRota && c.mesh.geometry === c.geoRota)) {
+      const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z);
+      const lod = this.bajo ? (d < 40 ? 1 : 2) : d < 15 ? 0 : d < 75 ? 1 : 2;
+      if (c.lod !== lod) { c.lod = lod; c.mesh.geometry = carGeo(c.type, c.color, lod); }
+      if (c.mesh.userData.blob) c.mesh.userData.blob.visible = !!this.bajo;
+    }
+    if (p.veh?.mesh.userData.blob) p.veh.mesh.userData.blob.visible = !!this.bajo;
     // quien va en moto, vespa o patinete se ve encima
     if (p.veh && !firstPerson && esMoto(p.veh.type)) C.add(p.x, p.y, p.z, p.h, 0, 0, p.look, 0, postura(p.veh.type, p.veh.rodado), 0, 0, p.roll);
     for (const c of this.traffic) if (esMoto(c.type) && Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 160) C.add(c.x, c.mesh.position.y, c.z, c.h, 0, 0, c.look, 0, postura(c.type, c.rodado), 0, 0, c.mesh.rotation.z);

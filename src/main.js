@@ -83,7 +83,9 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25
 const env = createSky(scene, renderer), post = createPost(renderer);
 let charcos = null, farolas = null, radares = null, canis = null;
 const sun = env.sun, sunDir = env.sunDir;
-window.SV_TEX = [touch || MINIMO ? 384 : 512, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
+const initialQ = +(store.get('sv_q2') ?? porDefecto);
+window.SV_TEX = [touch || MINIMO ? 384 : 512, 768, 768, 1024][initialQ] || 768;
+window.SV_Q = initialQ;
 
 let chatter = null;
 const W = new World(scene, M); W.imp = creaImpostores(renderer, W.veg, W.m.prop);
@@ -98,20 +100,24 @@ const transito = creaTransito({ scene, M, W, sim });
 sim.obstaculos = transito.obstaculos;
 
 // ------------------------------------------------------------------ calidad
-let quality = +(store.get('sv_q2') ?? porDefecto);
+let quality = initialQ;
 // la resolucion se adapta sola; la calidad elegida no cambia nunca por su cuenta (cambiarla obliga a recompilar y da un tiron)
 const resol = creaResolucion({ paso0: +(store.get('sv_esc') ?? 0) });
 // cuantos fotogramas se dibujan: siempre uno de cada N refrescos de la pantalla, a intervalos iguales (core/ritmo.js)
 const ritmo = creaRitmo({ limite: store.get('sv_fps') || 'auto', modesta: MODESTA || MINIMO || FLOJO }); resol.objetivo = ritmo.fps;
 let ligero = false; // con la resolucion al minimo se recortan adornos que no recompilan nada
-const PIXELES = touch ? [.5e6, .88e6, 1.6e6, 2.2e6] : MODESTA ? [1.3e6, 1.5e6, 2.3e6, 4e6] : [1.7e6, 2.3e6, 4e6, 9e6];
+const PIXELES = touch ? [.38e6, .82e6, 1.45e6, 2.2e6] : MODESTA ? [1.2e6, 1.5e6, 2.3e6, 4e6] : [1.7e6, 2.3e6, 4e6, 9e6];
 let medioEsc = 1, lentoT = 0, rapidoT = 0;
 function ponEscala() {
-  const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.85, 1.0, 1.25][b] : [.95, 1.15, 1.45][b]) : [1, 1.5, 2][b]);
-  const suelo = quality === 0 ? .72 : 0; // en bajos la resolucion dinamica no pasa de aqui: mas abajo se ve borroso
+  const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.78, .96, 1.2][b] : [.88, 1.1, 1.38][b]) : [1, 1.5, 2][b]);
+  const suelo = quality === 0 ? .58 : 0;
   const esc = quality === 1 && !MINIMO ? Math.min(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]), Math.min(devicePixelRatio, 2)) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * Math.max(suelo, resol.escala) * 50) / 50;
   renderer.setPixelRatio(esc);
-  ligero = resol.paso >= 3; post.muestras = ligero ? 2 : ultra ? 4 : 4; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
+  ligero = resol.paso >= 3;
+  // en movil/medios sin MSAA HalfFloat (mucho menos ancho de banda); FXAA + nitidez CAS lo compensan
+  post.muestras = (touch || quality < 2) ? 0 : ultra ? 4 : (MODESTA ? 0 : 2);
+  post.sharp = esc < dpr * .96 ? Math.min(.42, (1 - esc / Math.max(dpr, 1)) * .95) : 0;
+  post.fino = quality > 1 && resol.paso < 2 && !touch; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && !touch && resol.paso === 0;
   resize();
 }
 let fotograma = 0;
@@ -127,22 +133,30 @@ for (const [k, t] of [['sombras', 'Sombras 4K'], ['oclusion', 'Oclusión ambient
   const bt = document.createElement('button'), pinta = () => bt.textContent = t + ': ' + (gfx[k] ? 'sí' : 'no'); pinta();
   bt.onclick = () => { gfx[k] = !gfx[k]; store.set('sv_gfx', JSON.stringify(gfx)); pinta(); setQuality(quality); }; $('gfx').append(bt);
 }
-// hasta donde dibuja la camara. Volando hace falta ver toda la comarca con cualquier calidad
-function alcance(volando) { const f = volando ? 9000 : quality === 0 ? 3000 : 6000; if (camera.far !== f) { camera.far = f; camera.updateProjectionMatrix(); } }
+// hasta donde dibuja la camara, ajustado a la niebla para no dibujar lo invisible
+function alcance(volando, fogFar) { const f = volando ? 9000 : fogFar ? Math.max(850, Math.min(6000, Math.round(fogFar * 1.18))) : quality === 0 ? 1200 : quality === 1 ? 2100 : 6000; if (Math.abs(camera.far - f) > 40) { camera.far = f; camera.updateProjectionMatrix(); } }
 function setQuality(q, manual) {
   if (touch) q = Math.min(q, 2);
-  quality = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { store.set('sv_q2', q); resol.reinicia(); store.set('sv_esc', 0); }
+  quality = q; window.SV_Q = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { store.set('sv_q2', q); resol.reinicia(); store.set('sv_esc', 0); }
   sim.bajo = q === 0; // en bajos, ningun coche ajeno con el modelo completo (40.000 triangulos cada uno)
   W.R = [1, 2, 3][b]; // la vida de la calle no depende de la calidad grafica, solo del tipo de aparato
   sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 130;
-    sun.castShadow = q > 0;
+  sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
+  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 3 ? 12 : q === 2 ? (touch ? 6 : 8) : 4;
+  W.ensureNormals?.(q > 0);
+  if (sim.crowd?.setQuality) sim.crowd.setQuality(q, touch);
+  if (W.setTreeShadowMode) W.setTreeShadowMode(q);
   const caja = ultra ? 72 : q === 2 ? 42 : 34, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1024 : 2048, 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .072 : .24; sun.shadow.radius = ultra ? 3.2 : 2.5;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = sim.lodK = ultra ? 2.6 : 1;
-  post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
-  { const an = q === 0 ? 1 : Math.min(q > 1 ? 16 : 4, renderer.capabilities.getMaxAnisotropy()); for (const t of [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN]) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; } }
+  post.ultra = ultra; post.oclusion = gfx.oclusion && !(touch && q === 1); post.rayos = gfx.rayos; post.sol = sunDir;
+  { const an = q === 0 ? 1 : Math.min(q > 1 ? (touch ? 4 : 16) : 4, renderer.capabilities.getMaxAnisotropy());
+    const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN, ...(sim.crowd?.texs || [])];
+    for (const t of texList) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; }
+    W.aniso = an;
+  }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
   alcance(false);
   $('qual').textContent = 'Gráficos: ' + ['bajos', 'medios', 'altos'][b];
@@ -192,9 +206,10 @@ toque('bCam', () => cycleCam());
 toque('bMap', () => toggleMap());
 $('mini').addEventListener('click', () => toggleMap());
 toque('bMenu', () => $('menu').classList.toggle('hide'));
-const ponColor = v => { post.vice = v ? 1 : 0; $('colorBtn').textContent = 'Color: ' + (v ? 'Vice' : 'natural'); };
-ponColor(store.get('sv_color') !== '0');
-$('colorBtn').addEventListener('click', () => { const v = !post.vice; store.set('sv_color', v ? '1' : '0'); ponColor(v); });
+const COLOR_MODES = ['natural', 'cálido', 'Vice'];
+const ponColor = v => { const m = (v | 0) % 3; post.vice = m; $('colorBtn').textContent = 'Color: ' + COLOR_MODES[m]; };
+ponColor(+(store.get('sv_color_v2') ?? 0));
+$('colorBtn').addEventListener('click', () => { const m = (post.vice + 1) % 3; store.set('sv_color_v2', String(m)); ponColor(m); });
 $('medidorBtn').addEventListener('click', () => { med.alterna(); $('medidorBtn').textContent = 'Medidor: ' + (med.activo ? 'encendido' : 'apagado'); });
 $('bStuck').addEventListener('click', () => { $('menu').classList.add('hide'); if (p.mode !== 'foot' && p.mode !== 'car') return toast('Solo a pie o en coche'); if (juego.dentro || juego.viajando || juego.estrellas) return toast('Ahora no puedes');
   const r = M.nearRoad(p.x, p.z, 15, e => e.cls < 10); if (!r) return toast('No hay calle cerca'); p.x = r.x; p.z = r.z; p.y = W.groundY(r.x, r.z); p.v = p.vx = p.vz = 0; });
@@ -609,9 +624,12 @@ function quadro(now) {
   env.set(HOURS[tod][1] ?? autoHour()); W.setNight(env.night); for (let i = 0; i < 2; i++) W.m.car[i].envMapIntensity = W.m.cabina[i].envMapIntensity = (i ? 1.6 : 1.15) * (1 - env.night * .8); W.m.boat.envMapIntensity = 1 - env.night * .8;
   const high = Math.max(0, camera.position.y - 40);
   W.alto = camera.position.y - M.H(camera.position.x, camera.position.z);
-  const volando = p.mode === 'plane' && p.y > 25; alcance(volando);
-    scene.fog.far = (W.aire || volando ? 13 : W.R + 3.2) * 256 + high * 5; scene.fog.near = scene.fog.far * .22; // hasta donde llega la ciudad lejana
-  (tiempo ||= creaTiempo(scene, M)).paso(env, dt, ac, camera); scene.fog.far *= 1 - .78 * tiempo.lluvia; scene.fog.near *= 1 - .93 * tiempo.lluvia;
+  const volando = p.mode === 'plane' && p.y > 25;
+  const fogFar = (W.aire || volando ? 13 : W.R + (quality === 0 ? 1.85 : 3.0)) * 256 + high * 5;
+  alcance(volando, fogFar);
+  (tiempo ||= creaTiempo(scene, M)).paso(env, dt, ac, camera);
+  scene.fog.density = 1.9 / Math.max(120, fogFar * (1 - .74 * tiempo.lluvia));
+  if (!post.enabled) renderer.toneMappingExposure = .98 + env.night * .08;
   W.imp.luz.value.setScalar((1 - .35 * tiempo.nubes) * Math.max(.14, 1 - env.night * .86));
   // fuera de ultra, las sombras se recalculan un fotograma si y otro no
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 || (fotograma = (fotograma + 1) % (ligero ? 3 : 2)) === 1;

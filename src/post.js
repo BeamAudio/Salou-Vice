@@ -116,7 +116,23 @@ export function createPost(renderer) {
       }
       gl_FragColor=vec4(c,1.); }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, refl: { value: null }, rpx: { value: new THREE.Vector2() } });
   const fin = mk(SAFE + `uniform sampler2D t,bl,oc,ojo; uniform float alto, aoK, bloom, expo, sharp, vice, fxaa, night; uniform vec3 tint; uniform sampler2D dt; uniform vec3 sol, solCol; uniform vec2 px; varying vec2 u;
-    vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+    vec3 pbrNeutral(vec3 color){
+      const float sc = 0.76, desat = 0.15;
+      float x = min(color.r, min(color.g, color.b));
+      float off = x < 0.08 ? x - 6.25 * x * x : 0.04;
+      color -= off;
+      float peak = max(color.r, max(color.g, color.b));
+      if(peak < sc) return max(color, vec3(0.));
+      const float d = 1.0 - sc;
+      float np = 1.0 - d * d / (peak + d - sc);
+      color *= np / peak;
+      float g = 1.0 - 1.0 / (desat * (peak - np) + 1.0);
+      return mix(color, vec3(np), g);
+    }
+    vec3 lin2srgb(vec3 c){
+      c = clamp(c, 0., 1.);
+      return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+    }
     void main(){ float o=mix(1.,texture2D(oc,u).r,aoK); vec3 c0=safe3(texture2D(t,u).rgb);
       if(fxaa>0.){
         vec2 h=px*.6; vec3 W=vec3(.299,.587,.114);
@@ -125,24 +141,39 @@ export function createPost(renderer) {
         float lo=min(lm,min(min(la,lb),min(le,lf))), hi=max(lm,max(max(la,lb),max(le,lf)));
         if(hi-lo>max(.03,hi*.11)){ vec2 d=vec2((le+lf)-(la+lb), (la+le)-(lb+lf)); d=clamp(d/(min(abs(d.x),abs(d.y))+(la+lb+le+lf)*.03+.008),-5.,5.)*px;
           vec3 m=(safe3(texture2D(t,u-d/6.).rgb)+safe3(texture2D(t,u+d/6.).rgb))*.5, n=m*.5+(safe3(texture2D(t,u-d*.5).rgb)+safe3(texture2D(t,u+d*.5).rgb))*.25; float ln=dot(n/(1.+n),W); c0=(ln<lo||ln>hi)?m:n; } }
-      if(sharp>0.){ vec3 n=(safe3(texture2D(t,u+vec2(px.x,0.)).rgb)+safe3(texture2D(t,u-vec2(px.x,0.)).rgb)+safe3(texture2D(t,u+vec2(0.,px.y)).rgb)+safe3(texture2D(t,u-vec2(0.,px.y)).rgb))*.25; c0=clamp(c0+(c0-n)*sharp,c0*.72,c0*1.32); }
+      if(sharp>0.){
+        vec3 cn=safe3(texture2D(t,u+vec2(px.x,0.)).rgb), cs=safe3(texture2D(t,u-vec2(px.x,0.)).rgb), ce=safe3(texture2D(t,u+vec2(0.,px.y)).rgb), cw=safe3(texture2D(t,u-vec2(0.,px.y)).rgb);
+        vec3 mn=min(c0,min(min(cn,cs),min(ce,cw))), mx=max(c0,max(max(cn,cs),max(ce,cw)));
+        float amp=clamp(min(dot(mn,vec3(.333)),2.-dot(mx,vec3(.333)))/max(dot(mx,vec3(.333)),1e-3),0.,1.);
+        vec3 avg=(cn+cs+ce+cw)*.25;
+        c0=clamp(c0+(c0-avg)*sharp*sqrt(amp),mn*.92,mx*1.08); }
       vec3 glow=safe3(texture2D(bl,u).rgb);
-      vec3 c=c0*mix(vec3(o*.90,o*.94,o),vec3(1.),o) + glow*bloom*(1.+.28*vice);
+      vec3 c=c0*mix(vec3(o*.92,o*.95,o),vec3(1.),o) + glow*bloom*(vice>1.5?1.22:1.);
       if(sol.z>0.){ vec2 q=u, st=(sol.xy-u)/20.; float acc=0., w=1.; q+=st*fract(sin(dot(u,vec2(12.9898,78.233)))*43758.5453); for(int i=0;i<20;i++){ q+=st; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.) acc+=step(.99999,texture2D(dt,q).r)*w; w*=.92; }
         c+=solCol*acc/10.*sol.z*(1.-smoothstep(.2,1.05,distance(u,sol.xy))); }
       float lum=exp(clamp(texture2D(ojo,vec2(.5)).r,-4.5,3.5));
-      float ex=clamp(pow(.18/max(lum,.02),.62),.72,alto);
-      c=aces(c*expo*ex*tint);
-      vec3 g=pow(max(c,vec3(0.)),vec3(1./2.2));
-      float l=dot(g,vec3(.299,.587,.114));
-      // Natural: vibrante verano mediterraneo sin aplastar los verdes
-      g=mix(vec3(l),g,mix(1.16,1.08,night));
-      g=mix(g,g*g*(3.-2.*g),.16);
-      // Vice (opcional): sombras verde-azulado frias y luces doradas-coral limpias (sin lavar medios a magenta)
-      if(vice>0.){ float v=dot(g,vec3(.299,.587,.114)); vec3 h=mix(vec3(v),g,1.22);
-        h+=vec3(-.024,.024,.058)*(1.-v)*(1.-v)+vec3(.078,.018,.006)*smoothstep(.42,1.,v)+vec3(.018,-.008,.024)*(1.-abs(v*2.-1.));
-        g=mix(g,clamp(h,0.,1.),vice); }
-      vec2 q=u-.5; g*=1.-dot(q,q)*0.28; gl_FragColor=vec4(clamp(g,0.,1.),1.); }`, { t: { value: null }, ojo: { value: null }, alto: { value: 1.5 }, bl: { value: null }, oc: { value: null }, aoK: { value: 1 }, fxaa: { value: 1 }, sharp: { value: 0 }, vice: { value: 0 }, night: { value: 0 }, dt: { value: null }, sol: { value: new THREE.Vector3() }, solCol: { value: new THREE.Color(1, .84, .58) }, px: { value: new THREE.Vector2() }, bloom: { value: .38 }, expo: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } });
+      float ex=clamp(pow(.18/max(lum,.02),.48),.84,alto);
+      c=pbrNeutral(c*expo*ex*tint);
+      vec3 g=lin2srgb(c);
+      float l=dot(g,vec3(.2126,.7152,.0722));
+      float sat=max(g.r,max(g.g,g.b))-min(g.r,min(g.g,g.b));
+      // 0: Natural (vibrancia sutil, sin aplastar sombras ni quemar fachadas)
+      g=mix(vec3(l),g,1.0+0.09*(1.0-sat)*(1.0-night*0.45));
+      g=mix(g,g*g*(3.-2.*g),.04);
+      float vig=0.12;
+      if(vice>0.5 && vice<1.5){
+        // 1: Calido (cine mediterraneo discreto)
+        float l2=dot(g,vec3(.2126,.7152,.0722));
+        g=mix(vec3(l2),g,1.0+0.04*(1.0-sat));
+        g+=vec3(-.008,.002,.014)*(1.-l2)*(1.-l2)+vec3(.024,.008,-.018)*smoothstep(.45,1.,l2);
+        g=mix(g,g*g*(3.-2.*g),.03); vig=0.15;
+      } else if(vice>=1.5){
+        // 2: Vice (estilizado opcional, sin saturacion doble)
+        float l2=dot(g,vec3(.2126,.7152,.0722)); vec3 h=mix(vec3(l2),g,1.14);
+        h+=vec3(-.020,.020,.048)*(1.-l2)*(1.-l2)+vec3(.062,.016,.004)*smoothstep(.44,1.,l2)+vec3(.012,-.005,.018)*(1.-abs(l2*2.-1.));
+        g=clamp(h,0.,1.); vig=0.22;
+      }
+      vec2 q=u-.5; g*=1.-dot(q,q)*vig; gl_FragColor=vec4(clamp(g,0.,1.),1.); }`, { t: { value: null }, ojo: { value: null }, alto: { value: 1.32 }, bl: { value: null }, oc: { value: null }, aoK: { value: 1 }, fxaa: { value: 1 }, sharp: { value: 0 }, vice: { value: 0 }, night: { value: 0 }, dt: { value: null }, sol: { value: new THREE.Vector3() }, solCol: { value: new THREE.Color(1, .88, .68) }, px: { value: new THREE.Vector2() }, bloom: { value: .24 }, expo: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } });
   let rt, wt, rf, b1, b2, b3, o1, o2, lm, a1, a2, t0 = 0;
   const size = new THREE.Vector2(), v = new THREE.Vector3();
   const pass = (m, target) => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam); };
@@ -155,7 +186,9 @@ export function createPost(renderer) {
       renderer.getDrawingBufferSize(size); const w = size.x | 0, h = size.y | 0;
       for (const t of [rt, wt, rf, b1, b2, b3, o1, o2, lm, a1, a2]) { t?.depthTexture?.dispose(); t?.dispose(); }
       if (!this.enabled) { rt = wt = rf = b1 = b2 = b3 = o1 = o2 = lm = a1 = a2 = null; return; }
-      rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(this.muestras ?? 4, renderer.capabilities.maxSamples) }); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+      const nSamp = Math.min(this.muestras ?? 0, renderer.capabilities.maxSamples);
+      const rtOpt = { type: THREE.HalfFloatType }; if (nSamp > 0) rtOpt.samples = nSamp;
+      rt = new THREE.WebGLRenderTarget(w, h, rtOpt); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
       const k = this.ultra && this.oclusion ? 0 : 1; o1 = new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), { depthBuffer: false }); o2 = o1.clone();
       b1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { type: THREE.HalfFloatType, depthBuffer: false });
       b2 = new THREE.WebGLRenderTarget(Math.max(1, w >> 3), Math.max(1, h >> 3), { type: THREE.HalfFloatType, depthBuffer: false });
@@ -192,16 +225,16 @@ export function createPost(renderer) {
       // oclusion ambiental separable (solo si esta activada)
       const F = fin.uniforms;
       if (this.oclusion !== false) {
-        const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra ? 14 : this.fino ? 10 : 6; pass(ao, o1);
+        const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra ? 12 : this.fino ? 8 : 6; pass(ao, o1);
         aob.uniforms.t.value = o1.texture; aob.uniforms.d.value.set(A.px.value.x, 0); pass(aob, o2);
         aob.uniforms.t.value = o2.texture; aob.uniforms.d.value.set(0, A.px.value.y); pass(aob, o1);
         F.oc.value = o1.texture; F.aoK.value = 1 - night * .35;
       } else {
         F.oc.value = o1.texture; F.aoK.value = 0;
       }
-      F.ojo.value = a1.texture; F.alto.value = 1.62 - night * .48;
-      F.fxaa.value = (this.muestras ?? 4) < 4 ? 1 : 0; F.t.value = escena; F.bl.value = b1.texture; F.bloom.value = .28 + night * .30; F.expo.value = 1.0 + night * .08; F.night.value = night;
-      F.tint.value.set(1 + golden * .06, 1 + golden * .01, 1 - golden * .07 + night * .05); F.sharp.value = this.ultra ? .30 : 0; F.px.value.set(1 / size.x, 1 / size.y); F.dt.value = rt.depthTexture; F.sol.value.z = 0;
+      F.ojo.value = a1.texture; F.alto.value = 1.32 - night * .18;
+      F.fxaa.value = (this.muestras ?? 0) < 4 ? 1 : 0; F.t.value = escena; F.bl.value = b1.texture; F.bloom.value = .22 + night * .26; F.expo.value = 1.0 + night * .06; F.night.value = night;
+      F.tint.value.set(1 + golden * .032, 1 + golden * .006, 1 - golden * .036 + night * .03); F.sharp.value = Math.max(this.ultra ? .28 : 0, this.sharp || 0); F.px.value.set(1 / size.x, 1 / size.y); F.dt.value = rt.depthTexture; F.sol.value.z = 0;
       if (this.ultra && this.rayos && this.sol && night < .5) { v.copy(this.sol).multiplyScalar(2000).add(camera.position).project(camera); if (v.z < 1 && Math.abs(v.x) < 1.6 && Math.abs(v.y) < 1.6) F.sol.value.set(v.x * .5 + .5, v.y * .5 + .5, (.14 + golden * .24) * (1 - night * 2)); }
       pass(fin, null);
     }
