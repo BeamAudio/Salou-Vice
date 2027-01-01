@@ -4,6 +4,7 @@ import { creaSubida } from './subida.js';
 import { creaSueltas } from './sueltas.js';
 import { PLAZAS, clase, claseQ } from './fisica/subirse.js';
 import { creaAgarre } from './agarre.js';
+import { creaForcejeo } from './forcejeo.js';
 import { creaMente } from './mente.js';
 import { CLIMA } from './tiempo.js';
 import { limiteDe, crucero } from './limite.js';
@@ -39,7 +40,7 @@ export class Sim {
     this.traffic = []; this.peds = []; this.boats = []; this.loose = [];
     this.p = { mode: 'foot', x: 0, y: 2, z: 0, h: 0, v: 0, vx: 0, vz: 0, vy: 0, phase: 0, hp: 100, veh: null, pitch: 0, roll: 0, thr: 0, look: (rnd() * 9999) | 0, swim: false };
     this.maxCars = 30; this.maxPeds = 55; this.obstaculos = [];
-    this.red = creaRed(M); this.agentes = []; this.agarre = creaAgarre(this); this.subida = creaSubida(this); this.zonas = creaAfluencia(M); this.accidentes = creaAccidentes(this); this.piezas = creaSueltas(this, scene); this.mente = creaMente(this, { dice: (c, t) => this.dice?.(c, t), lluvia: () => CLIMA.lluvia }); this.trafico = creaTrafico(M, this.red); this.saltos = 0; this.luces = creaLuces(scene, M, this.red); this.deporte = creaDeporte(scene, M, this); this.playa = creaPlaya(scene, M, this, this.deporte); this.porTramo = new Map(); this.andando = new Map();
+    this.red = creaRed(M); this.agentes = []; this.agarre = creaAgarre(this); this.forcejeo = creaForcejeo(this); this.subida = creaSubida(this); this.zonas = creaAfluencia(M); this.accidentes = creaAccidentes(this); this.piezas = creaSueltas(this, scene); this.mente = creaMente(this, { dice: (c, t) => this.dice?.(c, t), lluvia: () => CLIMA.lluvia }); this.trafico = creaTrafico(M, this.red); this.saltos = 0; this.luces = creaLuces(scene, M, this.red); this.deporte = creaDeporte(scene, M, this); this.playa = creaPlaya(scene, M, this, this.deporte); this.porTramo = new Map(); this.andando = new Map();
     this.parkedBoats(); this.airport();
   }
   mesh(geo, mat, beam, blob = false) {
@@ -234,6 +235,7 @@ export class Sim {
           c.fueJugador = true;
           c.muneco.golpea('pecho', { x: gx * 11, y: 0, z: gz * 11 }, { fuerte: false });
           if (c.agente) this.agredido?.(c, 1); else this.mente?.empuja?.(c, p.x, p.z, 1.2);
+        } else if (g.placaje) { c.muneco.abalanza(g.x, g.z);
         } else if (g.parte) {
           c.muneco.golpea(g.parte, { x: gx * 14, y: g.up || 16, z: gz * 14 }, { fuerte: g.fuerte !== false });
         } else { // un coche o explosion: piernas barridas o empuje radial hacia arriba
@@ -309,7 +311,7 @@ export class Sim {
         miraH: c.miraA ?? null,
         gesto: c.gesto || 0,
         manos: (c.mente?.manos || 0) > 0,
-        agarra: !!c.sujeta,
+        agarra: !!c.sujeta || c.tiraDe > 0, agarraEn: c.sujeta ? [p.x, (p.y || 0) + 1.27, p.z] : null,
         movil: c.llama > 0,
         fuma: !!c.fuma,
         cojea: c.cojea || 0,
@@ -331,7 +333,7 @@ export class Sim {
     let peds = curva([[1, .9], [4, .35], [7, .12], [10, .55], [14, 1], [17, .75], [22, 1.15], [24, .9]]), cars = curva([[1, .5], [5, .22], [7, .45], [10, 1.2], [18, 1], [22, 1.2], [24, .75]]);
     const zona = !!this.fiesta?.some(d => Math.hypot(d.x - p.x, d.z - p.z) < 260);
     if (zona) { if (h >= 23 || h < 4) { peds = 2; cars = Math.max(cars, 1.1); } else if (h < 6) { peds = 1.3; cars = 1; } else if (h >= 22) peds = 1.5; }
-    else { const v = this.zonas.en(p.x, p.z, h); peds = Math.max(.1, Math.min(1.45, v * 1.15)); cars *= .7 + Math.min(.5, v * .45); } // segun donde estes: comercio, playa o barrio
+    else { const v = this.zonas.en(p.x, p.z, h); peds = Math.max(.04, Math.min(.85, v * .66)); cars *= .7 + Math.min(.4, v * .4); } // segun donde estes: comercio, playa o barrio
     return { peds, cars, zona, cola: zona && (h >= 23 || h < 5) };
   }
   // colas en la puerta de las discotecas
@@ -465,7 +467,7 @@ export class Sim {
         if (p.v > 1.6 && !c.agente) this.mente.empuja(c, p.x, p.z, Math.min(1.5, p.v / 3));
       }
     }
-    this.agarre.paso(dt, this.mando);
+    this.agarre.paso(dt, this.mando); this.forcejeo.paso(dt, this.mando);
     for (const b of this.boats) {
       b.turn += (rnd() - .5) * dt * .5; b.turn *= .99;
       const ax = b.x + Math.sin(b.h) * 45, az = b.z + Math.cos(b.h) * 45;
@@ -577,7 +579,7 @@ export class Sim {
     v.sueltas = ejes(v.type).map(([x, z, esp, del]) => { const w = new THREE.Mesh(pieza('r_' + v.type), this.W.m.car); w.position.set(x, M.r, z); w.scale.x = esp ? -1 : 1; w.rotation.order = 'YXZ'; w.castShadow = true; w.userData.del = del && !esMoto(v.type); v.mesh.add(w); return w; });
   }
   teleport(x, z, conCoche) {
-    this.agarre.suelta(0); this.subida.corta(); if (this.p.mode === 'copiloto') this.bajaDe(); this.p.derribado = 0; if (this.p.muneco) { this.fis?.quitaMuneco(this.p.muneco); this.p.muneco = null; }
+    this.agarre.suelta(0); this.forcejeo.suelta(0); this.subida.corta(); if (this.p.mode === 'copiloto') this.bajaDe(); this.p.derribado = 0; if (this.p.muneco) { this.fis?.quitaMuneco(this.p.muneco); this.p.muneco = null; }
     const lleva = conCoche && this.p.veh && this.p.mode === 'car'; if (this.p.veh && !lleva) this.exit(true);
     const r = this.M.nearRoad(x, z, 250, e => e.cls >= 2 && e.cls <= 7 || e.cls === 11);
     const p = this.p;
@@ -759,7 +761,7 @@ export class Sim {
       const fuego = p.arma === 'pistola' || p.arma === 'escopeta';
       const prop = p.swim ? '' : fuego ? p.arma : p.fuma > 0 ? 'cigarro' : p.arma;
       if (p.down || p.derribado > 0 || p.swim || p.aim > 0 || fuego || p.fuma > 0) C.add(p.x, p.y, p.z, p.h, p.phase, p.v, p.look, p.down || p.derribado > 0 ? 1 : 0, 0, 0, !p.swim && (p.aim > 0 || fuego), 0, null, p.fuma > 0 && ((this.reloj || 0) % 7 < 1.8), prop, p.swim, p.estilo || null);
-      else { this.yo ||= creaAndante(p.look || 1); this.yo.actualiza(this.dtAndar || 0, { x: p.x, z: p.z, h: p.h, v: p.v, gesto: p.sujeto ? 1 : 0, enfado: p.sujeto ? 1 : 0 }, () => p.y); C.muneco(this.yo, p.look, 0, p.estilo || null); }
+      else { this.yo ||= creaAndante(p.look || 1); this.yo.actualiza(this.dtAndar || 0, { x: p.x, z: p.z, h: p.h, v: p.v, gesto: 0, enfado: p.sujeto ? 1 : 0, susto: p.sujeto ? 1 : 0, agarra: !!p.sujeto, agarraEn: p.sujeto && this.agarre.activo ? [this.agarre.activo.quien.x, p.y + 1.22, this.agarre.activo.quien.z] : null }, () => p.y); C.muneco(this.yo, p.look, 0, p.estilo || null); }
     }
     for (const q of peers) if (q.muneco) C.muneco(q.muneco, q.look, 0, q.estilo || null); else if (q.m === 0 && !q.dentro && !q.pa) C.add(q.x, q.y, q.z, q.h, q.phase, q.s, q.look, q.hp <= 0 ? 1 : 0, 0, 0, q.aim > 0, 0, null, false, '', false, q.estilo || null);
     for (const c of this.peds) {

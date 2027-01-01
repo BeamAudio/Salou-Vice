@@ -13,7 +13,7 @@ const FIJO = 0x0001ffff; // muros, postes y aparcados: no estorban a quien anda 
 // altura(x, z, ya): la del suelo tal como se dibuja (aceras, puentes); sin ella, la del terreno
 export function creaMotor(R, M, cerca = () => [], altura = null) {
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
-  const coches = new Set(), munecos = new Set(), piezas = new Set(), muros = new Map(), fijos = new Map();
+  const coches = new Set(), munecos = new Set(), piezas = new Set(), uniones = new Set(), muros = new Map(), fijos = new Map();
   let cuenta = 0;
   const cache = new Map(); // la altura dibujada consulta las calles: se guarda por casillas de medio metro
   const suelo = (x, z, ya) => {
@@ -80,7 +80,10 @@ export function creaMotor(R, M, cerca = () => [], altura = null) {
       const m = creaMuneco(R, world, { ...o, y: suelo(o.x, o.z, o.y ?? M.H(o.x, o.z)) });
       munecos.add(m); if (!o.guia) alza(o.x, o.z); return m;
     },
-    quitaMuneco(m) { if (munecos.delete(m)) m.quita(); },
+    quitaMuneco(m) { if (munecos.delete(m)) { for (const u of uniones) if (Object.values(m.cuerpos).some(b => b === u.a || b === u.b)) uniones.delete(u); m.quita(); } },
+    // sujeta una parte de un cuerpo a otra con una cuerda corta: una mano que agarra
+    une(a, b, pa, pb, largo = .12) { const A = { x: pa[0], y: pa[1], z: pa[2] }, B = { x: pb[0], y: pb[1], z: pb[2] }, d = R.JointData.rope ? R.JointData.rope(largo, A, B) : R.JointData.spherical(A, B), j = world.createImpulseJoint(d, a, b, true); j.setContactsEnabled?.(false); const u = { j, a, b }; uniones.add(u); return u; },
+    separa(u) { if (uniones.delete(u)) world.removeImpulseJoint(u.j, true); },
     // pieza suelta (una puerta arrancada): caja con masa que choca con muros y coches, y con el suelo por sus esquinas
     pieza({ x, y, z, q, medio, masa, vel, giro }) {
       const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(q).setLinvel(vel.x, vel.y, vel.z).setAngvel(giro).setLinearDamping(.1).setAngularDamping(.5));

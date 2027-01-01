@@ -177,6 +177,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
           else if (q.confronta && !(q.aturdido > 0)) {
             const A = sim.agarre, [mx, mz] = A ? A.meta() : [p.x, p.z]; q.confronta.x = mx; q.confronta.z = mz;
             if (Math.hypot(mx - c.x, mz - c.z) > (c.dueno ? 26 : 15) || (q.confronta.t -= dt) < 0) q.confronta = null;
+            else if (A && p.mode === 'foot' && !p.sujeto && (c.ansia = (c.ansia ?? .25) - dt) < 0 && (c.ansia = .7) && rnd() < (c.dueno ? .6 : .4) && sim.forcejeo?.lanza(c, 'vecino')) habla(c, 'agarra'); // se te tira encima
             else if (acerca(c, q.confronta, .7, c.dueno ? 3.6 : 2.6, dt) && A?.intenta(c, 'vecino')) habla(c, 'agarra');
           } else if (q.ayuda) { if (acerca(c, q.ayuda, 1.1, 2.6, dt) && !q.ayuda.dicho) { q.ayuda.dicho = true; habla(c, 'ayuda'); c.llama = 6; } if ((q.ayuda.t -= dt) < 0) q.ayuda = null; }
           else if (q.curiosea) { acerca(c, q.curiosea, 6 + (c.look % 5), 1.3, dt); if ((q.curiosea.t -= dt) < 0) q.curiosea = null; }

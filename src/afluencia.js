@@ -15,9 +15,9 @@ export function creaAfluencia(M) {
     for (const e of M.E || []) { const v = e.eje?.gente ? 1.2 : e.eje?.tiendas || e.eje?.peatonal ? .8 : 0; if (v) for (let s = 0; s < e.len; s += 16) { const q = M.at(e, s); mas(q.x, q.z, v); } }
   }
   // comercios alrededor, suavizado a unos 75 m
-  function comercio(x, z) { if (!R) rejilla(); let s = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) s += (R.get(clave(x + a * LADO, z + b * LADO)) || 0) * (a || b ? .5 : 1); return Math.min(1, s / 11); }
+  function comercio(x, z) { if (!R) rejilla(); let s = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) s += (R.get(clave(x + a * LADO, z + b * LADO)) || 0) * (a || b ? .5 : 1); return Math.min(1, s / 26); } // hace falta mucha tienda junta para que sea zona de gentio
   const costa = (x, z) => { for (let a = 0; a < 6; a++) if (M.playa(x + Math.sin(a * 1.047) * 45, z + Math.cos(a * 1.047) * 45)) return 1; return 0; };
   return { comercio, costa,
     // 0.05 (nadie) .. 1.6 (lleno)
-    en(x, z, h = 13) { const c = comercio(x, z), p = costa(x, z); return Math.max(.05, Math.min(1.6, Math.max(c * 1.25 * tramo(HORAS.comercio, h) + (1 - c) * .5 * tramo(HORAS.barrio, h), p * tramo(HORAS.playa, h)))); } };
+    en(x, z, h = 13) { const c = comercio(x, z), p = costa(x, z); return Math.max(.05, Math.min(1.6, Math.max(c * 1.25 * tramo(HORAS.comercio, h) + (1 - c) * .17 * tramo(HORAS.barrio, h), p * tramo(HORAS.playa, h)))); } };
 }

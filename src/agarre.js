@@ -33,13 +33,16 @@ export function creaAgarre(sim) {
         sim.abre?.(Math.min(1, a.t / R.puerta * 1.4)); // le abre la puerta
         const [x, z] = puerta(); q.x = x; q.z = z; q.h = Math.atan2(p.x - x, p.z - z); q.v = q.av = 0;
         if (a.t < R.puerta) return;
-        const veh = p.veh; sim.exit(true); p.derribado = 1.3; const g = a; suelta(.2);
+        const veh = p.veh, lx = Math.cos(p.h), lz = -Math.sin(p.h); sim.exit(true); p.derribado = 1.6; p.golpe = { x: lx * 2.9, z: lz * 2.9, salto: 1 }; // sale a tirones y rueda por el suelo
+        const g = a; suelta(.2);
         q.x = p.x + Math.cos(p.h) * .9; q.z = p.z - Math.sin(p.h) * .9; al.sacado(g, veh); return;
       }
       if (pulsa && !antes) a.fuerza += R.pulso * (this.maña || 1); antes = pulsa;
       a.fuerza = Math.max(0, a.fuerza - dt * .18);
       // va pegado a ti, de cara
       const d = Math.hypot(q.x - p.x, q.z - p.z) || 1; q.x = p.x + (q.x - p.x) / d * .62; q.z = p.z + (q.z - p.z) / d * .62; q.h = Math.atan2(p.x - q.x, p.z - q.z); q.v = q.av = 0; if (q.quieto !== undefined) q.quieto = .3;
+      // te zarandea: tirones hacia el y a los lados, y giras con ellos
+      { const ux = Math.sin(q.h), uz = Math.cos(q.h), e = Math.sin(a.t * 8.3) * .75 * dt, k = Math.sin(a.t * 5.1 + 1) * .6 * dt; p.x += ux * e + uz * k; p.z += uz * e - ux * k; q.x += ux * e + uz * k; q.z += uz * e - ux * k; const giro = Math.atan2(q.x - p.x, q.z - p.z) - p.h; p.h += Math.atan2(Math.sin(giro), Math.cos(giro)) * Math.min(1, dt * 5); }
       const g = a;
       if (a.fuerza >= 1) { suelta(); q.down = true; q.gone = 0; q.fueJugador = true; q.golpe = { x: (q.x - p.x) * 6, z: (q.z - p.z) * 6, parte: 'pecho', fuerte: false }; al.suelto(g); }
       else if (a.t > R.tope) { suelta(); al.reducido(g); }

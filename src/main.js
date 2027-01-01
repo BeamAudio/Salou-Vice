@@ -692,7 +692,7 @@ function quadro(now) {
   W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60, p.mode === 'plane' && p.y > 25); // presupuesto de milisegundos por fotograma
   const peers = updateRemote(dt);
   voz.update(dt, peers);
-  { const a = sim.agarre.activo, e = $('forcejeo'); if (e.classList.contains('hide') !== !a) e.classList.toggle('hide', !a);
+  { const a = sim.agarre.activo || (sim.forcejeo.activo?.fase === 'suelo' ? sim.forcejeo.activo : null), e = $('forcejeo'); if (e.classList.contains('hide') !== !a) e.classList.toggle('hide', !a);
     if (a) { const t = a.enCoche ? '¡Te están sacando del coche! Acelera' : touch ? '¡Te agarran! Toca Saltar muchas veces' : '¡Te agarran! Pulsa Espacio muchas veces'; if (e.firstChild.textContent !== t) e.firstChild.textContent = t; e.lastChild.style.width = Math.round((a.enCoche ? 0 : Math.min(1, a.fuerza)) * 100) + '%'; } }
   if (juego.dentro) { // dentro de casa o de una discoteca se dibuja esa sala y no la calle
     const sala = juego.pinta(dt, T, inp, peers);

@@ -217,6 +217,8 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     get ultimoImpacto() { return ultimoImpacto; },
     rumbo: rumboActual,
     mata() { if (!muerto) { muerto = true; sube = -1; tono = .04; fase = 'muerto'; } },
+    // salta hacia delante con los brazos por delante
+    abalanza(vx, vz) { if (sigue) cae(); for (const n in cuerpos) { const b = cuerpos[n], arriba = n === 'pecho' || n === 'cabeza' ? 1.15 : n.startsWith('ante') || n.startsWith('brazo') ? 1.35 : .85; b.setLinvel({ x: vx * arriba, y: 1.9, z: vz * arriba }, true); } tono = .5; tropiezo = 0; vPrev = { ...pelvis.linvel() }; },
     // un coche embiste por las piernas: salen a la velocidad del coche, el tronco se queda atras y el cuerpo vuelca sobre el capo
     atropella(vx, vz) {
       if (sigue) cae(); const rap = Math.hypot(vx, vz), k = rap > 20 ? 20 / rap : 1, de = { piernaI: 1.05, piernaD: 1, musloI: .95, musloD: .95, pelvis: .72, pecho: .42, cabeza: .25 };

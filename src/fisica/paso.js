@@ -54,7 +54,7 @@ export function creaAndante(semilla = 0) {
   const pieLado = (.1 + (hashS(semilla, 7) - .5) * .025 * var_);
   let reloj = var_ ? hashS(semilla, 8) * 40 : 0;
   let miraYaw = 0, miraPitch = 0, gestoS = 0, manosS = 0, agarraS = 0, movilS = 0, fumaS = 0, sustoS = 0, cojeaS = 0;
-  function actualiza(dt, { x, z, h, v = 0, miraH = null, miraP = 0, gesto = 0, manos = false, agarra = false, movil = false, fuma = false, cojea = 0, susto = 0, enfado = 0 }, suelo) {
+  function actualiza(dt, { x, z, h, v = 0, miraH = null, miraP = 0, gesto = 0, manos = false, agarra = false, agarraEn = null, movil = false, fuma = false, cojea = 0, susto = 0, enfado = 0 }, suelo) {
     const dtC = Math.max(1e-3, Math.min(.06, dt));
     const f = { x: Math.sin(h), y: 0, z: Math.cos(h) }, lado = { x: Math.cos(h), y: 0, z: -Math.sin(h) };
     const casa = l => ({ x: x + lado.x * l, z: z + lado.z * l });
@@ -250,6 +250,10 @@ export function creaAndante(semilla = 0) {
       }
       const brazo = mulq(tronco, mulq(ang('z', ab), mulq(ang('x', giroB), ang('y', l > 0 ? -.16 : .16)))), codo = sobre(hombro, brazo, [0, -.31, 0]);
       pon('brazo' + n, medio(hombro, codo), brazo);
+      if (agarraEn && agarraS > .35) { // las manos van al pecho de quien tiene sujeto: el codo sale solo
+        const T = { x: agarraEn[0] + lado.x * l * 1.25, y: agarraEn[1] + Math.sin(reloj * 9 + i * 2.1) * .05, z: agarraEn[2] + lado.z * l * 1.25 }, v = resta(T, hombro), d = Math.max(.08, Math.min(.598, largo(v))), u = unit(v), cos = (.31 * .31 + d * d - .29 * .29) / (2 * .31 * d), sen = Math.sqrt(Math.max(0, 1 - cos * cos)), polo = { x: lado.x * l * 5 - f.x * .2, y: -1, z: lado.z * l * 5 - f.z * .2 }, n2 = unit(resta(polo, por(u, punto(polo, u))));
+        const C = suma(hombro, suma(por(u, .31 * cos), por(n2, .31 * sen))), M = suma(hombro, por(u, d)), du = unit(resta(M, C)); pon('brazo' + n, medio(hombro, C), mulq(desdeAbajo(unit(resta(C, hombro))), yaw)); pon('ante' + n, suma(C, por(du, .15)), mulq(desdeAbajo(du), yaw)); return;
+      }
       const ante = mulq(brazo, ang('x', giroA));
       pon('ante' + n, sobre(codo, ante, [0, -.15, 0]), ante);
     });

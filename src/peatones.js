@@ -47,6 +47,20 @@ function anda(c, dt, h, v, M) {
   }
 }
 
+// Los tramos acaban en el centro del cruce, asi que nadie debe llegar hasta alli: a esta distancia del nudo esta el bordillo de
+// la calle que atraviesa (la mas ancha de las que se juntan)
+export function bordillo(sim, e, nodo) {
+  let m = 0; for (const o of sim.M.nodes?.get(nodo) || []) { const q = o.e || o; if (q !== e && q.cls < 9) m = Math.max(m, q.hw + (sim.W?.parkW?.(q) || 0) * .5); }
+  return m ? Math.min(m + .9, e.len * .45) : Math.min(1.3, e.len * .45);
+}
+// hacia fuera de la calzada desde el eje de su tramo, y lo que le falta a este punto para estar en la acera (0 si ya esta)
+export function fueraDe(sim, c, x, z) {
+  const e = c.e; if (!e || e.cls >= 9) return null; const q = sim.M.at(e, Math.max(0, Math.min(e.len, c.dir > 0 ? c.s : e.len - c.s))), sg = Math.sign(c.side || 1), l = ((x - q.x) * q.mx + (z - q.z) * q.mz) * sg, pk = sg > 0 ? sim.W?.parkW?.(e) || 0 : 0;
+  return { x: q.mx * sg, z: q.mz * sg, falta: Math.max(0, e.hw + pk + .35 - l) };
+}
+// nadie que no este cruzando se queda en la calzada: se le lleva a su acera
+function aLaAcera(sim, c, guia, dt) { const f = fueraDe(sim, guia, c.x, c.z); if (!f || !f.falta || f.falta > 9) return; const k = Math.min(f.falta, 1.9 * dt), x = c.x + f.x * k, z = c.z + f.z * k; if (sim.M.inBuilding(x, z) < 0) { c.x = x; c.z = z; } }
+
 // ¿puede empezar a cruzar al llegar al final de su tramo?
 function puedeCruzar(sim, c, n, t, impaciente = false) {
   const red = sim.red, calles = red.rodados(n); if (calles.length < 2 || calles.length < 3 && c.e.cls < 9) return true;
@@ -159,14 +173,17 @@ export function pasoPeatones(sim, dt, t) {
       }
       let gx, gz, mira;
       if (L.charla > 0) {
-        const a = L.h + Math.PI * (c.atras * 1.7 + c.lat), cx = L.x + Math.sin(L.h) * .7, cz = L.z + Math.cos(L.h) * .7; gx = cx + Math.sin(a) * .85; gz = cz + Math.cos(a) * .85; mira = Math.atan2(cx - c.x, cz - c.z);
+        const a = L.h + Math.PI * (c.atras * 1.7 + c.lat), f = fueraDe(sim, L, L.x, L.z), cx = L.x + (f ? Math.sin(L.h) * .35 + f.x * .6 : Math.sin(L.h) * .7), cz = L.z + (f ? Math.cos(L.h) * .35 + f.z * .6 : Math.cos(L.h) * .7); // el corro, hacia la fachada
+        gx = cx + Math.sin(a) * .85; gz = cz + Math.cos(a) * .85; mira = Math.atan2(cx - c.x, cz - c.z);
         c.miraA = mira;
         if (Math.sin(t * .9 + c.look) > .1) c.gesto = .55;
-      } else { gx = L.x - Math.sin(L.h) * c.atras + Math.cos(L.h) * c.lat; gz = L.z - Math.cos(L.h) * c.atras - Math.sin(L.h) * c.lat; mira = L.h; c.miraA = null; }
+      } else { const f = !L.paso && fueraDe(sim, L, L.x, L.z); let u = Math.cos(L.h), w = -Math.sin(L.h), lat = c.lat; if (f) { u = f.x; w = f.z; lat = Math.abs(lat); if (lat && M.inBuilding(L.x + u * (lat + .3), L.z + w * (lat + .3)) >= 0) lat = 0; } // siempre por el lado de la fachada; si no cabe, detras
+        gx = L.x - Math.sin(L.h) * (c.atras + (c.lat && !lat ? .9 : 0)) + u * lat; gz = L.z - Math.cos(L.h) * (c.atras + (c.lat && !lat ? .9 : 0)) + w * lat; mira = L.h; c.miraA = null; }
       const d = Math.hypot(gx - c.x, gz - c.z);
       if (d > 30) { c.x = gx; c.z = gz; }
       else if (d > .22) { const v = Math.min(2.8, d * 1.65) * limpK; anda(c, dt, Math.atan2(gx - c.x, gz - c.z), v, M); }
       else { c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 8); c.av = c.curV; c.h += angDiff(mira, c.h) * Math.min(1, dt * 4); }
+      if (!L.paso) aLaAcera(sim, c, L, dt);
       continue;
     }
     if (c.baja !== undefined || !c.ped) continue;
@@ -174,7 +191,7 @@ export function pasoPeatones(sim, dt, t) {
     if (!c.vBaseRol) { c.vBaseRol = 1; c.v = rol === 'deportista' ? 2.65 + rnd() * .65 : VEL_ROL[rol] * (.82 + rnd() * .34); }
     // paradas naturales: charlar cara a cara en grupo con gestos, mirar escaparates o hacer fotos/usar movil
     if (c.charla > 0) {
-      c.charla -= dt;
+      c.charla -= dt; aLaAcera(sim, c, c, dt);
       c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 7);
       c.av = c.curV;
       if (c.conAmigo) c.gesto = Math.sin(t * .85 + c.look) > -.15 ? .6 : .15;
@@ -200,8 +217,12 @@ export function pasoPeatones(sim, dt, t) {
     const n = c.dir > 0 ? c.e.b : c.e.a, queda = c.e.len - c.s;
     const hayQueCruzar = c.pasos?.length ? c.pasos[0].cruza : true;
     const impaciente = (c.mente?.t?.paciencia ?? .5) < .28 && rol !== 'turista';
-    if (queda < 1.3 && !c.paso && hayQueCruzar) {
-      if (puedeCruzar(sim, c, n, t, impaciente) || (c.aguarda = (c.aguarda || 0) + dt) > 36) { c.paso = true; c.aguarda = 0; c.miraA = null; }
+    // se para en el bordillo, no en el centro del cruce; para doblar la esquina sigue por la acera sin bajar a la calzada
+    if (!c.paso && c.borde === undefined) c.borde = bordillo(sim, c.e, n);
+    const alCruce = queda < (c.borde ?? 1.3) && !c.paso, salta = () => { sim.next(c); const o = c.dir > 0 ? c.e.a : c.e.b; c.s = Math.max(c.s, bordillo(sim, c.e, o)); c.borde = undefined; };
+    if (alCruce && !hayQueCruzar) { salta(); continue; }
+    if (alCruce) {
+      if (puedeCruzar(sim, c, n, t, impaciente) || (c.aguarda = (c.aguarda || 0) + dt) > 36) { c.paso = true; c.aguarda = 0; c.miraA = null; salta(); }
       else {
         const g0 = sim.target(c);
         c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 8);
@@ -228,16 +249,18 @@ export function pasoPeatones(sim, dt, t) {
       anda(c, dt, Math.atan2(Math.sin(baseH) + ex, Math.cos(baseH) + ez), vObj, M);
       continue;
     }
+    if (c.paso) c.paso = false; // ya esta en la otra acera
     const baseH = g.h;
     const [ex, ez] = esquiva(c, baseH);
     const accel = 3.2;
     c.curV = (c.curV ?? vObj) + Math.max(-accel * dt * 1.4, Math.min(accel * dt, vObj - (c.curV ?? vObj)));
     c.s += c.curV * dt; c.phase += c.curV * dt * stride(Math.max(.35, c.curV)); c.av = c.curV;
-    if (c.s > c.e.len) { sim.next(c); c.paso = false; }
+    if (c.s > c.e.len) { sim.next(c); c.paso = false; c.borde = undefined; }
     g = sim.target(c); const k = Math.min(1, dt * 3.4);
     if (Math.hypot(g.x - c.x, g.z - c.z) > 1.6) continue;
     c.x += (g.x - c.x) * k + ex * dt * .85; c.z += (g.z - c.z) * k + ez * dt * .85;
     c.h += angDiff(Math.atan2(Math.sin(g.h) + ex * .5, Math.cos(g.h) + ez * .5), c.h) * Math.min(1, dt * 5);
+    aLaAcera(sim, c, c, dt);
   }
   // separacion fisica final para que nadie se solape en multitudes densas
   const pushK = Math.min(.5, dt * 6);

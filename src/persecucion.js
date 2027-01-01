@@ -164,6 +164,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         const serio = estrellas >= 2 || huida > 8, alCoche = p.mode === 'car' && serio && Math.abs(p.v) < 2.5;
         [tx, tz] = alCoche ? sim.agarre.meta() : [p.x, p.z]; const q = Math.hypot(tx - a.x, tz - a.z);
         v = q > (alCoche ? .35 : .8) ? Math.min(d > 8 ? 5 : 4.2, q * 3.5) : 0; a.miraA = Math.atan2(p.x - a.x, p.z - a.z);
+        if (p.mode === 'foot' && p.v > 1.8 && !(a.ansia > 0) && (serio || huida > 3) && sim.forcejeo?.lanza(a, 'policia')) { a.ansia = 5; continue; } a.ansia = Math.max(0, (a.ansia || 0) - dt); // si corres, placaje
         if (alCoche || p.mode === 'foot' && (serio || p.v > 1)) sim.agarre.intenta(a, 'policia');
         if (a.sujeta) continue;
       }
