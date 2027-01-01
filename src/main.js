@@ -181,6 +181,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') cycleCam();
   if (e.code === 'KeyT' && !e.repeat && p.mode === 'foot' && !juego.dentro) armas.abre();
   if (e.code === 'KeyX' && !e.repeat) armas.guarda();
+  if (e.code === 'KeyL' && !e.repeat) ponCrucero();
   if (/^Digit[1-4]$/.test(e.code) && $('panel').classList.contains('hide')) { armas.elige(ORDEN[+e.code[5] - 1]); armas.cierra(); }
   if (e.code === 'KeyR' && !e.repeat && sim.enderezar()) toast('Coche enderezado');
   if (e.code === 'Tab') { e.preventDefault(); toggleMap(); }
@@ -196,6 +197,9 @@ addEventListener('keydown', e => {
 let mayus = false; for (const t of ['keydown', 'keyup', 'mousedown']) addEventListener(t, e => { mayus = e.shiftKey; }, true); addEventListener('blur', () => { mayus = false; });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyT') armas.suelta(); if (e.code === 'KeyH') horn(false); });
 // ---- PC: raton capturado (clic en la pantalla; Esc lo suelta) y mando
+const botonLimite = document.createElement('button'); botonLimite.id = 'limite'; botonLimite.type = 'button'; botonLimite.className = 'hide'; document.body.append(botonLimite); let limiteVisto = '';
+const ponCrucero = () => { if (p.mode !== 'car' || !sim.limite) return; sim.crucero = !sim.crucero; toast(sim.crucero ? 'Crucero al límite de la vía. Frena para quitarlo' : 'Crucero quitado'); };
+botonLimite.addEventListener('click', () => { ponCrucero(); botonLimite.blur(); });
 const armas = creaArmas({ touch, alCambiar: k => { raton = false; btn.fire = false; if (k !== 'manos') sim.susto?.(p.x, p.z, 9); } });
 let raton = false, padFire = false; const padAntes = [];
 // con raton y teclado no hacen falta los botones tactiles: se quitan y se enseñan las teclas
@@ -549,6 +553,8 @@ function quadro(now) {
   const tD = med.tiempo();
   post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6));
   med.marca('dibujo', tD);
+  { const l = playing && p.mode === 'car' && !juego.dentro ? sim.limite : null, t = l ? l + (sim.crucero ? 'on' : '') : '';
+    if (t !== limiteVisto) { limiteVisto = t; botonLimite.classList.toggle('hide', !l); botonLimite.classList.toggle('on', !!sim.crucero); if (l) botonLimite.innerHTML = `<b>${l}</b>${sim.crucero ? 'Crucero puesto' : 'Ir al límite'}${touch ? '' : ' · L'}`; } }
   if (real) [p.x, p.y, p.z] = real;
   if (playing) juego.despues(dt, T);
   hud(dt, peers);

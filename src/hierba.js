@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { hash } from './map.js';
 const dentro = (x, z, P) => { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) r = !r; } return r; };
+// azar de dos entradas sin rayas (hash de una combinacion lineal dejaba las matas en filas) y ruido suave
+const azar2 = (i, j, k) => { let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(k, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const suave2 = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), A = azar2(i, j, 7), B = azar2(i + 1, j, 7), C = azar2(i, j + 1, 7), D = azar2(i + 1, j + 1, 7); return A + (B - A) * a + (C - A) * b + (A - B - C + D) * a * b; };
 export class Hierba {
   constructor(scene, M, W, N = 88, paso = .38) {
     this.M = M; this.W = W; this.N = N; this.s = paso; this.q = []; this.ci = null;
@@ -19,15 +22,15 @@ export class Hierba {
   duro(x, z) { const M = this.M, ci = Math.floor((x - M.X0) / 256), cj = Math.floor((z - M.Z0) / 256); let L = this.Lk === ci * 1000 + cj ? this.L : null; if (!L) { L = this.L = []; this.Lk = ci * 1000 + cj; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const A of M.cA.get(this.ck(x + a * 256, z + b * 256)) || []) if (A.k !== 4 && A.k !== 5 && A.k !== 6 && A.k !== 8 && A.a < 60000) { const X = A.r[0].map(p => p[0]), Z = A.r[0].map(p => p[1]); L.push([Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z), A.r]); } } return L.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3] && dentro(x, z, b[4][0]) && !b[4].slice(1).some(h => dentro(x, z, h))); }
   ck(x, z) { return this.W.ck(x, z); }
   celda(i, j) {
-    const N = this.N, M = this.M, k = ((i % N) + N) % N + (((j % N) + N) % N) * N, r = hash(i * 12.71 + j * 3.93), r2 = hash(r * 91.7), r3 = hash(r2 * 37.1), x = (i + r) * this.s, z = (j + r2) * this.s, c = M.C(x, z), I = this.I; let pr = 0, h = 0, G = null;
+    const N = this.N, M = this.M, k = ((i % N) + N) % N + (((j % N) + N) % N) * N, r = azar2(i, j, 1), r2 = azar2(i, j, 2), r3 = azar2(i, j, 3), x = (i - .45 + r * 1.9) * this.s, z = (j - .45 + r2 * 1.9) * this.s, c = M.C(x + (suave2(x / 2.6, z / 2.6) - .5) * 5 + (r3 - .5) * 2, z + (suave2(z / 2.6, x / 2.6) - .5) * 5 + (r - .5) * 2), I = this.I; /* borde de cada terreno deshecho: sin cuadros */ let pr = 0, h = 0, G = null;
     if (c === 2 || c === 10) { pr = .95; h = .07 + r3 * .07; G = [.27 + r * .07, .44 + r2 * .07, .10]; } else if (c === 3) { pr = .6; h = .07 + r3 * .16; G = r < .5 ? [.42, .46, .2] : [.47, .47, .22]; } else if (c === 12) { pr = .8; h = .09 + r3 * .24; G = r < .4 ? [.36, .44, .18] : [.49, .48, .23]; }
     else if (c === 15) { pr = .5; h = .05 + r3 * .12; G = r < .6 ? [.33, .46, .15] : [.46, .47, .22]; } else if (c === 0 || c === 13) { pr = .85; h = .05 + r3 * .17; G = r < .35 ? [.38, .46, .18] : [.52, .49, .24]; } else if (c === 4 || c === 5) { pr = .25; h = .08 + r3 * .18; G = [.4, .46, .2]; }
-    h = .13 + h * 1.25; // hierba larga y pareja, sin calvas de briznas sueltas
-    const v = hash(Math.floor(x / 3.7) * 5.1 + Math.floor(z / 3.7) * 9.7); let ok = r3 < pr * (c === 2 || c === 10 ? 1 : .35 + v * 1.3);
+    h = .035 + h * .32; // hierba corta, como un cesped segado o el monte bajo
+    const v = suave2(x / 4.3, z / 4.3); /* manchas de densidad sin bordes rectos */ let ok = r3 < pr * (c === 2 || c === 10 ? 1 : .35 + v * 1.3);
     if (ok && M.sinVia?.(x, z)) ok = false;
     if (ok) { const e = M.nearRoad(x, z, 12); if (e && e.d < e.e.hw + (M.urban(x, z) ? this.W.sidewalkW(e.e.cls) + (this.W.sidewalkW(e.e.cls) ? 2.3 : .15) : .15)) ok = false; if (ok && (M.inBuilding(x, z) >= 0 || M.H(x, z) < .5 || this.duro(x, z))) ok = false; if (ok) for (const p of M.cZ.get(this.ck(x, z)) || []) if (Math.hypot(p.x - x, p.z - z) < Math.max(p.w, p.h) / 2 + 1.6) { ok = false; break; } }
     const o = this.on || (this.on = new Uint8Array(N * N)); this.nOn = (this.nOn || 0) + (ok ? 1 : 0) - o[k]; o[k] = ok ? 1 : 0; if (!ok) { I.setMatrixAt(k, this.m0); return; }
-    const w = .95 + r * .45; this.e.set((r - .5) * .3, r2 * 6.28, 0); this.m.makeRotationFromEuler(this.e); this.k.set(w * (this.ew || 1), h * (this.eh || 1), w * (this.ew || 1)); this.m.scale(this.k); this.m.setPosition(x, M.H(x, z) + .02, z); I.setMatrixAt(k, this.m); const a = I.instanceColor.array; a[k * 3] = G[0]; a[k * 3 + 1] = G[1]; a[k * 3 + 2] = G[2];
+    const w = .7 + r * .3; this.e.set((r - .5) * .3, r2 * 6.28, 0); this.m.makeRotationFromEuler(this.e); this.k.set(w * (this.ew || 1), h * (this.eh || 1), w * (this.ew || 1)); this.m.scale(this.k); this.m.setPosition(x, M.H(x, z) + .02, z); I.setMatrixAt(k, this.m); const a = I.instanceColor.array; a[k * 3] = G[0]; a[k * 3 + 1] = G[1]; a[k * 3 + 2] = G[2];
   }
   update(x, y, z, t, on, fino) {
     this.I.geometry.setDrawRange(fino ? 24 : 0, fino ? 99 : 24);
@@ -53,7 +56,7 @@ function textura() {
 export class HierbaLejos extends Hierba {
   constructor(scene, M, W, N = 128, paso = 1.1) {
     super(scene, M, W, N, paso);
-    this.ew = 1.7; this.eh = 1.7; // cada impostor representa un corro de briznas
+    this.ew = 1.4; this.eh = 1.3; // cada impostor representa un corro de briznas
     const g = new THREE.BufferGeometry(), p = [], uv = [], idx = [];
     for (const a of [0, Math.PI / 2]) {
       const k = p.length / 3, x = Math.cos(a) * .5, z = Math.sin(a) * .5;

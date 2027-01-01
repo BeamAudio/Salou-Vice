@@ -26,9 +26,9 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
   function fuerzas(dt, suelo) {
     const q = cuerpo.rotation(), c = cuerpo.translation(), com = cuerpo.worldCom(), lin = cuerpo.linvel(), ang = cuerpo.angvel();
     const delante = rota(q, { x: 0, y: 0, z: 1 }), arriba = rota(q, { x: 0, y: 1, z: 0 }), vel = punto(lin, delante);
-    const tope = .6 / (1 + Math.abs(vel) / 14); // a mas velocidad, menos angulo de rueda
-    volante += Math.max(-3 * dt, Math.min(3 * dt, mandos.giro * tope - volante));
-    const m4 = masa / 4, k = m4 * G / (REPOSO * .5), amort = 2 * Math.sqrt(k * m4) * .26; // blanda y rebotona
+    const tope = .55 / (1 + Math.abs(vel) / 11); // a mas velocidad, menos angulo de rueda
+    volante += Math.max(-1.8 * dt, Math.min(1.8 * dt, mandos.giro * tope - volante));
+    const m4 = masa / 4, k = m4 * G / (REPOSO * .5), amort = 2 * Math.sqrt(k * m4) * .34; // blanda y rebotona
     for (const r of ruedas) {
       const eje = suma(c, rota(q, r.local)), piso = suelo(eje.x, eje.z, eje.y);
       const comp = piso + RUEDA + REPOSO - eje.y;
@@ -50,7 +50,7 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
       }
       fl -= vl * m4 * .03 + (mandos.gas || mandos.freno ? 0 : Math.max(-1, Math.min(1, vl * 2)) * m4 * .5);
       let ft = -vt * m4 * 7; // goma blanda: cede un poco antes de agarrar; el neumatico se opone a irse de lado
-      const limite = agarre * 1.3 * fn * (mandos.mano && !r.delantera ? .35 : 1), total = Math.hypot(fl, ft);
+      const limite = agarre * 1.15 * fn * (mandos.mano && !r.delantera ? .35 : 1), total = Math.hypot(fl, ft);
       if (total > limite) { fl *= limite / total; ft *= limite / total; }
       // la fuerza lateral se aplica algo por encima del suelo: el coche balancea sin volcar a la primera
       cuerpo.applyImpulseAtPoint({ x: rx * fl * dt, y: 0, z: rz * fl * dt }, { x: contacto.x, y: contacto.y + .25, z: contacto.z }, true);

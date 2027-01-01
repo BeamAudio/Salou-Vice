@@ -31,7 +31,7 @@ export function creaMoto(R, world, o) {
   function fuerzas(dt, suelo) {
     const delante = b.eje({ x: 0, y: 0, z: 1 }), arriba = b.eje({ x: 0, y: 1, z: 0 }), vel = punto(b.cuerpo.linvel(), delante);
     const tope = .65 / (1 + Math.abs(vel) / 7);
-    volante += lim(mandos.giro * tope - volante, 3.5 * dt);
+    volante += lim(mandos.giro * tope - volante, 2 * dt);
     const m2 = masa / 2, k = m2 * G / .15, amort = 2 * Math.sqrt(k * m2) * .28;
     let apoyo = 0;
     for (const d of [1, -1]) {

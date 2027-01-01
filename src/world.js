@@ -272,7 +272,7 @@ export class World {
       const { T, uv } = TX.rotulos(G.rot, window.SV_TEX > 300 ? 72 : 52), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });
       const m = new THREE.MeshLambertMaterial({ map: T, emissive: 0xffffff, emissiveMap: T, emissiveIntensity: this.uNight.value * .75, side: THREE.DoubleSide }), me = g.mesh(m); me.userData.rot = m; this.rotM.add(m); group.add(me);
     }
-    const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond']);
+    const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond', 'plat3', 'magn3', 'leaf3', 'deep3', 'olive3', 'pine3']);
     const manada = (geo, mat, l, sh, tono) => {
       const im = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); o.scale.set(v[4], v[5], v[6]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tono) { const a = hash(v[0] * 3.3 + v[2]), b = hash(v[0] + v[2] * 5.1); im.setColorAt(i, _tc.setRGB(.82 + a * .3, .86 + b * .22, .78 + a * .2)); } });
       im.userData.t = l.t; im.castShadow = sh; im.receiveShadow = false; im.computeBoundingSphere(); return im;

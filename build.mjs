@@ -10,6 +10,7 @@ const r = await esbuild.build(opciones);
 const ligero = { name: 'fotos-ligeras', setup(b) { b.onResolve({ filter: /fotos_datos\.js$/ }, a => ({ path: a.resolveDir + '/fotos_datos_lite.js' })); } };
 const rl = fs.existsSync('src/fotos_datos_lite.js') ? await esbuild.build({ ...opciones, plugins: [ligero] }) : r;
 const monta = (bundle, mosaico) => fs.readFileSync('src/index.html', 'utf8')
+  .replace('/*PORTADA*/', () => fs.readFileSync('data/portada.jpg').toString('base64'))
   .replace('/*MOSAICO*/', () => b91(fs.readFileSync('data/' + mosaico)))
   .replace('/*MAP*/', () => b91(fs.readFileSync('data/map.bin.gz')))
   .replace('/*LOOK*/', () => b91(fs.readFileSync('data/look.bin.gz')))

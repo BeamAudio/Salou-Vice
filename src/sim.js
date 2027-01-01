@@ -1,3 +1,4 @@
+import { limiteDe, crucero } from './limite.js';
 import { creaAndante } from './fisica/paso.js';
 import { CARRIL } from './carril.js';
 import { azar } from './core/semilla.js';
@@ -76,7 +77,7 @@ export class Sim {
     return null;
   }
   // ---- fisica: el coche del jugador. Los mandos van al cuerpo rigido; posicion e inclinacion salen de el
-  conducirFisico(inp) {
+  conducirFisico(inp, dt = 1 / 60) {
     const p = this.p, v = p.veh, M = this.M;
     if (v.fis && Math.hypot(p.x - v.visto.x, p.z - v.visto.z) > 3) { this.fis.quitaCoche(v.fis); v.fis = null; } // teletransporte o reaparicion
     if (!v.fis) { v.fis = this.fis.coche(v.kind === 'boat' && v.type === 'moto' ? 'acuatica' : v.type, p.x, p.z, p.h, p.v || 0, p.y); v.seco = { x: p.x, z: p.z }; if (p.mode === 'plane') v.fis.potencia = p.thr || 0; }
@@ -94,7 +95,17 @@ export class Sim {
     }
     v.visto = { x: p.x, z: p.z };
     const m = v.fis.mandos;
-    m.gas = Math.max(inp.gas ? 1 : 0, inp.y > .3 ? inp.y : 0); m.freno = Math.max(inp.brake ? 1 : 0, inp.y < -.5 ? 1 : 0);
+    let gas = Math.max(inp.gas ? 1 : 0, inp.y > .3 ? inp.y : 0), freno = Math.max(inp.brake ? 1 : 0, inp.y < -.5 ? 1 : 0);
+    // crucero al limite de la via: va solo; frenar (o subir a un avion) lo quita
+    this.limite = null;
+    if (p.mode === 'car' && !v.viaje && v.type !== 'kart') {
+      const r = M.nearRoad(p.x, p.z, 14, e => e.cls < 10); this.limite = r ? limiteDe(r.e.cls, M.urban(p.x, p.z)) : this.ultimoLimite || 30; this.ultimoLimite = this.limite;
+      if (this.crucero && freno) this.crucero = false;
+      if (this.crucero && !gas) ({ gas, freno } = crucero(p.v, this.limite / 3.6)); else if (this.crucero && p.v > this.limite / 3.6) gas = 0;
+    }
+    // los pedales entran poco a poco (una tecla es todo o nada): sin tirones al arrancar ni frenazos secos
+    const hacia = (a, b, sube) => a + Math.max(-6 * dt, Math.min(sube * dt, b - a));
+    v.pedal = hacia(v.pedal || 0, gas, 1.4); v.pisa = hacia(v.pisa || 0, freno, 2.6); m.gas = v.pedal; m.freno = v.pisa;
     if (p.mode === 'plane') { m.gas = inp.gas ? 1 : 0; m.freno = inp.brake ? 1 : 0; m.cabeceo = inp.y; } // palanca: adelante baja el morro
     m.giro = -inp.x; m.mano = !!inp.jump;
     // motos y patinetes de otros no tienen cuerpo: si se les embiste, se quedan parados
@@ -379,7 +390,7 @@ export class Sim {
       p.vy -= 16 * dt; p.y += p.vy * dt;
       if (p.y <= gy) { p.y = gy; p.vy = 0; }
     } else if (p.veh && this.fis && this.fis.admite(p.veh.type)) {
-      this.conducirFisico(inp);
+      this.conducirFisico(inp, dt);
     } else if (p.mode === 'car' || p.mode === 'boat') {
       const boat = p.mode === 'boat';
       const gas = Math.max(inp.gas ? 1 : 0, inp.y > .3 ? inp.y : 0), brk = Math.max(inp.brake ? 1 : 0, inp.y < -.5 ? 1 : 0);

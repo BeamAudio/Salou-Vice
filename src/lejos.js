@@ -13,31 +13,53 @@ export function mosaico(M) {
   return { uMos, uMosR, uHay };
 }
 
-// ---- impostores: una foto de cada especie, en un plano que siempre mira a la camara
+// ---- impostores octaedricos: de cada especie, 8x8 fotos repartidas por la media esfera (octaedro aplanado). Al
+// dibujar se mezclan las tres mas cercanas a la direccion desde la que se mira, asi el arbol lejano cambia al rodearlo
+const N = 8;
 export function creaImpostores(renderer, veg, prop) {
   const hechos = new Map(), luzU = { value: new THREE.Color(1, 1, 1) };
+  const LADO = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4 ? 96 : 128;
   function foto(t, partes) {
     const escena = new THREE.Scene(), g = new THREE.Group();
     for (const [geo, m] of partes) g.add(new THREE.Mesh(geo, m ? veg.mats[m] : prop));
     escena.add(g, new THREE.HemisphereLight('#dfeaff', '#6a6048', 1.5)); const sol = new THREE.DirectionalLight('#fff2dc', 2.2); sol.position.set(.5, .8, 1); escena.add(sol);
-    const b = new THREE.Box3().setFromObject(g), ancho = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) * 2, alto = b.max.y;
-    const cam = new THREE.OrthographicCamera(-ancho / 2, ancho / 2, alto, 0, .1, 100); cam.position.set(0, 0, 40);
-    const rt = new THREE.WebGLRenderTarget(256, 256, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const b = new THREE.Box3().setFromObject(g), cy = (b.max.y + Math.max(0, b.min.y)) / 2, R = Math.hypot(Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z), b.max.y - cy);
+    const cam = new THREE.OrthographicCamera(-R, R, R, -R, .1, 200), lado = LADO * N;
+    const rt = new THREE.WebGLRenderTarget(lado, lado, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const antes = renderer.getRenderTarget(), color = renderer.getClearColor(new THREE.Color()), a = renderer.getClearAlpha(), tono = renderer.toneMapping;
-    const horno = HORNO.hArea.value.w; HORNO.hArea.value.w = 0; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.setClearColor('#35451f', 0); renderer.clear(); renderer.render(escena, cam);
+    const horno = HORNO.hArea.value.w; HORNO.hArea.value.w = 0; renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor('#35451f', 0);
+    renderer.initRenderTarget(rt); rt.scissorTest = true; rt.texture.generateMipmaps = false;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const ex = i / (N - 1) * 2 - 1, ey = j / (N - 1) * 2 - 1, x = (ex + ey) / 2, z = (ex - ey) / 2, d = new THREE.Vector3(x, Math.max(0, 1 - Math.abs(x) - Math.abs(z)), z).normalize();
+      cam.position.set(d.x * 60, cy + d.y * 60, d.z * 60); cam.up.set(0, d.y > .999 ? 0 : 1, d.y > .999 ? -1 : 0); cam.lookAt(0, cy, 0);
+      rt.viewport.set(i * LADO, j * LADO, LADO, LADO); rt.scissor.set(i * LADO, j * LADO, LADO, LADO);
+      if (i === N - 1 && j === N - 1) rt.texture.generateMipmaps = true; // los niveles reducidos se calculan una sola vez
+      renderer.setRenderTarget(rt); renderer.clear(); renderer.render(escena, cam);
+    }
     renderer.setRenderTarget(antes); renderer.setClearColor(color, a); renderer.toneMapping = tono; HORNO.hArea.value.w = horno;
-    const geo = new THREE.PlaneGeometry(ancho, alto).translate(0, alto / 2, 0);
-    const m = new THREE.MeshBasicMaterial({ map: rt.texture, alphaTest: .42, side: THREE.DoubleSide });
+    const geo = new THREE.PlaneGeometry(2, 2);
+    const m = new THREE.MeshBasicMaterial({ map: rt.texture, alphaTest: .4, alphaToCoverage: true });
     m.onBeforeCompile = s => {
-      s.uniforms.uLuz = luzU;
-      // el plano gira sobre su eje para mirar a la camara, conservando el tamaño de cada arbol
-      s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `vec4 base=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.); vec2 haciaC=normalize(cameraPosition.xz-base.xz);
-        float ex=length(instanceMatrix[0].xyz), ey=length(instanceMatrix[1].xyz);
-        vec4 wp=vec4(base.xyz+vec3(haciaC.y,0.,-haciaC.x)*position.x*ex+vec3(0.,position.y*ey,0.),1.);
+      s.uniforms.uLuz = luzU; s.uniforms.uCy = { value: cy }; s.uniforms.uR = { value: R };
+      s.vertexShader = 'uniform float uCy, uR; varying vec2 vQ; varying vec2 vG;\n' + s.vertexShader.replace('#include <project_vertex>', `vec4 base=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+        float ex=length(instanceMatrix[0].xyz), ey=length(instanceMatrix[1].xyz); vec2 giro=vec2(instanceMatrix[0].x,instanceMatrix[0].z)/ex; // coseno, -seno
+        vec3 w=cameraPosition-(base.xyz+vec3(0.,uCy*ey,0.));
+        vec3 d=normalize(vec3((w.x*giro.x+w.z*giro.y)/ex, w.y/ey, (-w.x*giro.y+w.z*giro.x)/ex)); d.y=max(d.y,0.); d=normalize(d);
+        vec2 t=d.xz/(abs(d.x)+d.y+abs(d.z)); vG=(vec2(t.x+t.y,t.x-t.y)*.5+.5)*${N - 1}.;
+        vec3 der=normalize(cross(vec3(0.,1.,0.),d)+vec3(1e-4,0.,0.)), arr=cross(d,der);
+        vec3 l=(der*position.x+arr*position.y)*uR; l=vec3(l.x*ex, l.y*ey, l.z*ex);
+        vec4 wp=vec4(base.xyz+vec3(l.x*giro.x-l.z*giro.y, uCy*ey+l.y, l.x*giro.y+l.z*giro.x),1.);
+        vQ=position.xy*.5+.5;
         vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`);
-      s.fragmentShader = 'uniform vec3 uLuz;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb*=uLuz;');
+      s.fragmentShader = 'uniform vec3 uLuz; varying vec2 vQ; varying vec2 vG;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+        vec2 i0=min(floor(vG),vec2(${N - 2}.)), f=vG-i0; bool arriba=f.x+f.y>1.;
+        vec2 fa=arriba?i0+1.:i0; vec3 p=arriba?vec3(f.x+f.y-1.,1.-f.y,1.-f.x):vec3(1.-f.x-f.y,f.x,f.y);
+        vec2 q=clamp(vQ,.008,.992);
+        vec4 A=texture2D(map,(fa+q)/${N}.), B=texture2D(map,(i0+vec2(1.,0.)+q)/${N}.), C=texture2D(map,(i0+vec2(0.,1.)+q)/${N}.);
+        vec3 k=p*vec3(A.a,B.a,C.a); float al=k.x+k.y+k.z;
+        diffuseColor*=vec4((A.rgb*k.x+B.rgb*k.y+C.rgb*k.z)/max(al,1e-4)*uLuz, al);`);
     };
-    m.customProgramCacheKey = () => 'impostor';
+    m.customProgramCacheKey = () => 'octa';
     return { geo, m };
   }
   return { luz: luzU, de(t, partes) {
