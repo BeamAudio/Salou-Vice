@@ -60,7 +60,7 @@ export function creaImpostores(renderer, veg, prop, sol = { value: new THREE.Vec
         // al encoger, los mapas de bits pequenos pierden hojas y el bosque clarea: se compensa para que la copa siga llena
         float nivel=log2(max(fwidth(vQ.x)*uLadoI,1.)); al*=1.+nivel*.42;
         // volumen: la copa se ilumina como una masa redonda, con la cara de sombra mas fria y cada arbol de un tono
-        vec2 c0=vQ*2.-1.; vec3 nn=normalize(vDer*c0.x+(vArr*.55+vec3(0.,.45,0.))*c0.y+vD*sqrt(max(0.,1.-dot(c0,c0)*.8))); float so=dot(nn,uSol); vec3 tono=mix(vec3(.56,.66,.74),vec3(1.20,1.13,.98),smoothstep(-.35,.75,so))*mix(.80,1.14,vAz)*mix(vec3(1.06,1.,.84),vec3(.92,1.,1.02),fract(vAz*7.3)); tono*=.74+.26*smoothstep(-.9,.3,c0.y);
+        vec2 c0=vQ*2.-1.; vec3 nn=normalize(vDer*c0.x+(vArr*.55+vec3(0.,.45,0.))*c0.y+vD*sqrt(max(0.,1.-dot(c0,c0)*.8))); float so=dot(nn,uSol); vec3 tono=mix(vec3(.86,.92,.98),vec3(1.16,1.11,1.0),smoothstep(-.35,.75,so))*mix(.90,1.12,vAz)*mix(vec3(1.06,1.,.84),vec3(.92,1.,1.02),fract(vAz*7.3)); tono*=.90+.10*smoothstep(-.9,.3,c0.y);
         diffuseColor*=vec4((A.rgb*k.x+B.rgb*k.y+C.rgb*k.z)/max(al/(1.+nivel*.42),1e-4)*uLuz*tono, al);`);
     };
     m.customProgramCacheKey = () => 'octa7';

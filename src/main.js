@@ -692,7 +692,7 @@ function quadro(now) {
   W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60, p.mode === 'plane' && p.y > 25); // presupuesto de milisegundos por fotograma
   const peers = updateRemote(dt);
   voz.update(dt, peers);
-  { const a = sim.agarre.activo || (sim.forcejeo.activo?.fase === 'suelo' ? sim.forcejeo.activo : null), e = $('forcejeo'); if (e.classList.contains('hide') !== !a) e.classList.toggle('hide', !a);
+  { const a = sim.agarre.activo || (sim.forcejeo.activo?.fase === 'suelo' ? sim.forcejeo.activo : null) || sim.disco, e = $('forcejeo'); if (e.classList.contains('hide') !== !a) e.classList.toggle('hide', !a);
     if (a) { const t = a.enCoche ? '¡Te están sacando del coche! Acelera' : touch ? '¡Te agarran! Toca Saltar muchas veces' : '¡Te agarran! Pulsa Espacio muchas veces'; if (e.firstChild.textContent !== t) e.firstChild.textContent = t; e.lastChild.style.width = Math.round((a.enCoche ? 0 : Math.min(1, a.fuerza)) * 100) + '%'; } }
   if (juego.dentro) { // dentro de casa o de una discoteca se dibuja esa sala y no la calle
     const sala = juego.pinta(dt, T, inp, peers);
@@ -878,7 +878,7 @@ function play() {
 $('form').addEventListener('submit', e => { e.preventDefault(); play(); });
 function boot(data) {
   // el motor de fisica tarda un momento en arrancar; hasta entonces coches y gente se mueven como antes
-  RAPIER.init().then(() => { sim.fis = creaMotor(RAPIER, M, (x, z) => W.near(x, z), (x, z, ya) => W.groundY(x, z, null, ya)); }, e => console.warn('sin fisica: ' + e.message));
+  RAPIER.init().then(() => { sim.R = RAPIER; sim.fis = creaMotor(RAPIER, M, (x, z) => W.near(x, z), (x, z, ya) => W.groundY(x, z, null, ya)); }, e => console.warn('sin fisica: ' + e.message));
   if (data.pos) { sim.teleport(data.pos[0], data.pos[1]); me.kills = data.k | 0; camYaw = p.h; } else empieza(start);
    setQuality(quality); W.update(p.x, p.z, 999); sim.populate();
   const empiezaYa = () => { if (empiezaYa.ya) return; empiezaYa.ya = true; const c = $('carga'); $('loading').remove(); c.classList.add('fuera'); setTimeout(() => c.remove(), 700); $('go').disabled = false;

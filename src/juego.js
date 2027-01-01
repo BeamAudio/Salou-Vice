@@ -35,6 +35,10 @@ import { creaEconomia } from './economia.js';
 import { fotofachadas, AUTORES } from './fotofachada.js';
 import { part } from './models.js';
 import { angDiff } from './sim.js';
+import { creaDentro, baile } from './dentro.js';
+import { creaAndante } from './fisica/paso.js';
+import { creaPosado } from './fisica/subirse.js';
+import { stride } from './people.js';
 import { metros } from './gps.js';
 import { PROPIAS, TIENDA, COCINA, CARTA, BEBIDAS } from './juego_datos.js';
 const $ = id => document.getElementById(id), rnd = () => azar.flujo('juego')(), TAU = Math.PI * 2;
@@ -162,10 +166,12 @@ export function creaJuego(x) {
   function cambiaSala(clave) { // de una sala a otra del mismo local
     funde(() => {
       if (!dentro) return; const S = local_(clave, dentro.lugar, 'disco'), e = S.desde;
-      dentro.sala = S; dentro.q = { x: e.x, z: e.z, h: e.h, v: 0, phase: 0 }; dentro.baila = false; estilo = S.estilo; sim.crowd.mueve(S.s); vista.yaw = e.h; vista.pitch = .2;
+      dentro.vivos?.cierra(); dentro.vivos = null; dentro.sala = S; dentro.q = { x: e.x, z: e.z, h: e.h, v: 0, phase: 0 }; dentro.baila = false; estilo = S.estilo; sim.crowd.mueve(S.s); vista.yaw = e.h; vista.pitch = .2;
     });
   }
+  let veto = 0; const yoPose = creaPosado(); let yoAnda = null; const otros = new Map();
   function entra(lugar, tipo) {
+    if (tipo === 'disco' && Date.now() < veto) return toast('El portero no te deja entrar todavía');
     funde(() => {
       const S = local_(tipo === 'casa' ? 'casa' : lugar.n === 'Tropical Salou' ? 'main' : lugar.n, lugar, tipo);
       dentro = { sala: S, tipo, lugar, q: { x: S.entrada.x, z: S.entrada.z, h: S.entrada.h, v: 0, phase: 0 }, baila: false };
@@ -175,7 +181,7 @@ export function creaJuego(x) {
   }
   function sal() {
     if (!dentro) return;
-    const q = dentro.lugar; sim.crowd.mueve(scene); dentro = null; document.body.classList.remove('dentro');
+    const q = dentro.lugar; dentro.vivos?.cierra(); sim.disco = null; sim.crowd.mueve(scene); dentro = null; document.body.classList.remove('dentro');
     enLaPuerta(q); vista.pitch = .18; gps.faro.visible = !!gps.dest;
   }
   function enLaPuerta(q) { // en la acera junto a la puerta, mirando calle abajo: ni pegado a ella ni con la camara dentro
@@ -467,14 +473,26 @@ export function creaJuego(x) {
     // ---------------------------------------- dentro de un local
     pinta(dt, T, inp, pares) {
       const S = dentro.sala, q = dentro.q;
-      andaDentro(S, q, dt, inp, vista.yaw, angDiff);
+      // empujones y agarrones te mueven; mientras te zarandean no andas
+      if (q.empuje) { q.x += q.empuje[0] * dt; q.z += q.empuje[1] * dt; if (!(q.aturdido > 0)) q.empuje = null; } q.aturdido = Math.max(0, (q.aturdido || 0) - dt);
+      andaDentro(S, q, dt, q.aturdido > 0 ? { ...inp, x: 0, y: 0 } : inp, vista.yaw, angDiff);
       if (q.v > .3) dentro.baila = false;
       const golpe = musica && dentro.tipo === 'disco' ? musica.golpe(T) : T * 2; S.anima(dt, T, golpe);
+      if (!dentro.vivos && sim.R && S.gente.length) dentro.vivos = creaDentro(sim.R, S, { hora: sim.hora ?? 23, avisa: m => toast(m), echar: m => { dentro.echado = m; }, dice: (g, m) => toast('«' + m + '»') });
+      dentro.vivos?.paso(Math.min(dt, .05), q, golpe, inp); sim.disco = dentro.vivos?.agarre || null;
       const C = sim.crowd; C.begin(q.x, q.z);
-      if (vista.modo !== 2) C.add(q.x, 0, q.z, q.h, q.phase, q.v, p.look, 0, 0, 0, 0, 0, dentro.baila ? golpe : null, false, '', false, p.estilo || null);
-      for (const n of S.gente) C.add(n.x, n.y || 0, n.z, n.h, 0, 0, n.look, 0, 0, 0, 0, 0, n.baila ? golpe + n.fase : null);
-      for (const o of pares) if (o.dentro === S.clave) C.add(o.ix, 0, o.iz, o.ih, o.iphase, o.iv, o.look, 0, 0, 0, 0, 0, o.baila ? golpe : null, false, '', false, o.estilo || null);
+      if (vista.modo !== 2) {
+        if (dentro.baila && q.v < .3) { yoPose.posa(baile(1, golpe, 0), { x: q.x, y: 0, z: q.z, h: q.h }); C.muneco(yoPose, p.look, 0, p.estilo || null); }
+        else { yoAnda ||= creaAndante(p.look || 1); yoAnda.actualiza(Math.min(dt, .05), { x: q.x, z: q.z, h: q.h, v: q.v, susto: sim.disco ? 1 : 0 }, () => 0); C.muneco(yoAnda, p.look, 0, p.estilo || null); }
+      }
+      if (dentro.vivos) dentro.vivos.dibuja(C); else for (const n of S.gente) C.add(n.x, n.y || 0, n.z, n.h, 0, 0, n.look, 0, 0, 0, 0, 0, n.baila ? golpe + n.fase : null);
+      for (const o of pares) if (o.dentro === S.clave) { // otros jugadores: tambien andan y bailan con su cuerpo
+        let c = otros.get(o); if (!c) otros.set(o, c = { anda: creaAndante(o.look || 1), pose: creaPosado() });
+        if (o.baila && (o.iv || 0) < .3) { c.pose.posa(baile(1, golpe, .5), { x: o.ix, y: 0, z: o.iz, h: o.ih }); C.muneco(c.pose, o.look, 0, o.estilo || null); }
+        else { c.anda.actualiza(Math.min(dt, .05), { x: o.ix, z: o.iz, h: o.ih, v: o.iv || 0 }, () => 0); C.muneco(c.anda, o.look, 0, o.estilo || null); }
+      }
       C.end(); miraDentro(S, camera, q, vista.yaw, vista.pitch, vista.modo === 2);
+      if (dentro.echado) { const m = dentro.echado, esc = S.s; veto = Date.now() + 60000; dentro.echado = null; toast(m); sal(); return esc; }
       return S.s;
     },
     red() { return { ...aventura.red(), ...(dentro ? { in: dentro.sala.clave.slice(0, 40), ix: +dentro.q.x.toFixed(2), iz: +dentro.q.z.toFixed(2), ih: +dentro.q.h.toFixed(2), bl: dentro.baila ? 1 : 0 } : null) }; },
