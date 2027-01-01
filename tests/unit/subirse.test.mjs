@@ -26,3 +26,8 @@ test('subir es continuo, acaba sentado dentro y con la puerta cerrada, y nadie a
     if (PLAZAS[t].coche) { assert.equal(objetivos(t, k, 1).puerta, 0); assert.ok(abre > .98); assert.ok(antes.cabeza.y + .12 < techo[t], `${t} ${k} cabeza ${antes.cabeza.y + .12}`); for (const n of ['pecho', 'cabeza', 'musloI', 'musloD', 'piernaI', 'piernaD', 'anteI', 'anteD']) assert.ok(Math.abs(antes[n].x) < MEDIDA[t][0] - .1, `${t} ${k} ${n} fuera ${antes[n].x}`); }
   });
 });
+test('una puerta golpeada se balancea, no atraviesa la carroceria ni se pasa de su tope, y acaba en calma', async () => {
+  const { bisagra } = await import('../../src/sueltas.js'); const d = { a: .12, w: 6 }; let max = 0, tope = 0;
+  for (let i = 0; i < 600; i++) { const g = bisagra(d, 1, 0, i < 60 ? -12 : 0, 8, 1 / 60); max = Math.max(max, d.a); tope = Math.max(tope, g); assert.ok(d.a >= .05 && d.a <= 1.15); }
+  assert.ok(max > .6, 'un frenazo la abre'); assert.ok(Math.abs(d.w) < .6); assert.ok(tope > 0);
+});

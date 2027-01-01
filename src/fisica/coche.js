@@ -11,7 +11,7 @@ const RUEDA = .33, REPOSO = .32, G = 9.81;
 
 export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
   const [masa, ax, ay, az, motor, punta, freno, agarre] = VEHICULOS[tipo] || VEHICULOS.sedan;
-  const alturaCentro = RUEDA + REPOSO * .65; // centro de masas sobre el suelo en reposo
+  const alturaCentro = RUEDA + REPOSO * .5; // centro sobre el suelo con los muelles ya en equilibrio: al aparecer ni cae ni bota
   const cuerpo = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + alturaCentro, z).setRotation(qy(h))
     .setLinvel(Math.sin(h) * v, 0, Math.cos(h) * v).setAngularDamping(.6).setCanSleep(false).setCcdEnabled(true));
   // caja de la carroceria por encima de las ruedas; la masa se pone baja, como en un coche de verdad
@@ -21,10 +21,10 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
   world.createCollider(colision, cuerpo);
   const ruedas = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([l, d]) => ({ local: { x: l * ax * .85, y: 0, z: d * az * .68 }, delantera: d > 0, suelo: false }));
   const mandos = { gas: 0, freno: 0, giro: 0, mano: false }; // giro: -1..1, positivo gira hacia +h
-  let volante = 0;
+  let volante = 0, salta = 0;
 
   function fuerzas(dt, suelo) {
-    { const v = cuerpo.linvel(); if (v.y > 2.5) cuerpo.setLinvel({ x: v.x, y: 2.5, z: v.z }, true); const w = cuerpo.angvel(), m = Math.hypot(w.x, w.z); if (m > 2.5) cuerpo.setAngvel({ x: w.x * 2.5 / m, y: w.y, z: w.z * 2.5 / m }, true); } // un golpe no lanza un coche por los aires ni lo hace girar como una peonza
+    { const v = cuerpo.linvel(); if ((salta -= dt) > 0) { /* una explosion si lo lanza */ } else if (v.y > 2.5) cuerpo.setLinvel({ x: v.x, y: 2.5, z: v.z }, true); const w = cuerpo.angvel(), m = Math.hypot(w.x, w.z); if (m > 2.5) cuerpo.setAngvel({ x: w.x * 2.5 / m, y: w.y, z: w.z * 2.5 / m }, true); } // un golpe no lanza un coche por los aires ni lo hace girar como una peonza
     const q = cuerpo.rotation(), c = cuerpo.translation(), com = cuerpo.worldCom(), lin = cuerpo.linvel(), ang = cuerpo.angvel();
     const delante = rota(q, { x: 0, y: 0, z: 1 }), arriba = rota(q, { x: 0, y: 1, z: 0 }), vel = punto(lin, delante);
     const tope = .55 / (1 + Math.abs(vel) / 11); // a mas velocidad, menos angulo de rueda
@@ -76,6 +76,7 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
         roll: Math.asin(Math.max(-1, Math.min(1, lado.y))), vx: v.x, vy: v.y, vz: v.z, v: punto(v, f),
       };
     },
+    lanza(vx, vy, vz) { salta = 1.6; const v = cuerpo.linvel(); cuerpo.setLinvel({ x: v.x + vx, y: v.y + vy, z: v.z + vz }, true); cuerpo.setAngvel({ x: vz * .45, y: (vx - vz) * .2, z: -vx * .45 }, true); },
     quita() { world.removeRigidBody(cuerpo); },
   };
 }

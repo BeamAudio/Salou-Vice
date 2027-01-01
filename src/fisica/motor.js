@@ -4,6 +4,7 @@ import { creaMoto, creaBarco, creaAvion, MOTOS, BARCOS, AVIONES } from './otros.
 import { creaCoche, conduce, VEHICULOS } from './coche.js';
 import { creaMuneco } from './muneco.js';
 import { key } from '../map.js';
+import { rota } from './mat.js';
 
 const CERCA = 45, MAX_COCHES = 12, MAX_MUNECOS = 18;
 const FIJO = 0x0001ffff; // muros, postes y aparcados: no estorban a quien anda (ver GRUPO_ANDA en muneco.js)
@@ -12,7 +13,7 @@ const FIJO = 0x0001ffff; // muros, postes y aparcados: no estorban a quien anda 
 // altura(x, z, ya): la del suelo tal como se dibuja (aceras, puentes); sin ella, la del terreno
 export function creaMotor(R, M, cerca = () => [], altura = null) {
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
-  const coches = new Set(), munecos = new Set(), muros = new Map(), fijos = new Map();
+  const coches = new Set(), munecos = new Set(), piezas = new Set(), muros = new Map(), fijos = new Map();
   let cuenta = 0;
   const cache = new Map(); // la altura dibujada consulta las calles: se guarda por casillas de medio metro
   const suelo = (x, z, ya) => {
@@ -80,8 +81,16 @@ export function creaMotor(R, M, cerca = () => [], altura = null) {
       munecos.add(m); if (!o.guia) alza(o.x, o.z); return m;
     },
     quitaMuneco(m) { if (munecos.delete(m)) m.quita(); },
+    // pieza suelta (una puerta arrancada): caja con masa que choca con muros y coches, y con el suelo por sus esquinas
+    pieza({ x, y, z, q, medio, masa, vel, giro }) {
+      const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(q).setLinvel(vel.x, vel.y, vel.z).setAngvel(giro).setLinearDamping(.1).setAngularDamping(.5));
+      world.createCollider(R.ColliderDesc.cuboid(...medio.map(v => Math.max(.04, v))).setMass(masa).setFriction(.6).setRestitution(.2).setCollisionGroups(FIJO), b); b.medio = medio; b.masa_ = masa; piezas.add(b); return b;
+    },
+    quitaPieza(b) { if (piezas.delete(b)) world.removeRigidBody(b); },
     paso(dt, sueltos) {
-      if (!coches.size && !munecos.size) return;
+      if (!coches.size && !munecos.size && !piezas.size) return;
+      for (const b of piezas) { if (b.isSleeping()) continue; const c = b.translation(), q = b.rotation(), lin = b.linvel(), w = b.angvel(), piso = suelo(c.x, c.z, c.y), [mx, my, mz] = b.medio, k = b.masa_ / 4; if (c.y - piso > mx + my + mz) continue;
+        for (const i of [-1, 1]) for (const j of [-1, 1]) for (const l of [-1, 1]) { const r = rota(q, { x: i * mx, y: j * my, z: l * mz }), h = piso - c.y - r.y; if (h <= 0) continue; const vx = lin.x + w.y * r.z - w.z * r.y, vy = lin.y + w.z * r.x - w.x * r.z, vz = lin.z + w.x * r.y - w.y * r.x; b.applyImpulseAtPoint({ x: -vx * k * 4 * dt, y: Math.max(0, (h * 260 - vy * 14) * k * dt), z: -vz * k * 4 * dt }, { x: c.x + r.x, y: c.y + r.y, z: c.z + r.z }, true); } }
       if (cuenta++ % 15 === 0) {
         const sitios = [...[...coches].map(c => c.cuerpo.translation()), ...[...munecos].filter(m => !m.guiado).map(m => m.posicion())];
         for (const s of sitios) alza(s.x, s.z);

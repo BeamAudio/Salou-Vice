@@ -1,4 +1,5 @@
 // Modelos propios: barcos, mobiliario urbano y personas (los vehiculos estan en flota.js)
+import { ROCAS, geoRoca } from './world/rocas.js';
 import * as THREE from 'three';
 import { mueblesEje } from './ejes.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -42,14 +43,15 @@ const boatCache = {};
 export function boatGeo(type) {
   if (boatCache[type]) return boatCache[type];
   const L = [];
-  if (type === 'lancha') L.push(hull(6, 2.3, 1, '#f4f6f8'), hull(6.05, 2.36, .22, '#c3362b'), part(Box(2.6, .1, 1.7), '#b08a5a', -1, .7, 0), part(Box(.12, .55, 1.6), '#2b4a63', .7, .95, 0, 0, 0, -.5), part(Box(.6, .6, .5), '#2a2d31', -3.1, .5, 0));
-  if (type === 'velero') L.push(hull(8, 2.6, 1.1, '#f7f7f4'), hull(8.05, 2.66, .2, '#1f4f7d'), part(Box(2.4, .5, 1.5), '#e6e2d8', -1, 1, 0), part(Cyl(.07, .09, 10), '#c8ccd0', .4, 5.6, 0), part(Cone(1.6, 8, 3), '#fbfaf2', -.75, 6, 0, 0, 0, 0, 1, 1, .04), part(Box(3.4, .1, .1), '#c8ccd0', -1.2, 1.9, 0));
+  if (type === 'lancha') L.push(part(Box(.42, .42, .5), '#e9e4d8', -.1, .96, 0), part(Box(.1, .5, .5), '#e9e4d8', -.36, 1.3, 0), part(Box(.46, .4, 1.6), '#e9e4d8', -1.6, .95, 0), part(Box(.1, .45, 1.6), '#e9e4d8', -1.86, 1.25, 0), hull(6, 2.3, 1, '#f4f6f8'), hull(6.05, 2.36, .22, '#c3362b'), part(Box(2.6, .1, 1.7), '#b08a5a', -1, .7, 0), part(Box(.12, .55, 1.6), '#2b4a63', .7, .95, 0, 0, 0, -.5), part(Box(.6, .6, .5), '#2a2d31', -3.1, .5, 0));
+  if (type === 'velero') L.push(part(Box(.5, .3, 2), '#b08a5a', -2.8, 1.22, 0), hull(8, 2.6, 1.1, '#f7f7f4'), hull(8.05, 2.66, .2, '#1f4f7d'), part(Box(2.4, .5, 1.5), '#e6e2d8', -1, 1, 0), part(Cyl(.07, .09, 10), '#c8ccd0', .4, 5.6, 0), part(Cone(1.6, 8, 3), '#fbfaf2', -.75, 6, 0, 0, 0, 0, 1, 1, .04), part(Box(3.4, .1, .1), '#c8ccd0', -1.2, 1.9, 0));
   if (type === 'golondrina') { L.push(hull(18, 5.6, 2, '#1d5c8f'), hull(18.1, 5.7, .35, '#f2f2ee'), part(Box(11, .15, 4.8), '#d8d4c8', -2, 1.7, 0), part(Box(11.5, .2, 5), '#f4f4f0', -2, 4, 0), part(Box(2.6, 2, 3.4), '#f4f4f0', 3.6, 2.6, 0), part(Box(.1, .9, 3), '#27404f', 4.95, 3, 0)); for (let x = -7; x <= 3; x += 2) for (const z of [-2.3, 2.3]) L.push(part(Cyl(.07, .07, 2.3, 6), '#ddd', x, 2.9, z)); }
   if (type === 'moto') L.push(hull(2.8, 1.1, .7, '#e3511f'), part(Box(1.3, .35, .45), '#202327', -.4, .55, 0), part(Box(.25, .6, .25), '#e3511f', .5, .75, 0), part(Box(.1, .1, .8), '#202327', .5, 1.05, 0));
   const g = merge(L); g.rotateY(-Math.PI / 2); return boatCache[type] = g;
 }
 export function props() {
   const P = {};
+  ROCAS.forEach((n, i) => { P[n] = geoRoca(i + 1, i > 2); });
   { // palmera
     const L = []; let x = 0;
     for (let i = 0; i < 6; i++) { x = (i / 6) ** 2 * .7; L.push(part(Cyl(.16 - i * .008, .19 - i * .008, 1.26, 5), i % 2 ? '#8a6a48' : '#7a5c3e', x, .6 + i * 1.2, 0, 0, 0, -i * .032)); }

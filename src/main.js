@@ -420,7 +420,7 @@ function updateRemote(dt) {
     // de pasajero en el coche de alguien, y avance al subir o bajar
     q.pa = Array.isArray(s.pa) && typeof s.pa[0] === 'string' && s.pa[1] > 0 && s.pa[1] < 5 && q.m === 0 && !q.dentro ? [s.pa[0], s.pa[1] | 0] : null;
     if (Number.isFinite(s.sb)) { const u = Math.max(0, Math.min(1, s.sb)); q.sb = q.sb === undefined ? u : q.sb + (u - q.sb) * Math.min(1, dt * 12); } else q.sb = undefined;
-    sim.ajenos.set(id, { q, mesh: kind === 'car' ? r.mesh : null });
+    sim.ajenos.set(id, { q, mesh: kind === 'car' || kind === 'boat' ? r.mesh : null });
     siniestros.compartido.recibe(id, s, kind === 'car' ? r.mesh : null, dt);
     if (aqui) { r.tag.position.set(q.ix, 2.25, q.iz); r.tag.scale.set(1.3, .29, 1); r.tag.visible = true; }
     else { r.tag.position.set(q.x, q.y + (q.m && !(q.m === 1 && esMoto(vt)) ? (vt === 'bus' ? 4.3 : 3.2) : 2.5), q.z); r.tag.scale.set(3.2, .7, 1); r.tag.visible = !q.dentro && Math.hypot(q.x - p.x, q.z - p.z) < 350; }
@@ -439,7 +439,7 @@ function sendState(dt) {
   const n2 = v => Math.round(v * 100) / 100;
   const b = p.subida && !p.subida.anda ? p.subida : null, suyo = b && b.plaza === 0 ? b.v : null, V = p.veh || suyo, o = suyo || p; // subiendo al tuyo, los demas ven ya el coche con la puerta moviendose
   const va = p.va ? [p.va.id, p.va.plaza] : b && !suyo ? [b.v.id, b.plaza] : null;
-  net.send({ pv: VERSION, n: myName, lk: p.look, ...(p.muneco ? { cd: 1 } : {}), ...(b ? { sb: n2(b.u) } : {}), ...(va ? { pa: va } : {}), m: suyo ? 1 : Math.max(0, ['foot', 'car', 'boat', 'plane'].indexOf(p.mode)), vt: V?.type === 'tramc' ? 'tram' : V?.type || '', vc: V?.color || '', x: n2(o.x), y: n2(o.y ?? p.y), z: n2(o.z), h: n2(o.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
+  net.send({ pv: VERSION, n: myName, lk: p.look, ...(p.muneco ? { cd: 1 } : {}), ...(b ? { sb: n2(b.u) } : {}), ...(va ? { pa: va } : {}), m: suyo ? (suyo.kind === 'boat' ? 2 : 1) : Math.max(0, ['foot', 'car', 'boat', 'plane'].indexOf(p.mode)), vt: V?.type === 'tramc' ? 'tram' : V?.type || '', vc: V?.color || '', x: n2(o.x), y: n2(o.y ?? p.y), z: n2(o.z), h: n2(o.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
 }
 
 // ------------------------------------------------------------------ combate
@@ -578,7 +578,7 @@ function cameraStep(dt) {
   if (camMode === 2) {
     // en coche se mira desde el asiento del conductor, con su salpicadero y su volante
     const sube = p.muneco ? (q => [q.x, q.y + .1, q.z])(p.muneco.cuerpos.cabeza.translation()) : p.subida && sim.subida.vista(); if (sube) { camera.position.set(sube[0] + fx * .05, sube[1], sube[2] + fz * .05); tgt.set(camera.position.x + fx * Math.cos(camPitch), camera.position.y - Math.sin(camPitch), camera.position.z + fz * Math.cos(camPitch)); camera.lookAt(tgt); return; }
-    const sit = p.mode === 'car' ? OJOS[p.veh.ojos || p.veh.type] || OJOS.sedan : p.mode === 'copiloto' ? ojos(p.va.tipo, p.va.plaza) : null;
+    const sit = p.mode === 'car' ? OJOS[p.veh.ojos || p.veh.type] || OJOS.sedan : p.mode === 'copiloto' ? ojos(p.va.tipo, p.va.plaza) : p.mode === 'boat' ? ojos('b_' + p.veh.type, 0) : null;
     const eye = p.mode === 'foot' ? 1.68 : sit ? sit[1] : p.mode === 'boat' ? 2.4 : 2.0;
     const fwd = sit ? sit[2] : p.mode === 'plane' ? 3.3 : 0;
     let bx = 0, by = 0; if (sit) bx = -sit[0]; ojoY += (p.y - ojoY) * Math.min(1, dt * (Math.abs(p.y - ojoY) > 1.2 ? 60 : 11));
@@ -590,7 +590,7 @@ function cameraStep(dt) {
     tgt.set(camera.position.x + fx * Math.cos(camPitch), camera.position.y - Math.sin(camPitch), camera.position.z + fz * Math.cos(camPitch));
     camera.lookAt(tgt);
   } else {
-    let dist = [3.3, 9][camMode] * zoom; const om = veh || camMode ? 0 : .42; if (veh && !camMode) dist = 5.2; if (p.mode === 'copiloto') dist *= 1.35; if (p.mode === 'car') dist *= esMoto(p.veh.type) ? .85 : p.veh.type === 'bus' ? 2.3 : p.veh.type === 'tramc' ? 3.3 : 1.35; if (p.mode === 'boat') dist = p.veh.type === 'golondrina' ? 28 : dist * 2; if (p.mode === 'plane') dist = dist * 2 + 6;
+    let dist = [3.3, 9][camMode] * zoom; const om = veh || camMode ? 0 : .42; if (veh && !camMode) dist = 5.2; if (p.mode === 'copiloto') dist *= p.va.tipo.startsWith('b_') ? 2 : 1.35; if (p.mode === 'car') dist *= esMoto(p.veh.type) ? .85 : p.veh.type === 'bus' ? 2.3 : p.veh.type === 'tramc' ? 3.3 : 1.35; if (p.mode === 'boat') dist = p.veh.type === 'golondrina' ? 28 : dist * 2; if (p.mode === 'plane') dist = dist * 2 + 6;
     tgt.set(p.x - fz * om, p.y + (veh ? 1.7 : 1.6), p.z + fx * om);
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch) + (camMode ? .12 : .03);
     let d = dist;

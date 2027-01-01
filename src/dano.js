@@ -34,18 +34,19 @@ export function creaDano({ scene, M, sim, sonido, toast, delito, herir }) {
     (v.golpes || (v.golpes = [])).push({ x: lx / n * .9, z: lz / n * 2.1, f: Math.min(1, fuerza) });
     if (v.golpes.length > 8) v.golpes.shift();
     v.dano = Math.min(1.2, (v.dano || 0) + fuerza * (esMoto(v.type) ? .8 : .45)); v.golpeado = true; conDano.add(v);
+    sim.piezas?.golpe(v, fuerza, dx, dz); // dx, dz apuntan hacia donde se golpea
     sonido(fuerza > .4 ? 'choque' : 'golpe', v.mesh.position.x, v.mesh.position.z, Math.min(1, .4 + fuerza));
   }
   function explota(v) {
     const q = v.mesh.position; v.quemado = true; v.dano = 1.2;
     for (let i = 0; i < 14; i++) nube(FUEGO, q.x + Math.random() * 3 - 1.5, q.y + Math.random() * 2, q.z + Math.random() * 3 - 1.5, 2 + Math.random() * 3, .5 + Math.random() * .7, 2);
-    sonido('explosion', q.x, q.z, 1); herir(q.x, q.z, 7); sim.susto(q.x, q.z, 60); v.mesh.material = QUEMADO;
+    sonido('explosion', q.x, q.z, 1); herir(q.x, q.z, 7); sim.piezas?.lanza(q.x, q.z, 9, 1); sim.susto(q.x, q.z, 60); v.mesh.material = QUEMADO;
   }
   function abandona(v) { v.golpes = []; v.dano = 0; v.fuego = 0; v.quemado = false; v.golpeado = false; conDano.delete(v); }
 
   return {
     golpe, explota, nube, AGUA, conDano, abandona,
-    repara(v) { if (v.mesh && v.geoSana) v.mesh.geometry = v.geoSana; v.geoRota?.dispose(); v.geoRota = v.geoSana = null; v.mesh && v.quemado && (v.mesh.material = sim.W.m.car); abandona(v); },
+    repara(v) { sim.piezas?.repara(v); if (v.mesh && v.geoSana) v.mesh.geometry = v.geoSana; v.geoRota?.dispose(); v.geoRota = v.geoSana = null; v.mesh && v.quemado && (v.mesh.material = sim.W.m.car); abandona(v); },
     // factor de velocidad punta que le queda
     fuerza: v => !v?.dano ? 1 : v.quemado || v.dano >= .95 ? 0 : v.dano > .7 ? .35 : v.dano > .45 ? .65 : v.dano > .25 ? .88 : 1,
     paso(dt, p) {

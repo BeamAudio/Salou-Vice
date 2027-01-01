@@ -73,6 +73,8 @@ export const CALLES = {
     for (let i = 0; i <= n; i++) S.push(s0 + (s1 - s0) * i / n);
     for (let k = 1; k < e.np - 1; k++) if (e.cum[k] > s0 + .3 && e.cum[k] < s1 - .3) S.push(e.cum[k]);
     S.sort((a, b) => a - b);
+    // donde el terreno hace cresta entre dos puntos, se parte el tramo: si no, asoma por encima del asfalto y la acera
+    for (let v = 0; v < 2; v++) for (let i = S.length - 2; i >= 0; i--) { const a = S[i], b = S[i + 1]; if (b - a < 1.2) continue; const p = M.at(e, a), m = M.at(e, (a + b) / 2), q = M.at(e, b); if ([0, hw, -hw, hw + 2, -hw - 2].some(o => { const h = u => M.H(u.x + u.mx * o, u.z + u.mz * o); return Math.abs(h(m) - (h(p) + h(q)) / 2) > .028; })) S.splice(i + 1, 0, (a + b) / 2); }
     const Q = S.map(s => ({ ...M.at(e, s), s }));
     // sobre un puente la calzada usa la altura de su propia calle (src/world/puentes.js), no la del fondo del barranco
     // algunas marcas piden puntos sin distancia a lo largo: entonces se busca el tablero por posicion

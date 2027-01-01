@@ -1,3 +1,4 @@
+import { rocas, ROCAS } from './world/rocas.js';
 import { trocea } from './world/trocea.js';
 import { mosaico } from './lejos.js';
 import * as THREE from 'three';
@@ -298,6 +299,7 @@ export class World {
     const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
     if (near && M.cV) { const V = M.cV, q = cz * M.NCX + cx; for (let i = V.off[q]; i < V.off[q + 1]; i++) if (V.k[i] >> 4 !== 3) G.evita.push([X + V.x[i] + hash(i * 1.37), Z + V.z[i] + hash(i * 2.91), .75]); }
     for (const pc of M.cE.get(k) || []) { this.road(G, pc, near, put, parked, group, signed); if (this.toca()) yield; }
+    rocas(this, k, X, Z, near, put, solids); if (this.toca()) yield; // calas y acantilados
     detalleCalle(this, G, k, near, put, parked, solids);
     if (this.toca()) yield;
     // ---- edificios
@@ -404,7 +406,7 @@ export class World {
           lods.push({ x: c.x, z: c.z, r, hi: lo, mid: null, lo, far, d: 45, max: t === 'bush' || t === 'adelfa' ? 180 : 1e9 }); }
         else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush' && t !== 'adelfa'); hi.visible = false; if (far) far.visible = false;
           lods.push({ x: c.x, z: c.z, r, hi, mid: null, lo, far, d: t === 'seto' ? 48 : t === 'bush' || t === 'adelfa' ? 38 : 55, max: t === 'bush' || t === 'adelfa' ? 240 : 1e9 }); }
-      } else { const im = manada(this.P[t], this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }
+      } else { const im = manada(this.P[t], ROCAS.includes(t) ? this.m.col : this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }
     }
     if (near && this.treeShGeo && this.treeShMat) {
       const ts = [];

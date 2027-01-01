@@ -2,6 +2,7 @@ import { azar } from './core/semilla.js';
 // Junta lo que se rompe con el resto del juego: golpes del jugador, choques con el trafico, sonidos y avisos
 import * as THREE from 'three';
 import { creaDestroz } from './destroz.js';
+import { esMoto } from './flota.js';
 import { creaDano } from './dano.js';
 import { creaServicios } from './servicios.js';
 import { creaVida } from './vida.js';
@@ -59,13 +60,16 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
           }
           const dos = p.veh.type === 'moto' || p.veh.type === 'vespa' || p.veh.type === 'patin';
           if (dos && f > .3) { // en dos ruedas se sale volando
-            const v = p.veh; sim.exit(true); p.v = p.vx = p.vz = 0; v.mesh.rotation.z = 1.35; v.mesh.position.y += .25; toast('Te has caído'); herir(p.x, p.z, 0, Math.round(10 + f * 35));
+            const v = p.veh; sim.exit(true); p.v = p.vx = p.vz = 0; p.derribado = 1.4; p.golpe = { x: dx * Math.abs(vAntes) * .75, z: dz * Math.abs(vAntes) * .75, salto: 1 }; v.tumbada = true; v.mesh.rotation.z = 1.35; v.mesh.position.y += .25; toast('Te has caído'); herir(p.x, p.z, 0, Math.round(10 + f * 35));
+          } else if (f > .9 && p.veh.type !== 'bus') { // choque brutal: sales despedido y el coche se queda donde esta
+            sim.exit(true); p.derribado = 1.6; p.golpe = { x: dx * Math.abs(vAntes) * .55, z: dz * Math.abs(vAntes) * .55, salto: 1 }; toast('Has salido despedido'); herir(p.x, p.z, 0, Math.round(f * 45));
           } else if (f > .55) herir(p.x, p.z, 0, Math.round(f * 40));
+          if (otro && f > .7 && !otro.vacio && !esMoto(otro.type)) sim.echaConductor(otro, dx * Math.abs(vAntes) * .5, dz * Math.abs(vAntes) * .5);
         }
       }
       destroz.paso(dt, p);
       for (const c of destroz.chorros) if (azar.flujo('efectos')() < dt * 20) dano.nube(dano.AGUA, c.x, c.y + .5, c.z, .4, .8, 4);
-      dano.paso(dt, p);
+      dano.paso(dt, p); sim.piezas?.paso(dt);
       if ((revisa -= dt) < 0) {
         revisa = 1.5;
         for (const v of dano.conDano) { const q = v.mesh.position; if (v.dano >= .95 && Math.hypot(q.x - p.x, q.z - p.z) < 200) servicios.llama('bomberos', v, q.x, q.z); }

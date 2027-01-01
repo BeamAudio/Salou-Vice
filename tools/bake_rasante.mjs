@@ -17,10 +17,10 @@ aplanaCalles(M, (x, z) => cercaVia(x, z, 17) || esPuente(x, z)); // buen punto d
 const P = creaPuentes(puentes, M, tram), LARGO = 6, PASO = 4, TALUD = 44;
 
 // nodos que se pueden mover: cerca de una calle y fuera del agua, el puerto, la via y el vano de los puentes
-const lejos = new Float32Array(gw * gh).fill(1e9), vias = M.E.filter(e => e.cls < 10 && e.len > 3);
+const lejos = new Float32Array(gw * gh).fill(1e9), vias = M.E.filter(e => (e.cls < 10 || e.cls === 11) && e.len > 3); // y los paseos peatonales
 for (const e of vias) for (let s = 0; s <= e.len; s += 6) { const q = M.at(e, s), ci = Math.round((q.x - X0) / G), cj = Math.round((q.z - Z0) / G); for (let a = ci - 3; a <= ci + 3; a++) for (let b = cj - 3; b <= cj + 3; b++) if (a >= 0 && b >= 0 && a < gw && b < gh) { const k = b * gw + a, d = Math.hypot(X0 + a * G - q.x, Z0 + b * G - q.z) - e.hw; if (d < lejos[k]) lejos[k] = d; } }
 const idx = new Int32Array(gw * gh).fill(-1), nodos = [];
-for (let k = 0; k < lejos.length; k++) { if (lejos[k] > TALUD) continue; const x = X0 + k % gw * G, z = Z0 + (k / gw | 0) * G; if (base[k] < .6 || M.hg[k] < .6 || borde(x, z) < 34 || cercaVia(x, z, 17) || esPuente(x, z)) continue; idx[k] = nodos.length; nodos.push(k); }
+for (let k = 0; k < lejos.length; k++) { if (lejos[k] > TALUD) continue; const x = X0 + k % gw * G, z = Z0 + (k / gw | 0) * G; if (base[k] < .6 || M.hg[k] < .6 || borde(x, z) < 34 || cercaVia(x, z, 17)) continue; idx[k] = nodos.length; nodos.push(k); }
 const n = nodos.length, y0 = Float64Array.from(nodos, k => M.hg[k]); console.log('nodos', n, 'de', gw * gh);
 
 // H(x, z) es lineal en los nodos: tres pesos
@@ -29,9 +29,9 @@ const ini = [0], col = [], val = [], rhs = [];
 const fila = L => { let b = 0, hay = false; for (let i = 0; i < L.length; i += 2) { const v = idx[L[i]]; if (v < 0) b -= M.hg[L[i]] * L[i + 1]; else { col.push(v); val.push(L[i + 1]); hay = true; } } if (!hay) return; ini.push(col.length); rhs.push(b); };
 const cabe = q => q.x > X0 + 40 && q.z > Z0 + 40 && q.x < X0 + (gw - 1) * G - 40 && q.z < Z0 + (gh - 1) * G - 40; // hay calles que siguen fuera del terreno
 for (const e of vias) for (let s = 0; s <= e.len; s += PASO) {
-  const q = M.at(e, s); if (P.eje(e, s) != null || !cabe(q)) continue; const dentro = s >= LARGO && s <= e.len - LARGO;
+  const q = M.at(e, s); if (P.eje(e, s) != null || !cabe(q)) continue; const dentro = s >= LARGO && s <= e.len - LARGO, suave = e.cls === 11 ? .6 : [-24, -12, 12, 24].some(d => s + d > 0 && s + d < e.len && P.eje(e, s + d) != null) ? .35 : 1; // el acceso a un puente cede ante lo que pasa por debajo
   // junto a los cruces se sigue recto: lo que hay delante tambien es calzada (o acera) y no debe quebrarse
-  for (const o of [0, e.hw, -e.hw]) { const x = q.x + q.mx * o, z = q.z + q.mz * o, a = dentro ? M.at(e, s - LARGO) : null, b = dentro ? M.at(e, s + LARGO) : null, f = o ? .7 : 1, L = [];
+  for (const o of [0, e.hw, -e.hw]) { const x = q.x + q.mx * o, z = q.z + q.mz * o, a = dentro ? M.at(e, s - LARGO) : null, b = dentro ? M.at(e, s + LARGO) : null, f = (o ? .7 : 1) * suave, L = [];
     const A = a ? [a.x + a.mx * o, a.z + a.mz * o] : [x - q.dx * LARGO, z - q.dz * LARGO], B = b ? [b.x + b.mx * o, b.z + b.mz * o] : [x + q.dx * LARGO, z + q.dz * LARGO];
     pesos(A[0], A[1], f, L); pesos(x, z, -2 * f, L); pesos(B[0], B[1], f, L); fila(L); }
   const L = [], t = .12 * LARGO / e.hw; pesos(q.x + q.mx * e.hw, q.z + q.mz * e.hw, t, L); pesos(q.x - q.mx * e.hw, q.z - q.mz * e.hw, -t, L); fila(L);

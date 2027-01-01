@@ -162,7 +162,7 @@ export function createPost(renderer) {
     return t;
   }
   const lutTex = buildCameraLUT();
-  const fin = mk(SAFE + `uniform sampler2D t,bl,oc,ojo,lut; uniform float alto, aoK, bloom, expo, sharp, vice, fxaa, night, uTime, uCa; uniform vec3 tint; uniform sampler2D dt; uniform vec3 sol, solCol; uniform vec2 px; varying vec2 u;
+  const fin = mk(SAFE + `uniform sampler2D t,bl,oc,ojo,lut; uniform float uLut, alto, aoK, bloom, expo, sharp, vice, fxaa, night, uTime, uCa; uniform vec3 tint; uniform sampler2D dt; uniform vec3 sol, solCol; uniform vec2 px; varying vec2 u;
     float fhash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     vec3 pbrNeutral(vec3 color){
       const float sc = 0.76, desat = 0.15;
@@ -225,7 +225,7 @@ export function createPost(renderer) {
       float vig=0.12;
       if(vice<0.5){
         // 0: Camara 2000 (LUT 3D 90s/early-2000s + halacion optica + grano fino de sensor/pelicula)
-        g=mix(g, applyLut(g), 0.88);
+        g=mix(g, applyLut(g), uLut);
         float gr=(fhash(floor(u/px) + fract(uTime*13.37)*197.0) - 0.5);
         float l2=dot(g,vec3(.2126,.7152,.0722));
         g += gr * (0.020 + 0.014 * night) * (0.30 + 0.70 * (1.0 - l2 * 0.82));
@@ -249,7 +249,7 @@ export function createPost(renderer) {
         h+=vec3(-.020,.020,.048)*(1.-l2)*(1.-l2)+vec3(.062,.016,.004)*smoothstep(.44,1.,l2)+vec3(.012,-.005,.018)*(1.-abs(l2*2.-1.));
         g=clamp(h,0.,1.); vig=0.22;
       }
-      g*=1.-r2*vig; gl_FragColor=vec4(clamp(g,0.,1.),1.); }`, { t: { value: null }, lut: { value: lutTex }, ojo: { value: null }, alto: { value: 1.32 }, bl: { value: null }, oc: { value: null }, aoK: { value: 1 }, fxaa: { value: 1 }, sharp: { value: 0 }, vice: { value: 0 }, night: { value: 0 }, uTime: { value: 0 }, uCa: { value: 0 }, dt: { value: null }, sol: { value: new THREE.Vector3() }, solCol: { value: new THREE.Color(1, .88, .68) }, px: { value: new THREE.Vector2() }, bloom: { value: .24 }, expo: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } });
+      g*=1.-r2*vig; gl_FragColor=vec4(clamp(g,0.,1.),1.); }`, { t: { value: null }, lut: { value: lutTex }, uLut: { value: .88 }, ojo: { value: null }, alto: { value: 1.32 }, bl: { value: null }, oc: { value: null }, aoK: { value: 1 }, fxaa: { value: 1 }, sharp: { value: 0 }, vice: { value: 0 }, night: { value: 0 }, uTime: { value: 0 }, uCa: { value: 0 }, dt: { value: null }, sol: { value: new THREE.Vector3() }, solCol: { value: new THREE.Color(1, .88, .68) }, px: { value: new THREE.Vector2() }, bloom: { value: .24 }, expo: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } });
   let rt, wt, rf, b1, b2, b3, o1, o2, lm, a1, a2, t0 = 0;
   const size = new THREE.Vector2(), v = new THREE.Vector3();
   const pass = (m, target) => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam); };
@@ -309,7 +309,7 @@ export function createPost(renderer) {
         F.oc.value = o1.texture; F.aoK.value = 0;
       }
       const cam2k = F.vice.value < 0.5;
-      F.ojo.value = a1.texture; F.alto.value = 1.32 - night * .18;
+      F.ojo.value = a1.texture; F.alto.value = (this.ultra ? 1.62 : 1.45) - night * .2; F.uLut.value = this.ultra ? .42 : .7; // en ultra manda la luz, no el filtro de camara
       F.uTime.value = (T || ahora) % 1000;
       F.uCa.value = cam2k && (this.fino || this.ultra) ? 1.1 : 0;
       F.fxaa.value = (this.muestras ?? 0) < 4 ? 1 : 0; F.t.value = escena; F.bl.value = b1.texture; F.bloom.value = (cam2k ? .20 : .22) + night * .26; F.expo.value = 1.0 + night * .06; F.night.value = night;

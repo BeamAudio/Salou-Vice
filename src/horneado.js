@@ -85,7 +85,13 @@ THREE.ShaderChunk.aomap_fragment += `
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.23 + 0.77 * ao * ao), hb);
 #if NUM_DIR_LIGHTS > 0
         float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - _hn.y, 0.0, 1.0);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.87,.70) * (.09 * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/7.0) * hb);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.87,.70) * ((uCalidad > 1.5 ? .17 : .09) * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/(uCalidad > 1.5 ? 11.0 : 7.0)) * hb);
+        if(uCalidad > 2.5){ // ultra: cielo azul que entra por arriba, fachadas al sol que tinen la calle y brillo rasante
+          vec3 V = normalize(cameraPosition - _hp); float cara = max(dot(_hn, V), 0.0), d = length(vViewPosition), haySol = max(directionalLights[0].color.g, .0);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.34,.52,.86) * haySol * (.060 * max(_hn.y, 0.0) * ao * (1.0 - sol) * hb);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.84,.64) * (.055 * (1.0 - sol) * (1.0 - h.r) * hb);
+          float fr = pow(1.0 - cara, 5.0) * (1.0 - smoothstep(40.0, 120.0, d)); vec3 hv = normalize(V + normalize(directionalLights[0].direction * mat3(viewMatrix)));
+          totalEmissiveRadiance += min(vec3(.50,.66,.92) * haySol * fr * .045 * ao + directionalLights[0].color * pow(max(dot(_hn, hv), 0.0), 42.0) * .035 * sol, vec3(1.5)); }
 #endif
       }
     }
