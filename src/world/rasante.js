@@ -73,3 +73,18 @@ export function aplanaCalles(M, excluir = () => false, { vueltas: VUELTAS = 150,
   };
   return n;
 }
+
+// La rasante ya calculada para todo el mapa (tools/bake_rasante.mjs): diferencia de altura de cada nodo, en centimetros.
+// Se suma a la vez a la malla que se dibuja y a la altura que consulta el juego.
+export function ponRasante(M, crudo) {
+  const antes = M.H, { X0, Z0, G, gw, gh } = M, N = gw * gh, delta = new Float32Array(N); let acc = 0, n = 0;
+  for (let k = 0; k < N; k++) { const u = crudo[k] | crudo[N + k] << 8; if (u) acc = (acc + (u & 1 ? -((u + 1) >> 1) : u >> 1)) << 16 >> 16; if (acc) { delta[k] = acc / 100; M.hg[k] += delta[k]; n++; } }
+  M.H = (x, z) => {
+    let fx = (x - X0) / G, fz = (z - Z0) / G;
+    fx = fx < 0 ? 0 : fx > gw - 1.001 ? gw - 1.001 : fx; fz = fz < 0 ? 0 : fz > gh - 1.001 ? gh - 1.001 : fz;
+    const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, k = j * gw + i;
+    return antes(x, z) + (tx + tz <= 1 ? delta[k] + (delta[k + 1] - delta[k]) * tx + (delta[k + gw] - delta[k]) * tz
+      : delta[k + gw + 1] + (delta[k + gw] - delta[k + gw + 1]) * (1 - tx) + (delta[k + 1] - delta[k + gw + 1]) * (1 - tz));
+  };
+  return n;
+}

@@ -4,6 +4,7 @@ import { geoKart } from './ocio/kart.js';
 import { mate, Piezas } from './ocio/piezas.js';
 export const matKart = mate;
 import { lee, decodifica, junta, geometria, material, CLASES } from './veh.js';
+import { corta, contorno } from './puertas.js';
 
 export const CARTYPES = ['sedan', 'hatch', 'suv', 'van', 'sport'];
 export const BIKETYPES = ['moto', 'vespa', 'patin', 'bici'];
@@ -65,6 +66,45 @@ export function geoBici(color = '#1f5f8a', lod = 0) {
   if (!lod) P.geo(new THREE.CylinderGeometry(.085, .085, .012, 14), gris, .05, .28, -.04, 0, 0, Math.PI / 2).caja(.05, .03, .02, '#c8201c', 0, .62, -.5).caja(.05, .05, .04, '#f4f0dc', 0, .86, .43).caja(.3, .18, .2, '#6a5a44', 0, .8, .56);
   g = P.junta(); g.computeBoundingSphere(); g.computeBoundingBox(); BICIS.set(k, g); return g;
 }
+// el coche con varias de sus puertas como piezas sueltas (0 y 1 delante, 2 y 3 detras; las pares, a la izquierda).
+// juego: bits de las puertas abiertas a la vez. Se recorta una vez por modelo y se guarda.
+const CORTES = new Map(), CON_PUERTA = new Map();
+function recorta(type, juego, ruedas) {
+  const k0 = type + juego + ruedas; let c = CORTES.get(k0); if (c) return c;
+  let resto = forma(type, 0, ruedas); const hojas = {}; for (let k = 0; k < 4; k++) if (juego >> k & 1) { const r = corta(resto, contorno(type, k), k % 2 ? -1 : 1); resto = r.resto; hojas[k] = r; }
+  CORTES.set(k0, c = { resto, hojas }); return c;
+}
+function geoPieza(clave, hace) {
+  let g = CON_PUERTA.get(clave); if (g) { CON_PUERTA.delete(clave); CON_PUERTA.set(clave, g); return g; }
+  if (CON_PUERTA.size > 40) { const [a, b] = CON_PUERTA.entries().next().value; b.dispose(); CON_PUERTA.delete(a); } // si algo la usa aun, se vuelve a subir sola
+  CON_PUERTA.set(clave, g = hace()); return g;
+}
+export const preparaPuertas = type => { if (contorno(type, 0)) { recorta(type, 1, true); recorta(type, 1, false); } };
+// taxi: coche blanco con el rotulo luminoso en el techo, verde cuando va libre
+export const BLANCO_TAXI = '#f4f5f2';
+let geoTaxi = null, matTaxi = null;
+export function ponTaxi(mesh, type = 'sedan', libre = true) {
+  if (!geoTaxi) {
+    geoTaxi = new THREE.BoxGeometry(.62, .17, .2); const uv = geoTaxi.attributes.uv; for (let i = 0; i < uv.count; i++) { const cara = i >> 2; if (cara < 4) uv.setXY(i, .01, .02); }
+    matTaxi = [0, 1].map(k => { const c = document.createElement('canvas'); c.width = 256; c.height = 72; const g = c.getContext('2d'); g.fillStyle = '#f7f3dc'; g.fillRect(0, 0, 256, 72); g.fillStyle = k ? '#18b04a' : '#c0281e'; g.fillRect(0, 0, 34, 72); g.fillStyle = '#14181c'; g.font = '800 58px Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TAXI', 144, 39); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: .45 }); });
+  }
+  let r = mesh.userData.taxi; if (!r) { r = mesh.userData.taxi = new THREE.Mesh(geoTaxi, matTaxi[1]); r.position.set(0, (meta(type).H || 1.46) + .06, -.25); mesh.add(r); } r.material = matTaxi[libre ? 1 : 0]; return r;
+}
+export function quitaTaxi(mesh) { const r = mesh.userData.taxi; if (r) { mesh.remove(r); mesh.userData.taxi = null; } }
+// pone la puerta k de esta malla a un angulo (0 cerrada, 1 abierta); cerradas todas, el coche vuelve a ser de una pieza
+export function ponPuerta(mesh, type, color, k, a, ruedas = true) {
+  let P = mesh.userData.puertas; if (k < 0 || !contorno(type, k)) return;
+  const esta = P && P.juego >> k & 1;
+  if (a > 0 !== !!esta) {
+    if (!P) P = mesh.userData.puertas = { juego: 0, hojas: {}, antes: mesh.geometry };
+    P.juego ^= 1 << k;
+    if (a > 0) { const c = recorta(type, 1 << k, ruedas).hojas[k], hoja = new THREE.Mesh(geoPieza(type + color + 'p' + k, () => geometria(c.puerta, color)), mesh.material); hoja.position.set(c.bisagra[0], 0, c.bisagra[1]); hoja.castShadow = true; mesh.add(hoja); P.hojas[k] = hoja; } else { mesh.remove(P.hojas[k]); delete P.hojas[k]; }
+    if (!P.juego) { mesh.geometry = P.antes; mesh.userData.puertas = null; return; }
+    mesh.geometry = geoPieza(type + color + 'c' + P.juego + ruedas, () => geometria(recorta(type, P.juego, ruedas).resto, color));
+  }
+  if (a > 0) { const h = P.hojas[k]; h.material = mesh.material; h.rotation.y = -(k % 2 ? -1 : 1) * 1.1 * a; }
+}
+export function cierraPuertas(mesh) { const P = mesh.userData.puertas; if (!P) return; for (const k in P.hojas) mesh.remove(P.hojas[k]); mesh.geometry = P.antes; mesh.userData.puertas = null; }
 export const carGeo = (type, color, lod = 0, color2) => type === 'bici' ? geoBici(color || undefined, lod) : type === 'kart' ? geoKart(color || undefined, true) : geoVeh(meta(type) ? type : 'sedan', color || '#e4e6e6', lod, color2);
 export const materiales = (uNight, uUltra) => [material(uNight, false, false, uUltra), material(uNight, true, false, uUltra)];
 export const materialesDentro = (uNight, uUltra) => [material(uNight, false, true, uUltra), material(uNight, true, false, uUltra)];

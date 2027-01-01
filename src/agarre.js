@@ -9,8 +9,8 @@ export function creaAgarre(sim) {
   const p = sim.p; let a = null, pausa = 0, antes = false;
   const al = { aviso() {}, reducido() {}, suelto() {}, sacado() {} }; // los rellena el juego
   const puerta = () => [p.x + Math.cos(p.h) * 1.55, p.z - Math.sin(p.h) * 1.55]; // la del conductor
-  const puede = () => !a && pausa <= 0 && !p.down && !(p.derribado > 0) && !p.swim && (p.mode === 'foot' || p.mode === 'car' && p.veh?.type !== 'bus' && Math.abs(p.v) < 2);
-  function suelta(seg = PAUSA) { if (!a) return; a.quien.sujeta = false; a = null; p.sujeto = false; pausa = seg; }
+  const puede = () => !a && pausa <= 0 && !p.down && !(p.derribado > 0) && !p.swim && !p.subida && (p.mode === 'foot' || p.mode === 'car' && p.veh?.type !== 'bus' && Math.abs(p.v) < 2);
+  function suelta(seg = PAUSA) { if (!a) return; if (a.enCoche) sim.abre?.(0); a.quien.sujeta = false; a = null; p.sujeto = false; pausa = seg; }
 
   return {
     al, puerta, puede, suelta,
@@ -30,6 +30,7 @@ export function creaAgarre(sim) {
       a.t += dt;
       if (a.enCoche) {
         if (Math.abs(p.v) > 3) return suelta(1.5); // ha arrancado a tiempo
+        sim.abre?.(Math.min(1, a.t / R.puerta * 1.4)); // le abre la puerta
         const [x, z] = puerta(); q.x = x; q.z = z; q.h = Math.atan2(p.x - x, p.z - z); q.v = q.av = 0;
         if (a.t < R.puerta) return;
         const veh = p.veh; sim.exit(true); p.derribado = 1.3; const g = a; suelta(.2);

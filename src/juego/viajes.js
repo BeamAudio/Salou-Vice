@@ -1,8 +1,9 @@
 // Viajes y trabajos: autobus, tranvia, taxi, reparto y conducir.
 // Lo que viene del resto del juego llega en jg (ver creaJuego en ../juego.js).
+import { PLAZAS } from '../fisica/subirse.js';
 import { espera } from '../tranvia_horario.js';
 import { casa } from '../interior.js';
-import { geoVeh, esMoto } from '../flota.js';
+import { geoVeh, esMoto, ponTaxi } from '../flota.js';
 import { AUTORES } from '../fotofachada.js';
 import { metros } from '../gps.js';
 import { azar } from '../core/semilla.js';
@@ -52,7 +53,7 @@ export function creaViajes(jg) {
     if (jg.p.mode !== 'car' || jg.p.veh.viaje || esMoto(jg.p.veh.type)) return jg.toast('Para hacer de taxista súbete a un coche');
     if (!jg.eco.carnet('taxi')) return jg.toast('Necesitas la licencia de taxista (en un concesionario)');
     const d = puntoCalle(jg.p.x, jg.p.z, 90, 380); if (!d) return jg.toast('Ahora no hay clientes');
-    jg.curro = { tipo: 'taxi', fase: 0, ...d, look: rnd() * 9999 | 0 }; jg.gps.pon(d.x, d.z, 'Cliente en ' + d.n, jg.p); jg.toast('Un cliente te espera en ' + d.n);
+    ponTaxi(jg.p.veh.mesh, jg.p.veh.type, true); jg.curro = { tipo: 'taxi', fase: 0, ...d, look: rnd() * 9999 | 0 }; jg.gps.pon(d.x, d.z, 'Cliente en ' + d.n, jg.p); jg.toast('Un cliente te espera en ' + d.n);
   }
   function destinoTaxi() {
     const L = [...jg.discos, ...jg.comer].filter(q => { const d = Math.hypot((q.lx ?? q.x) - jg.p.x, (q.lz ?? q.z) - jg.p.z); return d > 450 && d < 2600; });
@@ -79,10 +80,11 @@ export function creaViajes(jg) {
       jg.curro.sin = 0;
       if (jg.curro.fase === 0 && d < 9 && Math.abs(jg.p.v) < 1.5) {
         const a = destinoTaxi(); if (!a) return fin('El cliente se lo ha pensado mejor');
-        const dist = Math.hypot(a.x - jg.p.x, a.z - jg.p.z); Object.assign(jg.curro, a, { fase: 1, paga: Math.round(8 + dist / 35) }); jg.gps.pon(a.x, a.z, a.n, jg.p); jg.toast('«Lléveme a ' + a.n + ', por favor»');
+        const dist = Math.hypot(a.x - jg.p.x, a.z - jg.p.z); ponTaxi(jg.p.veh.mesh, jg.p.veh.type, false); Object.assign(jg.curro, a, { fase: 1, paga: Math.round(8 + dist / 35) }); jg.gps.pon(a.x, a.z, a.n, jg.p); jg.toast('«Lléveme a ' + a.n + ', por favor»');
       } else if (jg.curro.fase === 1 && d < 16 && Math.abs(jg.p.v) < 1.5) { jg.cobra(jg.curro.paga, 'carrera de taxi'); jg.curro = null; jg.gps.quita(); setTimeout(() => { if (!jg.curro && jg.p.mode === 'car' && !jg.p.veh.viaje) taxi(); }, 4000); }
     }
   }
+  jg.sim.pasaje = () => jg.curro?.tipo === 'taxi' && jg.curro.fase === 1 ? [{ plaza: PLAZAS[jg.p.veh.type]?.plazas.length > 2 ? 2 : 1, look: jg.curro.look }] : null;
   function textoCurro() {
     const via = jg.transito.via;
     if (via && !via.esperando) {
@@ -103,7 +105,7 @@ export function creaViajes(jg) {
     const q = jg.gps.cerca(jg.p.x, jg.p.z), R = q && jg.gps.calcula(q.x, q.z); if (!R || R.xy.length < 4) return jg.toast('No hay ruta por carretera');
     let largo = 0; for (let i = 2; i < R.xy.length; i += 2) largo += Math.hypot(R.xy[i] - R.xy[i - 2], R.xy[i + 1] - R.xy[i - 1]);
     const tarifa = Math.round(4 + largo / 250); if (jg.E.dinero < tarifa) return jg.toast('La carrera cuesta ' + tarifa + ' € y no te llega');
-    const mesh = jg.sim.mesh(geoVeh('sedan', '#f4f5f2', 1), null, 1);
+    const mesh = jg.sim.mesh(geoVeh('sedan', '#f4f5f2', 0), null, 1); ponTaxi(mesh, 'sedan', false);
     jg.carrera = { xy: R.xy, k: 0, x: R.xy[0], z: R.xy[1], mesh, tarifa }; jg.modoPrevio = jg.vista.modo; if (jg.vista.modo === 2) jg.vista.modo = 1;
     jg.p.veh = { type: 'sedan', color: '#f4f5f2', mesh, viaje: true }; jg.p.mode = 'car'; jg.toast('Taxi: ' + tarifa + ' € · toca «Menú» y «Trabajos» para bajar');
   }

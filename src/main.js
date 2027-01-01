@@ -1,8 +1,10 @@
+import { gunzipSync } from 'fflate';
+import { bytes } from './bin.js';
 import { aplanaVia, aplanaZona, cercaDe, despejaVia } from './world/via.js';
 import { preparaPatrullas } from './policia.js';
 import { creaOcupado, recintoKarting } from './world/libre.js';
 import CAMINOS from './caminos.json';
-import { aplanaCalles } from './world/rasante.js';
+import { ponRasante } from './world/rasante.js';
 import { despeja } from './world/despeje.js';
 import EDIFICIOS_FUERA from './despeje.json';
 import { VERSION } from './protocolo.js';
@@ -24,6 +26,7 @@ import { creaResolucion, topePixeles, graficaModesta } from './core/resolucion.j
 import { creaRitmo, LIMITES } from './core/ritmo.js';
 import * as THREE from 'three';
 import { creaMedidor } from './medidor.js';
+import { PLAZAS, ojos } from './fisica/subirse.js';
 import { aceleraMapa } from './geo.js';
 import { toque } from './toque.js';
 import { loadMap, key } from './map.js';
@@ -60,19 +63,7 @@ despeja(M, EDIFICIOS_FUERA); // antes de que nadie mire las plantas (ni el terre
 aplanaZona(M, recintoKarting()); // el karting y el circuito de la Maranello, sobre suelo llano
 aplanaVia(M, CAMINOS['Maranello Grand Race']);
 aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
-{ // junto a los puentes no se toca (su tablero se calcula con el terreno) ni junto a la via, que ya tiene su rasante
-  const via = cercaDe(PUEBLO.tram.p.map(n => n / 10), 22), puente = new Set();
-  for (const [, ...q] of PUEBLO.puentes) for (let i = 2; i < q.length; i += 2) {
-    const ax = q[i - 2], az = q[i - 1], bx = q[i], bz = q[i + 1], l = Math.hypot(bx - ax, bz - az) || 1;
-    for (let s = 0; s <= l; s += 4) {
-      const px = ax + (bx - ax) * s / l, pz = az + (bz - az) * s / l;
-      for (let a = Math.floor((px - 10) / 16); a <= Math.floor((px + 10) / 16); a++)
-        for (let b = Math.floor((pz - 10) / 16); b <= Math.floor((pz + 10) / 16); b++) {
-          if (Math.hypot(a * 16 - px, b * 16 - pz) <= 10) puente.add(a + ',' + b);
-        }
-    }
-  }
-  aplanaCalles(M, (x, z) => via(x, z) || puente.has(Math.round(x / 16) + ',' + Math.round(z / 16))); } // y la de las calles
+ponRasante(M, gunzipSync(bytes($('rasa').textContent))); // y la de las calles, calculada para todo el mapa (tools/bake_rasante.mjs)
 M.enVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 6);
 M.ocupado = creaOcupado();
 M.sinVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 4.2); // aqui no crece nada ni se pone mobiliario
@@ -85,9 +76,10 @@ const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668
 // potencia del aparato: FLOJO = movil con 4 GB o menos (un Galaxy S9, por ejemplo); MINIMO = 2 GB o menos, o 4 nucleos o menos.
 // Los navegadores que no dicen su memoria (iPhone, ordenadores con Firefox) se quedan con los ajustes normales.
 const RAM = navigator.deviceMemory, MINIMO = touch && RAM !== undefined && (RAM <= 2 || (navigator.hardwareConcurrency || 8) <= 4), FLOJO = touch && RAM !== undefined && RAM <= 4;
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !touch, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !touch && store.get('sv_q2') === '0', powerPreference: 'high-performance' });
 renderer.debug.checkShaderErrors = typeof location !== 'undefined' && location.search.includes('debug=1');
 const GPU = (() => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch { return ''; } })(), MODESTA = graficaModesta(GPU);
+const SIN_GPU = /swiftshader|llvmpipe|basic render|software/i.test(GPU);
 const porDefecto = MINIMO ? 0 : touch || MODESTA ? 1 : 2;
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -157,15 +149,15 @@ function setQuality(q, manual) {
   sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 130;
   sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 3 ? 8 : q === 2 ? ((touch || MODESTA) ? 6 : 8) : 4;
+  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 2 ? ((touch || MODESTA) ? (ultra ? 8 : 6) : ultra ? 12 : 10) : 4;
   W.ensureNormals?.(q > 0);
   if (sim.crowd?.setQuality) sim.crowd.setQuality(q, touch);
   if (W.setTreeShadowMode) W.setTreeShadowMode(q);
-  const caja = ultra ? 72 : q === 2 ? 42 : 34, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, (touch || MODESTA) ? 1024 : 2048, 2048][b];
+  const buena = !touch && !MODESTA, caja = ultra ? 72 : q === 2 ? (buena ? 52 : 42) : 34, sc = sun.shadow.camera, lado = (ultra || q === 2 && buena) && gfx.sombras ? 4096 : [1024, (touch || MODESTA) ? 1024 : 2048, 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .072 : .24; sun.shadow.radius = ultra ? 3.2 : 2.5;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = ultra ? 1.5 : 1; sim.lodK = ultra ? 1.25 : 1;
-  post.ultra = ultra; post.oclusion = gfx.oclusion && !((touch || MODESTA) && q <= 1); post.rayos = gfx.rayos; post.sol = sunDir;
+  post.ultra = ultra; post.aoFina = buena && q >= 2; post.oclusion = gfx.oclusion && !((touch || MODESTA) && q <= 1); post.rayos = gfx.rayos; post.sol = sunDir;
   { const an = Math.min(q === 0 ? (MINIMO ? 2 : 4) : q > 1 ? (touch ? 4 : 16) : (touch ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
     const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN];
     for (const t of texList) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; }
@@ -307,14 +299,17 @@ function cycleCam() { if (ride) { ride.cam ^= 1; return; } camMode = (camMode + 
 let ride = null; const rM = new THREE.Matrix4(), rM2 = new THREE.Matrix4(), rA = new THREE.Vector3(), rB = new THREE.Vector3(), rC = new THREE.Vector3(), rQ = new THREE.Quaternion(), rE = new THREE.Euler(0, 0, 0, 'YXZ');
 const reloj = ahoraS;
 function bajaRusa() { const r = ride; ride = null; p.x = r.x; p.z = r.z; p.y = r.y; p.v = 0; camYaw = r.yaw; camPitch = .18; }
+sim.avisa = t => toast(t); sim.alSubir = () => { camYaw = p.h; };
 function use() {
   if (!playing || p.sujeto) return;
+  if (p.subida) { if (p.subida.anda) sim.subida.corta(); return; } // aun andando hacia la puerta: se cancela
+  if (p.mode === 'copiloto') return void sim.exit(false);
   if (ride) return bajaRusa();
   // de servicio, detener va antes que subirse a un coche
   if (juego.dentro || juego.viajando || juego.vida?.aTiro() || (!p.veh && !sim.findVehicle())) { if (juego.accion() !== undefined || juego.dentro || juego.viajando) return; }
   if (!p.veh && !sim.findVehicle()) { const c = W.rusas && W.rusas.cerca(p.x, p.z); if (c) { ride = { ...W.rusas.sube1(c, reloj()), x: p.x, y: p.y, z: p.z, yaw: camYaw, cam: 0 }; camYaw = 0; camPitch = 0; audio(); toast('¡Agárrate! ' + c.n.split(' - ')[0]); return; } }
   if (p.veh) { if (!sim.exit(false)) toast('Frena para bajar'); }
-  else if (sim.enter()) { camYaw = p.h; audio(); if (p.mode === 'plane') toast('Gas para acelerar. A más de 110 km/h, tira hacia atrás para despegar'); }
+  else if (sim.enter()) { if (p.veh) camYaw = p.h; audio(); if (p.mode === 'plane') toast('Gas para acelerar. A más de 110 km/h, tira hacia atrás para despegar'); }
 }
 
 // ------------------------------------------------------------------ sonido
@@ -421,7 +416,11 @@ function updateRemote(dt) {
       if (kind) { const v = sim.vehicle(kind, vt, /^#[0-9a-f]{6}$/i.test(s.vc) ? s.vc : '#1b5fa8', q.x, q.z, q.h); sim.loose.pop(); r.mesh = v.mesh; }
     }
     if (r.mesh) { r.mesh.position.set(q.x, q.y, q.z); r.mesh.rotation.set(+s.pt || 0, q.h, +s.rl || 0); }
-    q.vt = vt; q.rl = +s.rl || 0;
+    q.cae = s.cd === 1; q.vt = vt; q.rl = +s.rl || 0; q.vc = sig && /^#[0-9a-f]{6}$/i.test(s.vc) ? s.vc : '#1b5fa8';
+    // de pasajero en el coche de alguien, y avance al subir o bajar
+    q.pa = Array.isArray(s.pa) && typeof s.pa[0] === 'string' && s.pa[1] > 0 && s.pa[1] < 5 && q.m === 0 && !q.dentro ? [s.pa[0], s.pa[1] | 0] : null;
+    if (Number.isFinite(s.sb)) { const u = Math.max(0, Math.min(1, s.sb)); q.sb = q.sb === undefined ? u : q.sb + (u - q.sb) * Math.min(1, dt * 12); } else q.sb = undefined;
+    sim.ajenos.set(id, { q, mesh: kind === 'car' ? r.mesh : null });
     siniestros.compartido.recibe(id, s, kind === 'car' ? r.mesh : null, dt);
     if (aqui) { r.tag.position.set(q.ix, 2.25, q.iz); r.tag.scale.set(1.3, .29, 1); r.tag.visible = true; }
     else { r.tag.position.set(q.x, q.y + (q.m && !(q.m === 1 && esMoto(vt)) ? (vt === 'bus' ? 4.3 : 3.2) : 2.5), q.z); r.tag.scale.set(3.2, .7, 1); r.tag.visible = !q.dentro && Math.hypot(q.x - p.x, q.z - p.z) < 350; }
@@ -430,14 +429,17 @@ function updateRemote(dt) {
     if ((s.dn | 0) !== r.dn) { r.dn = s.dn | 0; if (s.kb === net.myId) { me.kills++; toast('Has tumbado a ' + q.name); } }
     list.push(q);
   }
-  for (const [id, r] of remote) if (!net.peers.has(id)) { siniestros.compartido.olvida(id); dropRemote(r); remote.delete(id); }
+  for (const [id, r] of remote) if (!net.peers.has(id)) { siniestros.compartido.olvida(id); dropRemote(r); remote.delete(id); const o = sim.ajenos.get(id)?.q; if (o?.muneco) { sim.fis?.quitaMuneco(o.muneco); o.muneco = null; } sim.ajenos.delete(id); }
+  sim.miId = net.myId; if (p.mode === 'copiloto') { sim.pasoCopiloto(); const a = p.va && sim.ajenos.get(p.va.id)?.mesh; if (a) a.material = camMode === 2 && PLAZAS[p.va.tipo]?.coche ? W.m.cabina : W.m.car; }
   return list;
 }
 let sendT = 0;
 function sendState(dt) {
   if ((sendT -= dt) > 0) return; sendT = .1;
   const n2 = v => Math.round(v * 100) / 100;
-  net.send({ pv: VERSION, n: myName, lk: p.look, m: ['foot', 'car', 'boat', 'plane'].indexOf(p.mode), vt: p.veh?.type === 'tramc' ? 'tram' : p.veh?.type || '', vc: p.veh?.color || '', x: n2(p.x), y: n2(p.y), z: n2(p.z), h: n2(p.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
+  const b = p.subida && !p.subida.anda ? p.subida : null, suyo = b && b.plaza === 0 ? b.v : null, V = p.veh || suyo, o = suyo || p; // subiendo al tuyo, los demas ven ya el coche con la puerta moviendose
+  const va = p.va ? [p.va.id, p.va.plaza] : b && !suyo ? [b.v.id, b.plaza] : null;
+  net.send({ pv: VERSION, n: myName, lk: p.look, ...(p.muneco ? { cd: 1 } : {}), ...(b ? { sb: n2(b.u) } : {}), ...(va ? { pa: va } : {}), m: suyo ? 1 : Math.max(0, ['foot', 'car', 'boat', 'plane'].indexOf(p.mode)), vt: V?.type === 'tramc' ? 'tram' : V?.type || '', vc: V?.color || '', x: n2(o.x), y: n2(o.y ?? p.y), z: n2(o.z), h: n2(o.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
 }
 
 // ------------------------------------------------------------------ combate
@@ -472,7 +474,7 @@ function damage(n, by, name) {
   if (p.hp <= 0) { me.dn++; me.kb = by; toast(name + ' te ha tumbado'); p.down = true; setTimeout(respawn, 2600); }
 }
 let marcador = null; // HUD (src/hud.js)
-function respawn() { p.down = false; p.hp = 100; marcador?.rotulo('AL HOSPITAL', 'Te han recogido en ambulancia', 'azul'); juego.alHospital(); }
+function respawn() { p.down = false; p.derribado = 0; p.hp = 100; marcador?.rotulo('AL HOSPITAL', 'Te han recogido en ambulancia', 'azul'); juego.alHospital(); }
 
 // ------------------------------------------------------------------ interfaz
 let toastT;
@@ -542,7 +544,7 @@ function hud(dt, peers) {
   if ((hudT -= dt) > 0) return; hudT = .12;
   const m = juego.dentro ? 'dentro' : ride ? 'rusa' : p.mode;
   document.body.dataset.mode = m;
-  const f = m === 'foot' ? sim.findVehicle() || (W.rusas && W.rusas.cerca(p.x, p.z)) : null;
+  const f = m === 'foot' ? sim.findVehicle() || (W.rusas && W.rusas.cerca(p.x, p.z)) : null; sim.prepara((f?.loose || f?.car || f?.parked)?.type);
   $('bUse').textContent = m === 'foot' ? (f && (f.O || f.T) ? f.n.split(' - ')[0] : 'Subir') : 'Bajar'; $('bUse').classList.toggle('hide', m === 'foot' && !f);
   const r = M.nearRoad(p.x, p.z, 25, e => e.name > 0); if (r) street = M.names[r.e.name];
   let zone = PLACES[0][0], zd = 1e9; for (const q of PLACES) { const d = Math.hypot(q[1] - p.x, q[2] - p.z); if (d < zd) { zd = d; zone = q[0]; } }
@@ -568,13 +570,15 @@ function cameraStep(dt) {
     else { const s = ride.s; W.rusas.pose(ride.v.O, s - 24, rM2, 5); camera.position.setFromMatrixPosition(rM2); camera.lookAt(px[12], px[13], px[14]); }
     return;
   }
+  { const n = camMode === 2 || p.mode === 'foot' ? .25 : .6; if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } } // mas lejos el plano cercano: el suelo lejano no parpadea
   const veh = p.mode !== 'foot';
   const conRaton = document.pointerLockElement === lienzoJuego; // con raton la camara es tuya: tarda mas en volver y vuelve despacio
   if (veh && performance.now() - lastDrag > (conRaton ? 3500 : 1600) && (Math.abs(p.v) > 1.5 || camMode === 2)) { camYaw += angDiff(p.h, camYaw) * Math.min(1, dt * (camMode === 2 ? (conRaton ? 3 : 9) : conRaton ? 1.8 : 3.2)); if (camMode !== 2) camPitch += ((p.mode === 'plane' ? .16 + p.pitch : .16) - camPitch) * dt * 1.5; }
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   if (camMode === 2) {
     // en coche se mira desde el asiento del conductor, con su salpicadero y su volante
-    const sit = p.mode === 'car' ? OJOS[p.veh.ojos || p.veh.type] || OJOS.sedan : null;
+    const sube = p.muneco ? (q => [q.x, q.y + .1, q.z])(p.muneco.cuerpos.cabeza.translation()) : p.subida && sim.subida.vista(); if (sube) { camera.position.set(sube[0] + fx * .05, sube[1], sube[2] + fz * .05); tgt.set(camera.position.x + fx * Math.cos(camPitch), camera.position.y - Math.sin(camPitch), camera.position.z + fz * Math.cos(camPitch)); camera.lookAt(tgt); return; }
+    const sit = p.mode === 'car' ? OJOS[p.veh.ojos || p.veh.type] || OJOS.sedan : p.mode === 'copiloto' ? ojos(p.va.tipo, p.va.plaza) : null;
     const eye = p.mode === 'foot' ? 1.68 : sit ? sit[1] : p.mode === 'boat' ? 2.4 : 2.0;
     const fwd = sit ? sit[2] : p.mode === 'plane' ? 3.3 : 0;
     let bx = 0, by = 0; if (sit) bx = -sit[0]; ojoY += (p.y - ojoY) * Math.min(1, dt * (Math.abs(p.y - ojoY) > 1.2 ? 60 : 11));
@@ -586,7 +590,7 @@ function cameraStep(dt) {
     tgt.set(camera.position.x + fx * Math.cos(camPitch), camera.position.y - Math.sin(camPitch), camera.position.z + fz * Math.cos(camPitch));
     camera.lookAt(tgt);
   } else {
-    let dist = [3.3, 9][camMode] * zoom; const om = veh || camMode ? 0 : .42; if (veh && !camMode) dist = 5.2; if (p.mode === 'car') dist *= esMoto(p.veh.type) ? .85 : p.veh.type === 'bus' ? 2.3 : p.veh.type === 'tramc' ? 3.3 : 1.35; if (p.mode === 'boat') dist = p.veh.type === 'golondrina' ? 28 : dist * 2; if (p.mode === 'plane') dist = dist * 2 + 6;
+    let dist = [3.3, 9][camMode] * zoom; const om = veh || camMode ? 0 : .42; if (veh && !camMode) dist = 5.2; if (p.mode === 'copiloto') dist *= 1.35; if (p.mode === 'car') dist *= esMoto(p.veh.type) ? .85 : p.veh.type === 'bus' ? 2.3 : p.veh.type === 'tramc' ? 3.3 : 1.35; if (p.mode === 'boat') dist = p.veh.type === 'golondrina' ? 28 : dist * 2; if (p.mode === 'plane') dist = dist * 2 + 6;
     tgt.set(p.x - fz * om, p.y + (veh ? 1.7 : 1.6), p.z + fx * om);
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch) + (camMode ? .12 : .03);
     let d = dist;
@@ -609,7 +613,8 @@ function cameraStep(dt) {
     camera.position.x -= fz * bx; camera.position.z += fx * bx; camera.position.y += by;
   }
 }
-const med = creaMedidor(renderer, store, () => ({ calidad: quality }));
+if (SIN_GPU && !navigator.webdriver) setTimeout(() => toast('El navegador no usa tu tarjeta gráfica: activa la aceleración por hardware en sus ajustes'), 6000);
+const med = creaMedidor(renderer, store, () => ({ calidad: quality, gpu: GPU }));
 const cargaMs = () => 1.5 + quality * .75; // ms por fotograma para construir zonas nuevas: mas calidad, mas trabajo por fotograma
 // ------------------------------------------------------------------ sistemas a paso fijo (ver src/core/nucleo.js)
 // Se calculan 60 veces por segundo, sea cual sea la velocidad de la pantalla: el juego se comporta igual en cualquier equipo.
@@ -633,7 +638,7 @@ nucleo.registra({ name: 'trafico', order: 50, step(h, t) {
   if (sim.atropellos) { nucleo.eventos.emite('atropello', sim.atropellos); sim.atropellos = 0; }
   if (sim.crash) { sim.crash = false; nucleo.eventos.emite('accidente'); }
   if (sim.bump) { sim.bump = false; nucleo.eventos.emite('golpe'); }
-  if (sim.golpeYo) { const g = sim.golpeYo; sim.golpeYo = null; p.x += Math.sin(g.h) * Math.min(3, g.v * .22); p.z += Math.cos(g.h) * Math.min(3, g.v * .22); M.collide(p, .35); p.vy = 3; damage(Math.round(g.v * 3.2), '', 'Un coche'); if (p.hp > 0) toast('¡Te han atropellado!'); navigator.vibrate?.(80); }
+  if (sim.golpeYo) { const g = sim.golpeYo; sim.golpeYo = null; if (!sim.fis) { p.x += Math.sin(g.h) * Math.min(3, g.v * .22); p.z += Math.cos(g.h) * Math.min(3, g.v * .22); M.collide(p, .35); p.vy = 3; } damage(Math.round(g.v * 3.2), '', 'Un coche'); if (p.hp > 0) toast('¡Te han atropellado!'); navigator.vibrate?.(80); }
   if ((popT -= h) < 0) { popT = .17; sim.populate(); }
   sim.stepNPC(h, t);
 } });
@@ -693,7 +698,7 @@ function quadro(now) {
     if (egain) egain.gain.value = 0; if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: true });
     hornero?.apaga(); tiempo?.calla(); post.render(sala, camera, .7, 0); juego.despues(dt, T); hud(dt, peers); return;
   }
-  let real = null; if (playing && !ride && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
+  let real = null; if (playing && !ride && p.mode !== 'copiloto' && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
   sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
   p.armado = p.mode === 'foot' && armas.actual !== 'manos'; p.arma = p.mode === 'foot' ? armas.actual : '';
   (chatter || (chatter = createChatter(camera, $('chatter')))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: tiempo?.lluvia > .3, playa: !!M.playa(p.x, p.z) });
@@ -711,11 +716,11 @@ function quadro(now) {
   if (!post.enabled) renderer.toneMappingExposure = .84 + env.night * .14;
   W.imp.luz.value.setScalar((1 - .35 * tiempo.nubes) * Math.max(.14, 1 - env.night * .86));
   // las sombras se recalculan un fotograma si y otro no (y cada tres en graficas modestas/bajas)
-  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1;
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 && !MODESTA && resol.paso === 0 || (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1;
   // sombras centradas delante del jugador, ancladas a texel
   const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 2;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)
-  if (post.enabled) { sun.intensity *= 1 - .04 * (1 - env.night); env.hemi.intensity *= 1 + .06 * (1 - env.night); }
+  if (post.enabled) { sun.intensity *= 1 - .04 * (1 - env.night); env.hemi.intensity *= 1 + (quality >= 2 ? .95 : .5) * (1 - env.night * .75); } // luz del cielo y rebotada: la sombra no es negra
   const lejos = sun.shadow.camera.right * .55, sx = Math.round((p.x + Math.sin(camYaw) * lejos) / tex) * tex, sz = Math.round((p.z + Math.cos(camYaw) * lejos) / tex) * tex;
   sun.target.position.set(sx, p.y, sz); sun.position.set(sx + sunDir.x * 220, p.y + sunDir.y * 220, sz + sunDir.z * 220);
   puertos(camera.position.x, camera.position.z, T);

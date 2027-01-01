@@ -114,7 +114,7 @@ export function creaDeporte(scene, M, sim) {
       for (const G of juegos.values()) juega(G, Math.min(dt, .05), p);
     },
     dibuja(C) {
-      for (const G of juegos.values()) for (const j of G.gente) { const [x, z] = mundo(G.q, j.u, j.v); C.add(x, M.H(x, z) + .1, z, j.h, j.phase, j.vel, j.look, 0, 0, G.q.tipo === 'voley' ? 1 : 0, G.fiesta > 0 ? 1 : 0); }
+      for (const G of juegos.values()) for (const j of G.gente) { const [x, z] = mundo(G.q, j.u, j.v); if (!sim.figura(j, x, z, j.h, j.look, G.q.tipo === 'voley' ? 1 : 0)) C.add(x, M.H(x, z) + .1, z, j.h, j.phase, j.vel, j.look, 0, 0, G.q.tipo === 'voley' ? 1 : 0, G.fiesta > 0 ? 1 : 0); }
     },
   };
 }

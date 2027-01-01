@@ -46,7 +46,7 @@ export function creaCanis({ scene, M, sim, centro, glow }) {
       if ((cada -= dt) <= 0) { cada = .22; const F = sim.peds.filter(c => c.fuma && !c.down && Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 45); if (F.length) { const c = F[Math.random() * F.length | 0], i = siguiente = (siguiente + 1) % N; pos[3 * i] = c.x + Math.sin(c.h || 0) * .3; pos[3 * i + 1] = M.H(c.x, c.z) + 1.7; pos[3 * i + 2] = c.z + Math.cos(c.h || 0) * .3; edad[i] = 0; } }
       geo.attributes.position.needsUpdate = true;
     },
-    gente(C) { for (const b of bandas) for (const m of b.miembros) C.add(m.x, m.mesh.position.y, m.z, m.h, 0, 0, m.look, 0, 'patin', 0, 0, 0); },
+    gente(C) { for (const b of bandas) for (const m of b.miembros) if (!sim.figura(m, m.x, m.z, m.h, m.look)) C.add(m.x, m.mesh.position.y, m.z, m.h, 0, 0, m.look, 0, 'patin', 0, 0, 0); },
     get bandas() { return bandas; },
   };
 }

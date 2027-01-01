@@ -13,6 +13,9 @@ export function resumen(valores) {
   return { media, p95: v[Math.min(v.length - 1, Math.floor(v.length * 0.95))], n: v.length };
 }
 
+// 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)' -> 'NVIDIA GeForce RTX 3060'
+export const nombreGPU = g => { const m = /ANGLE \([^,]*, *(.+?)(?: Direct3D| \(0x|,|\)|$)/.exec(g || ''); return (m ? m[1] : g || 'desconocida').slice(0, 48); };
+
 export function creaMedidor(renderer, store, extra = () => ({})) {
   const caja = document.createElement('div');
   caja.id = 'medidor';
@@ -51,6 +54,7 @@ export function creaMedidor(renderer, store, extra = () => ({})) {
       `geometrias ${info.memory.geometries}   texturas ${info.memory.textures}`,
       `simulacion ${sim.toFixed(2)} ms   dibujo ${dibujo.toFixed(2)} ms`,
       mem ? `memoria JS ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : 'memoria JS: no disponible aqui',
+      `grafica ${nombreGPU(x.gpu)}`,
       `calidad ${x.calidad ?? '-'}   ${innerWidth}x${innerHeight} @${devicePixelRatio}`,
     ].join('\n');
     informe = JSON.stringify({

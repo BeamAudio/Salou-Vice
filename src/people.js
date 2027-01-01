@@ -1,5 +1,6 @@
 import { posturas } from './fisica/posturas.js';
 import { PARTES } from './fisica/muneco.js';
+import { rota, mulq, conj, suma, resta } from './fisica/mat.js';
 // Personas realistas (Microsoft Rocketbox, licencia MIT) con esqueleto en GPU: una textura de huesos para todas
 import * as THREE from 'three';
 import { gunzipSync } from 'fflate';
@@ -279,9 +280,13 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
   muneco(m, look, beach = 0, estilo = null, props = null) {
     if (this.n >= this.max) return;
     const T = this.traits(look, beach ? 1 : 0, estilo), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, c = m.posicion();
-    this.viste(K, n => m.cuerpos[n] || m.guia?.cuerpos[n], D, o, c.x, c.y, c.z);
+    // el cuerpo fisico no tiene pies: se toma el tobillo de quien lo guia, pero colgado de la pierna de verdad (si no, al
+    // tropezar o caer los pies se quedaban clavados en el suelo)
+    const pie = {}; if (m.guia) for (const s of ['I', 'D']) { const g = m.guia.cuerpos['pierna' + s], f = m.guia.cuerpos['pie' + s], b = m.cuerpos['pierna' + s]; if (!g || !f || !b) continue; const q = mulq(b.rotation(), conj(g.q)); pie['pie' + s] = { p: suma(b.translation(), rota(q, resta(f.p, g.p))), q: mulq(q, f.q) }; }
+    this.viste(K, n => pie[n] || m.cuerpos[n], D, o, c.x, c.y, c.z);
     const mesh = K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m.makeTranslation(c.x, c.y, c.z)); mesh.setColorAt(i, _c.set(T.tint)); K.row.array[i] = row;
     const bi = this.bi; _m.makeTranslation(c.x, c.y, c.z);
+    if (props?.sinCabeza) { const a = o + bi.Head * 12, q = (m.cuerpos.pecho.p || m.cuerpos.pecho.translation()); D.fill(0, a, a + 12); D[a + 3] = q.x - c.x; D[a + 7] = q.y - c.y + .12; D[a + 11] = q.z - c.z; return; } // visto desde dentro: sin cabeza, que taparia la camara
     if (T.cap) { this.place('cap', bi.Head, T, _m, 0, .115, .018, T.cap); if (T.logo) this.place('logo', bi.Head, T, _m, 0, .115, .018, '#ffffff'); }
     else if (T.pelo && this.acc[T.pelo]) this.place(T.pelo, bi.Head, T, _m, 0, .06, 0, T.colorPelo);
     if (T.barba && this.acc[T.barba]) this.place(T.barba, bi.Head, T, _m, 0, .04, 0, T.colorPelo);

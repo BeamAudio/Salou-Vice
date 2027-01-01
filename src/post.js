@@ -265,7 +265,7 @@ export function createPost(renderer) {
       const nSamp = Math.min(this.muestras ?? 0, renderer.capabilities.maxSamples);
       const rtOpt = { type: THREE.HalfFloatType }; if (nSamp > 0) rtOpt.samples = nSamp;
       rt = new THREE.WebGLRenderTarget(w, h, rtOpt); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-      const k = 1; o1 = new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), { depthBuffer: false }); o2 = o1.clone();
+      const k = this.aoFina && this.oclusion && w * h < 4.2e6 ? 0 : 1; o1 = new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), { depthBuffer: false }); o2 = o1.clone();
       b1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { type: THREE.HalfFloatType, depthBuffer: false });
       b2 = new THREE.WebGLRenderTarget(Math.max(1, w >> 3), Math.max(1, h >> 3), { type: THREE.HalfFloatType, depthBuffer: false });
       b3 = new THREE.WebGLRenderTarget(Math.max(1, w >> 4), Math.max(1, h >> 4), { type: THREE.HalfFloatType, depthBuffer: false });

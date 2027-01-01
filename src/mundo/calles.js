@@ -78,6 +78,7 @@ export const CALLES = {
     // algunas marcas piden puntos sin distancia a lo largo: entonces se busca el tablero por posicion
     const tablero = q => (q.s === undefined ? M.puente?.(q.x, q.z, q.dx, q.dz) : M.puente?.eje(e, q.s)) ?? null;
     const alto = (q, x, z) => { const t = tablero(q); return t == null ? M.H(x, z) : Math.max(t, M.H(x, z)); };
+    const K = (e.i & 3) * .004; // las losas de calles distintas que se pisan en una esquina, a alturas algo distintas
     const pt = (q, o, dy) => { const x = q.x + q.mx * o, z = q.z + q.mz * o; return [x, alto(q, x, z) + dy, z, q.s, o]; };
     if (c !== 10) this.obraPuente(G, e, Q, tablero);
     // las calzadas anchas se parten tambien a lo ancho: asi el terreno no asoma por el centro
@@ -85,7 +86,7 @@ export const CALLES = {
       const n = Math.max(1, Math.ceil((o1 - o0) / 3));
       for (let i = 0; i < Q.length - 1; i++) for (let k = 0; k < n; k++) {
         const a = o0 + (o1 - o0) * k / n, b = o0 + (o1 - o0) * (k + 1) / n;
-        flat(gb, [pt(Q[i], a, dy), pt(Q[i], b, dy), pt(Q[i + 1], b, dy), pt(Q[i + 1], a, dy)], p => [[p[3] / sc, p[4] / sc]]);
+        flat(gb, [pt(Q[i], a, dy), pt(Q[i], b, dy), pt(Q[i + 1], b, dy), pt(Q[i + 1], a, dy)], gb === G.asph ? p => [[p[0] / sc, p[2] / sc]] : p => [[p[3] / sc, p[4] / sc]]); // el asfalto, en metros del mundo: donde se pisan dos calles coinciden punto por punto
       }
     };
     const disc = (gb, s, r, dy, sc) => { const q = M.at(e, s), br = M.puente?.eje(e, s) ?? -1e9, l = []; for (let a = 0; a < 10; a++) { const x = q.x + Math.cos(a * .6283) * r, z = q.z + Math.sin(a * .6283) * r; l.push([x, Math.max(br, M.H(x, z)) + dy, z]); } flat(gb, l, p => [[p[0] / sc, p[2] / sc]]); };
@@ -99,7 +100,7 @@ export const CALLES = {
           const t0 = k / ns, t1 = (k + 1) / ns;
           const o00 = -W2[i][0] + (W2[i][0] + W2[i][1]) * t0, o01 = -W2[i][0] + (W2[i][0] + W2[i][1]) * t1;
           const o10 = -W2[i + 1][0] + (W2[i + 1][0] + W2[i + 1][1]) * t0, o11 = -W2[i + 1][0] + (W2[i + 1][0] + W2[i + 1][1]) * t1;
-          flat(G.rosa, [pt(Q[i], o00, .06), pt(Q[i], o01, .06), pt(Q[i + 1], o11, .06), pt(Q[i + 1], o10, .06)], p => [[p[4], p[3]]]);
+          flat(G.rosa, [pt(Q[i], o00, .072 + K), pt(Q[i], o01, .072 + K), pt(Q[i + 1], o11, .072 + K), pt(Q[i + 1], o10, .072 + K)], p => [[p[4], p[3]]]);
         }
       }
       if (!near) return; this.escaparate(G, e, s0, s1, put, [hw - 1.2, hw - 1.2]);
@@ -108,8 +109,8 @@ export const CALLES = {
     }
     if (c >= 10) {
       const mid = M.at(e, (s0 + s1) / 2);
-      let gb = G.pave, sc = 1.6, dy = .035;
-      if (c === 10 || c === 14) { gb = G.dirt; sc = 4; dy = .03; } else if (c === 11 && M.H(mid.x, mid.z) < 7) { gb = G.prom; sc = 6; dy = .045; }
+      let gb = G.pave, sc = 1.6, dy = .028 + K;
+      if (c === 10 || c === 14) { gb = G.dirt; sc = 4; dy = .018 + K * .5; } else if (c === 11 && M.H(mid.x, mid.z) < 7) { gb = G.prom; sc = 6; dy = .042 + K; }
       if (c === 13) { const v = col('#a4503f'); for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], -hw, .045), pt(Q[i], hw, .045), pt(Q[i + 1], hw, .045), pt(Q[i + 1], -hw, .045)], () => [v]); return; }
       // dentro de una plaza ya pavimentada no se pinta otra losa encima
       const plz = this.plz || (this.plz = [...new Set([...M.cA.values()].flat())].filter(A => A.k === 3 && A.s !== 3).map(A => { const R = A.r[0]; let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of R) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return { a, b, c, d, R, H: A.r.slice(1) }; }));
@@ -143,16 +144,16 @@ export const CALLES = {
       for (let i = 0; i < Q.length - 1; i++) {
         const a = Q[i], b = Q[i + 1], wa = Math.abs(an[i]), wb = Math.abs(an[i + 1]), mw = (wa + wb) / 2, mx = (a.x + b.x) / 2 + a.mx * side * (in_ + mw / 2), mz = (a.z + b.z) / 2 + a.mz * side * (in_ + mw / 2);
         if (M.insideRoad(mx, mz, e, Math.min(sw, mw) / 2 - .1) || M.insideRoad(a.x + a.mx * side * (in_ + .4), a.z + a.mz * side * (in_ + .4), e, .1)) continue;
-        const A = pt(a, side * in_, .2), B = pt(b, side * in_, .2);
+        const A = pt(a, side * in_, .2 + K), B = pt(b, side * in_, .2 + K);
         const ros = e.eje && e.eje.acera && M.rosas.some(r => Math.hypot(r[0] - mx, r[1] - mz) < 11.5);
         const ns = Math.max(1, Math.ceil(Math.max(wa, wb) / 2.2));
         for (let k = 0; k < ns; k++) {
           const t0 = k / ns, t1 = (k + 1) / ns;
-          const Lq = [pt(a, side * (in_ + wa * t0), .2), pt(a, side * (in_ + wa * t1), .2), pt(b, side * (in_ + wb * t1), .2), pt(b, side * (in_ + wb * t0), .2)];
+          const Lq = [pt(a, side * (in_ + wa * t0), .2 + K), pt(a, side * (in_ + wa * t1), .2 + K), pt(b, side * (in_ + wb * t1), .2 + K), pt(b, side * (in_ + wb * t0), .2 + K)];
           if (e.eje && e.eje.acera) flat(ros ? G.rosa : G.losa, Lq, p => [ros ? [0, p[3]] : [Math.abs(p[4]) - in_, p[3]]]);
           else flat(G.pave, Lq, p => [[p[3] / 1.6, p[4] / 1.6]]);
         }
-        flat(G.col, [pt(a, side * in_, .203), pt(a, side * (in_ + .18), .203), pt(b, side * (in_ + .18), .203), pt(b, side * in_, .203)], () => [CURB]);
+        flat(G.col, [pt(a, side * in_, .204 + K), pt(a, side * (in_ + .18), .204 + K), pt(b, side * (in_ + .18), .204 + K), pt(b, side * in_, .204 + K)], () => [CURB]);
         const nx = -a.mx * side, nz = -a.mz * side;
         G.col.quad(G.col.v(A[0], A[1] - .16, A[2], nx, 0, nz, CURB), G.col.v(B[0], B[1] - .16, B[2], nx, 0, nz, CURB), G.col.v(B[0], B[1], B[2], nx, 0, nz, CURB), G.col.v(A[0], A[1], A[2], nx, 0, nz, CURB));
         if (near && an[i] > 0 && an[i + 1] > 0 && !viejo && c >= 3 && tablero(Q[i]) == null) lindes[i] = this.finca(a, b, side, in_ + sw, e);
@@ -237,6 +238,7 @@ export const CALLES = {
       const P = (o, l = 0) => [p.x + p.mx * side * o + p.dx * l, p.z + p.mz * side * o + p.dz * l], ry = Math.atan2(-p.mx * side, -p.mz * side), cruce = M.rosas.find(r => Math.hypot(r[0] - p.x, r[1] - p.z) < 13);
       if (cruce && !pea) { const d = Math.hypot(cruce[0] - p.x, cruce[1] - p.z); if (d > 4.4) { if (v < .55) { const q = P(in_ + 1.1); if (pon('macetero', ...q, ry, .7)) put('bush', q[0], M.H(...q) + alto + .75, q[1], v * 40, .72, 1.25); } else for (const l of [-1.3, .7]) { const q = P(in_ + .5, l); pon('bola', ...q, 0, .28); } } continue; }
       if (f < 2.2) continue; const muro_ = in_ + f;
+      { const bi = M.inBuilding(p.x + p.mx * side * (muro_ + .3), p.z + p.mz * side * (muro_ + .3)); if (bi < 0 || !M.shops.has(bi)) continue; } // expositores y terrazas, solo donde hay un comercio de verdad
       if (v < .14) pon('expo', ...P(muro_ - .75, v * 6), v * 30, .35); else if (v < .24) pon('postales', ...P(muro_ - .7, v * 3), v * 30, .35); else if (v < .33) pon('perchero', ...P(muro_ - .8), ry, .5); else if (v < .39) pon('surf', ...P(muro_ - .75), ry + .2, .45); else if (v < .45) pon('fruta', ...P(muro_ - .75), ry, .55); else if (v < .50) pon('vitrina', ...P(muro_ - .75), ry, .5); else if (v < .54) pon('flotas', ...P(muro_ - .9), ry, .6); else if (v < .575) pon('pizarra', ...P(muro_ - .95), ry + .15, .35); else if (v < .60) pon('maceta', ...P(muro_ - .65), ry, .35); else if (v < .625) pon('barril', ...P(muro_ - .75), ry, .4); else if (v < .65) pon('cono', ...P(muro_ - .7), ry, .35); else if (v < .68) pon('reclamo', ...P(muro_ - 1.1), ry + 1.57, .35);
       else if (v < .73 && f > 3.6) { if (pon('marco', ...P(in_ + 1.15), Math.atan2(p.mz * side, -p.mx * side) + Math.PI, .9)) pon('perchero', ...P(in_ + 1.9), ry + 1.57, .3); } else if (v < .77 && f > 4) pon('parada', ...P(in_ + 1.4), Math.atan2(p.mx * side, p.mz * side), 1.2); else if (v < .83 && pea) { const q = P(in_ - .3); if (pon('mesa', ...q, v * 9, .8)) put('sombra', q[0], M.H(...q) + alto, q[1], 0); }
     }

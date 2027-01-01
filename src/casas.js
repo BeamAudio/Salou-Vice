@@ -25,17 +25,6 @@ const ROT = [
 ];
 const FUENTE = ['700 $px serif', '700 $px sans-serif', 'italic 700 $px sans-serif', '600 $px sans-serif', '800 $px sans-serif'], CAPA = [14, 15, 31, 17, 18, 19, 20, 16, 21];
 const MARCO2 = L(['#1d2022', '#2b2e31', '#e6e4de', '#8f9290', '#7a5330', '#964a32', '#a88a44', '#2c353d', '#d8cfbe']);
-const NOMBRES = [
-  ['TRATTORIA ROMA', 'EL CHIRINGUITO', 'LA TABERNA', 'PIZZERIA NAPOLI', 'MARISQUERIA COSTA', 'TAPAS & VINS', 'LA BRASA D\'OR', 'BODEGA DEL PORT', 'ASADOR MEDITERRANI', 'PAELLA & MAR'],
-  ['GELATERIA VENECIA', 'CAFE MARITIMO', 'HORCHATERIA SOL', 'BAR LA PALMERA', 'COFFEE & BRUNCH', 'CREPERIA SALOU', 'SUNSET MOJITO', 'CAFETERIA RAMBLA', 'CHURRERIA D\'OR'],
-  ['MODA COSTA', 'SOUVENIRS SALOU', 'ARENA SURF SHOP', 'REGALS & PLATJA', 'BOUTIQUE MAR', 'CORAL BAZAAR', 'L\'ILLA ESTIU', 'VERANO WEAR', 'MARINA GIFTS'],
-  ['FARMACIA CENTRAL', 'FARMACIA MAR', 'FARMACIA RAMBLA', 'OPTICA VISIO', 'PARAFARMACIA SOL', 'FARMACIA LLEVANT'],
-  ['FORN DE PA', 'PASTISSERIA DOLCA', 'FLECA TRADICIO', 'BOLLERIA ARTESANA', 'PANADERIA CAN SOL', 'DELICES SALOU', 'FRUITERIA L\'HORTA', 'JAMONES & VINS'],
-  ['PELUQUERIA STYLE', 'ESTETICA BELLA', 'BARBERIA CLASICA', 'ATELIER SALON', 'STUDIO CABELL', 'NAILS & SPA', 'GALERIA D\'ART'],
-  ['SUPERMERCAT DIA', 'MINIMARKET EXPRESS', '24H COSTABLAVA', 'MERCADO CENTRAL', 'ESTANC & PREMSA', 'BAZAR MEDITERRANI', 'ALIMENTACIO MAR'],
-  ['NEON LOUNGE', 'COCKTAIL CLUB', 'PUB MIRADOR', 'ARCADE GAMES', 'VINIL BAR', 'TIKI TERRACE', 'DISCO L\'ONA'],
-  ['BICIS & SCOOTERS', 'TATTOO & PIERCING', 'FLORS PRIMAVERA', 'TECH & REPARA', 'IMMOBILIARIA SOL', 'RENT A BIKE', 'LLIBRERIA PAPER']
-];
 
 // zonas tematicas del parque: colores de fachada y tiovivos
 const TEMA = { china: ['#a8322a', '#e6d6b4', '#8f2a24', '#d8b56a'], west: ['#a9774a', '#8a5a38', '#b9b08e', '#7f8f86', '#c79a5c'], mexico: ['#d58a3c', '#c4563c', '#dfb04a', '#4f9390', '#e3c79a'], polinesia: ['#9b7347', '#7b5836', '#b48b5a'], ferrari: ['#c4242a', '#e9e6e0', '#d8d4cc'], medi: ['#f0e6d2', '#dcae6e', '#cf8f5e', '#f5f1e8'] };
@@ -100,8 +89,7 @@ export function casa(W, G, i, near, put) {
     if (st === 6) zoc(0, len, base);
     if (st === 6) { quad(0, len, base, roofY, 0, len / 3.2, 0, nf, [12, 12, 0], tint); continue; }
     const street = len > 2.4 ? M.nearRoad(mx + nx * 5, mz + nz * 5, 17, e => e.cls !== 10) : null, bays = Math.max(1, Math.round(len / 3.2)), bw = len / bays, front = !!street && len > 2.8, com = front && !!street.e.eje && street.e.eje.tiendas && st !== 6, urbCom = front && !com && st < 4 && street.e.cls >= 2 && street.e.cls <= 6 && bays >= 2; let sh = shops && shops.filter(s => s.k === k);
-    if (com || (urbCom && hash(ow * 2.3 + k * 5.7) < .55)) { sh = sh ? [...sh] : []; const pt_ = Math.min(bays - 1, Math.floor(bays * (.25 + g2 * .5))); for (let q = 0; q < bays; q++) if ((q !== pt_ || bays < 3) && !sh.some(s => s.b === q) && (com || hash(ow * 4.1 + q * 2.9 + k) < .62)) { const v = hash(ow * 1.9 + (q >> 1) * 4.7 + k); sh.push({ k, b: q, c: com ? [2, 5, 2, 5, 6, 1, 2, 4, 7, 8, 0, 3][v * 12 | 0] : [0, 1, 2, 3, 4, 5, 6, 7, 8][v * 9 | 0], n: '', urb: !com }); } }
-    if (sh && sh.length) sh = sh.map(s => s.n ? s : { ...s, n: pick(NOMBRES[s.c] || NOMBRES[2], hash(ow * 7.1 + s.b * 3.7 + k * 11.3)) });
+    // solo los comercios que constan en data/look.bin.gz (registro de negocios): donde no consta ninguno no se inventa
     if (par) quad(0, len, roofY, roofY + par, 0, len / 3.2, 1.05, 1.05 + par / 3, [12, 12, ms], tint);
     // ---- planta baja: un tramo por vano
     const gl = new Array(bays).fill(12);
@@ -115,7 +103,7 @@ export function casa(W, G, i, near, put) {
       }
       if (front && st !== 2 && st !== 5 && st !== 7) { gl[door] = st === 3 ? pick([1, 7, 1], r) : st === 0 ? 1 : 3; if (bays > 1 && (st === 0 ? g3 < .6 : st === 3 ? r < .3 : g3 < .7)) gl[door ? door - 1 : 1] = 29; }
       if (tm && st === 3) for (let q = 0; q < bays; q++) { const v = hash(i * 3.1 + q * 5.7 + k); gl[q] = q === door && len > 4 ? 3 : v < .62 ? 31 : v < .74 ? 2 : 12; }
-      if (sh && sh.length) { if (com) for (let q = 0; q < bays; q++) if (gl[q] !== 3 && gl[q] !== 1 && gl[q] !== 29) gl[q] = hash(i + q * 3.3) < .16 ? 21 : 31; for (const s of sh) if (s.b < bays) gl[s.b] = !com && hash(i + s.b * 9.7 + k) < .12 ? 2 : (CAPA[s.c] || 31); }
+      if (sh && sh.length) { for (const s of sh) if (s.b < bays) gl[s.b] = !com && hash(i + s.b * 9.7 + k) < .12 ? 2 : (CAPA[s.c] || 31); }
     }
     const club = M.clubs?.get(i); // junto a la puerta de una discoteca no hay escaparate ni otro rotulo
     if (club) { const junto = q => club.some(c => Math.hypot(a.x + ux * (q + .5) * bw - c.x, a.y + uz * (q + .5) * bw - c.z) < c.r); for (let q = 0; q < bays; q++) if (junto(q)) gl[q] = 12; if (sh) sh = sh.filter(s => !junto(s.b)); }

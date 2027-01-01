@@ -217,6 +217,12 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     get ultimoImpacto() { return ultimoImpacto; },
     rumbo: rumboActual,
     mata() { if (!muerto) { muerto = true; sube = -1; tono = .04; fase = 'muerto'; } },
+    // un coche embiste por las piernas: salen a la velocidad del coche, el tronco se queda atras y el cuerpo vuelca sobre el capo
+    atropella(vx, vz) {
+      if (sigue) cae(); const rap = Math.hypot(vx, vz), k = rap > 20 ? 20 / rap : 1, de = { piernaI: 1.05, piernaD: 1, musloI: .95, musloD: .95, pelvis: .72, pecho: .42, cabeza: .25 };
+      for (const n in cuerpos) { const b = cuerpos[n], v = b.linvel(), f = de[n] ?? .4; b.setLinvel({ x: v.x + (vx * k - v.x) * f, y: v.y + Math.min(4.2, rap * .26) * (f > .6 ? 1 : .6), z: v.z + (vz * k - v.z) * f }, true); }
+      tono = .12; tropiezo = 0; ultimoImpacto = Math.max(ultimoImpacto, rap * .6); vPrev = { ...pelvis.linvel() };
+    },
     golpea(nombre, impulso, opts = null) {
       const b = cuerpos[nombre] || pelvis;
       if (sigue) {

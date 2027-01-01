@@ -183,7 +183,7 @@ export function creaAventura(jg, net) {
     contexto(prueba) {
       const a = sorpresa?.accion?.(); if (a) prueba(.5, 9, a[0], a[1]);
       if (ev?.tipo === 'carrera' && ev.t0 === null && dist(p, ev.c) < 9) prueba(1, 9, 'Empezar la carrera', () => { ev.t0 = 0; ev.paso = 0; ev.marcas[0]?.ve(false); control(); });
-      if (p.mode === 'foot') for (const q of gente()) if (q.m === 0 && dist(q, p) < 2.4) { prueba(1.2, 9, 'Chocar los cinco con ' + (q.name || 'Jugador'), () => choca(q)); break; }
+      if (p.mode === 'foot') for (const q of gente()) if (q.m === 0 && !q.pa && dist(q, p) < 2.4) { prueba(1.2, 9, 'Chocar los cinco con ' + (q.name || 'Jugador'), () => choca(q)); break; }
     },
     get carreraEnCoche() { return ev?.tipo === 'carrera' && ev.t0 === null && dist(p, ev.c) < 9; },
     paso(dt, T) {

@@ -55,6 +55,6 @@ export function creaRadares({ scene, M, sim, material, toast, multa, ahora = Dat
       }
     },
     // el agente que atiende cada radar montado
-    gente(C) { for (const m of montajes) { const r = m.de; if (!r) continue; const ax = r.x - Math.sin(r.h) * 1.6 + Math.cos(r.h) * .7, az = r.z - Math.cos(r.h) * 1.6 - Math.sin(r.h) * .7; C.add(ax, M.H(ax, az) + .05, az, r.h, 0, 0, UNIFORME + 7, 0, 0, 0, false); } },
+    gente(C) { for (const m of montajes) { const r = m.de; if (!r) continue; const ax = r.x - Math.sin(r.h) * 1.6 + Math.cos(r.h) * .7, az = r.z - Math.cos(r.h) * 1.6 - Math.sin(r.h) * .7; if (!sim.figura(m, ax, az, r.h, UNIFORME + 7)) C.add(ax, M.H(ax, az) + .05, az, r.h, 0, 0, UNIFORME + 7, 0, 0, 0, false); } },
   };
 }
