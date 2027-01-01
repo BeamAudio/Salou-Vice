@@ -15,7 +15,7 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
   const cuerpo = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + alturaCentro, z).setRotation(qy(h))
     .setLinvel(Math.sin(h) * v, 0, Math.cos(h) * v).setAngularDamping(.6).setCanSleep(false).setCcdEnabled(true));
   // caja de la carroceria por encima de las ruedas; la masa se pone baja, como en un coche de verdad
-  const colision = R.ColliderDesc.cuboid(ax, ay * .75, az).setTranslation(0, ay * .45, 0).setFriction(.4).setRestitution(.38)
+  const colision = R.ColliderDesc.cuboid(ax, ay * .75, az).setTranslation(0, ay * .45, 0).setFriction(.4).setRestitution(.05)
     .setMassProperties(masa, { x: 0, y: -ay * .55, z: 0 },
       { x: masa / 3 * (ay * ay + az * az), y: masa / 3 * (ax * ax + az * az), z: masa / 3 * (ax * ax + ay * ay) }, { x: 0, y: 0, z: 0, w: 1 });
   world.createCollider(colision, cuerpo);
@@ -24,11 +24,12 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
   let volante = 0;
 
   function fuerzas(dt, suelo) {
+    { const v = cuerpo.linvel(); if (v.y > 2.5) cuerpo.setLinvel({ x: v.x, y: 2.5, z: v.z }, true); const w = cuerpo.angvel(), m = Math.hypot(w.x, w.z); if (m > 2.5) cuerpo.setAngvel({ x: w.x * 2.5 / m, y: w.y, z: w.z * 2.5 / m }, true); } // un golpe no lanza un coche por los aires ni lo hace girar como una peonza
     const q = cuerpo.rotation(), c = cuerpo.translation(), com = cuerpo.worldCom(), lin = cuerpo.linvel(), ang = cuerpo.angvel();
     const delante = rota(q, { x: 0, y: 0, z: 1 }), arriba = rota(q, { x: 0, y: 1, z: 0 }), vel = punto(lin, delante);
     const tope = .55 / (1 + Math.abs(vel) / 11); // a mas velocidad, menos angulo de rueda
     volante += Math.max(-1.8 * dt, Math.min(1.8 * dt, mandos.giro * tope - volante));
-    const m4 = masa / 4, k = m4 * G / (REPOSO * .5), amort = 2 * Math.sqrt(k * m4) * .34; // blanda y rebotona
+    const m4 = masa / 4, k = m4 * G / (REPOSO * .5), amort = 2 * Math.sqrt(k * m4) * .45; // blanda, sin rebotar
     for (const r of ruedas) {
       const eje = suma(c, rota(q, r.local)), piso = suelo(eje.x, eje.z, eje.y);
       const comp = piso + RUEDA + REPOSO - eje.y;

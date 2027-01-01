@@ -383,7 +383,7 @@ sim.patrullas = () => juego?.patrullas || [];
 sim.sirenas = () => [...(juego?.patrullas || []).filter(c => ['persigue', 'aviso', 'corta', 'bloqueo'].includes(c.modo)), ...siniestros.servicios.activos.filter(a => a.fase === 'va').map(a => ({ x: a.px, z: a.pz }))];
 const juego = creaJuego({ repara: v => siniestros.dano.repara(v), dana: (v, n) => { v.dano = 0; siniestros.dano.golpe(v, Math.min(1, n), 0, 1); v.dano = n; }, scene, camera, M, W, sim, p, gps, transito, toast, store, geo,
   vista: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get modo() { return camMode; }, set modo(v) { camMode = v; } },
-  ac: () => ac, hora: () => env.hour, ponHora: i => setTod(i), calidad: () => quality, viaja: (vx, vz) => { ride = null; sim.teleport(vx, vz); } });
+  dice: (q, t) => chatter?.dice(q, t), ac: () => ac, hora: () => env.hour, ponHora: i => setTod(i), calidad: () => quality, viaja: (vx, vz) => { ride = null; sim.teleport(vx, vz); } });
 function guia() {
   const ya = performance.now(), dt = Math.min(1, (ya - guiaT) / 1000); guiaT = ya; const r = gps.paso(p, dt), e = $('gps'); e.classList.toggle('hide', !r || !!r.fin); if (!r) return; if (r.fin) { toast('Has llegado: ' + r.fin); gps.quita(); return; }
   const g = r.giro, a = g ? g.g : r.g || 0; $('gpsF').style.transform = `rotate(${Math.max(-115, Math.min(115, -a * 57.3)).toFixed(0)}deg)`;
@@ -521,6 +521,7 @@ function quadro(now) {
   }
   let real = null; if (playing && !ride && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
   sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
+  p.armado = p.mode === 'foot' && armas.actual !== 'manos';
   (chatter || (chatter = createChatter(camera, $('chatter')))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c));
   { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
   if (p.veh && p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart') p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;

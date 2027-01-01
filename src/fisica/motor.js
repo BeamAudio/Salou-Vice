@@ -5,7 +5,7 @@ import { creaCoche, conduce, VEHICULOS } from './coche.js';
 import { creaMuneco } from './muneco.js';
 import { key } from '../map.js';
 
-const CERCA = 45, MAX_COCHES = 8, MAX_MUNECOS = 8;
+const CERCA = 45, MAX_COCHES = 12, MAX_MUNECOS = 8;
 
 // cerca(x, z) devuelve los bloques cargados alrededor, con sus objetos fijos (arboles, farolas) y coches aparcados
 // altura(x, z, ya): la del suelo tal como se dibuja (aceras, puentes); sin ella, la del terreno

@@ -84,7 +84,8 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const visor = new THREE.SphereGeometry(.141, 16, 6, Math.PI * .08, Math.PI * .84, Math.PI * .36, Math.PI * .2); visor.scale(.96, 1.02, 1.11);
     const helmet = mergeGeometries([part(casco, W, 0, 0, 0), part(visor, '#10141a', 0, 0, 0)]);
     const espalda = new THREE.PlaneGeometry(.27, .118); espalda.rotateY(Math.PI); espalda.translate(0, .05, -.158); const poli = espalda;
-    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = k !== 'logo'; m.count = 0; scene.add(m); this.todos.push(m); }
+    const movilG = mergeGeometries([part(new THREE.BoxGeometry(.012, .14, .07), '#15161a', 0, 0, 0), part(new THREE.BoxGeometry(.004, .12, .06), '#5fd0ff', -.009, 0, 0)]), movil = movilG;
+    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = k !== 'logo'; m.count = 0; scene.add(m); this.todos.push(m); }
     ['POLICIA|SALOU', 'MOSSOS|D’ESQUADRA', 'POLICIA|CAMBRILS', 'POLICIA|VILA-SECA', 'POLICIA|REUS'].forEach((txt, i) => { // letras de la espalda, sin escudos
       const c = document.createElement('canvas'); c.width = 256; c.height = 112; const g = c.getContext('2d'); g.fillStyle = ['#0c1834', '#0a1024', '#5d86b4', '#8ea61c', '#0c0d12'][i]; g.fillRect(0, 0, 256, 112); g.fillStyle = i === 3 ? '#0c1834' : '#f2f4f6'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const [l1, l2] = txt.split('|'); g.font = '900 54px system-ui,sans-serif'; g.fillText(l1, 128, 36, 244); g.font = '800 38px system-ui,sans-serif'; g.fillText(l2, 128, 84, 236); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.acc['poli' + (i + 1)].material = new THREE.MeshLambertMaterial({ map: t });
@@ -146,7 +147,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     this.m3.multiplyMatrices(inst, this.m2).multiply(this.m2.makeTranslation(x, j[1] + y, j[2] + z)); m.setMatrixAt(m.count, this.m3); m.setColorAt(m.count++, _c.set(color));
   }
   // v en m/s; aim: apunta con el brazo derecho
-  add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null) {
+  add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null, movil = false) {
     if (this.n >= this.max) return; const T = this.traits(look, beach ? 1 : 0), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, t = performance.now() / 1000 + T.t;
     const monta = typeof sit === 'string';
     if (sit && !fallen) D.set(monta ? K.poses[sit] : K.sit, o);
@@ -157,6 +158,11 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       if (w > 0 && r > 0) this.mix(D, o, K.anim, f(C.run, ph), w * r, first);
     }
     const i = this.bi; if (aim && !fallen) this.turn(K, D, o, [i.R_UpperArm, i.R_Forearm, i.R_Hand], i.R_UpperArm, new THREE.Euler(-1.35, .1, 0));
+    if (movil && !fallen) { // codo doblado y mano a la oreja
+      const E = (x, y, z) => new THREE.Euler(x, y, z);
+      this.turn(K, D, o, [i.R_UpperArm, i.R_Forearm, i.R_Hand], i.R_UpperArm, E(-.5, 0, -.35));
+      this.turn(K, D, o, [i.R_Forearm, i.R_Hand], i.R_Forearm, E(-2.15, 0, .35));
+    }
     if (baila !== null) { // brazos al ritmo (baila = pulsos de la musica)
       const a = Math.sin(baila * Math.PI), b = Math.sin(baila * Math.PI + 2.1), E = (x, y, z) => new THREE.Euler(x, y, z);
       for (const [l, q, d] of [['L', a, 1], ['R', b, -1]]) { this.turn(K, D, o, [i[l + '_UpperArm'], i[l + '_Forearm'], i[l + '_Hand']], i[l + '_UpperArm'], E(-.75 - q * .65, 0, d * (.25 + q * .15))); this.turn(K, D, o, [i[l + '_Forearm'], i[l + '_Hand']], i[l + '_Forearm'], E(-1.05 - q * .45, 0, 0)); }
@@ -169,6 +175,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     if (casco) this.place('helmet', i.Head, T, M, 0, .075, .012, CAPS[look % CAPS.length]);
     else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }
     if (T.poli && !fallen) this.place(T.poli, i.Spine2 ?? i.Spine1 ?? i.Spine, T, M, 0, 0, 0, '#ffffff');
+    if (movil && !fallen) this.place('movil', i.Head, T, M, -.095, .045, .02, '#ffffff');
     if (T.bag && !sit) this.place('bag', i.Pelvis, T, M, 0, .06, 0, T.bag);
   }
   // dibuja un muneco fisico: cada hueso sigue a la parte del cuerpo que le toca, sin animacion

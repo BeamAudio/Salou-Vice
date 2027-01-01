@@ -27,6 +27,7 @@ const rnd = () => azar.flujo('policia')();
 export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, toast, ficha, delito, multa, control }) {
   const zonas = ZONAS.map(([n, pueblo, lat, lon, r, coches]) => { const [x, z] = geo(lat, lon); return { n, pueblo, mossos: !pueblo, x, z, r, coches }; });
   const coches = [], agentes = [], pendientes = [], controles = [];
+  let silencio = 0; // tras una llamada por algo leve, durante un rato nadie mas llama
   let ultima = null, vistos = false, sinVer = 0, avisado = false, reparto = 0, proximo = 10 + rnd() * 120, velo = 0, rojo = 0, relevo = null, preso = 0, T = 0;
   const salidas = [];
   for (const [n, L] of M.nodes) { if (!L.some(e => e.cls <= 1)) continue; const e = L.find(e => e.cls >= 2 && e.cls <= 5 && e.len > 45); if (!e) continue; const a = M.at(e, e.a === n ? 30 : e.len - 30); if (!salidas.some(s => Math.hypot(s.x - a.x, s.z - a.z) < 200)) salidas.push({ x: a.x, z: a.z, dx: a.dx, dz: a.dz, e }); }
@@ -179,8 +180,9 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   }
 
   // ¿algun policia lo esta viendo ahora mismo?
-  const agenteVe = (x, z) => coches.some(c => Math.hypot(c.x - x, c.z - z) < 70 && veo(c.x, c.z, x, z)) || agentes.some(a => Math.hypot(a.x - x, a.z - z) < 50 && veo(a.x, a.z, x, z));
-  const testigos = (x, z, r) => sim.peds.filter(c => !c.down && Math.hypot(c.x - x, c.z - z) < r && veo(c.x, c.z, x, z, r)).length + sim.traffic.filter(c => Math.hypot(c.x - x, c.z - z) < r * .6).length;
+  const agenteVe = (x, z) => coches.some(c => Math.hypot(c.x - x, c.z - z) < 42 && veo(c.x, c.z, x, z)) || agentes.some(a => Math.hypot(a.x - x, a.z - z) < 30 && veo(a.x, a.z, x, z));
+  const mirones = (x, z, r) => sim.peds.filter(c => !c.down && !(c.susto > 0) && Math.hypot(c.x - x, c.z - z) < r && veo(c.x, c.z, x, z, r));
+  const testigos = (x, z, r) => mirones(x, z, r).length + sim.traffic.filter(c => Math.hypot(c.x - x, c.z - z) < r * .6).length;
   const descripcion = () => ({ look: p.look, veh: p.mode === 'car' && p.veh ? p.veh.type + p.veh.color : null });
   function avisa(dato) { // empieza o actualiza la busqueda en un sitio
     ultima = { x: dato.x, z: dato.z, h: dato.h }; sinVer = 0; vistos = false; avisado = false; reparto = 0; relevo = municipio(dato.x, dato.z);
@@ -192,9 +194,13 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     delito(n, { visto, ruido, x = p.x, z = p.z, clave } = {}) {
       const dato = { x, z, h: p.h, n, clave, ...descripcion() };
       if (visto || agenteVe(x, z)) return { ya: true, dato };
-      const hay = testigos(x, z, ruido ? 90 : 40);
-      if (!hay) return { ya: false, dato: null };
-      pendientes.push({ ...dato, en: 8 + rnd() * 22 }); return { ya: false, dato, llama: true };
+      const hay = testigos(x, z, ruido ? 45 : 20);
+      // la mayoria mira a otro lado: por algo leve casi nunca llaman, y nunca dos veces seguidas
+      if (!hay || pendientes.length || n < 2 && (sim.reloj || 0) < silencio || rnd() > (n < 2 ? .15 : .55)) return { ya: false, dato: null };
+      silencio = (sim.reloj || 0) + 120;
+      const en = 18 + rnd() * 25, quien = mirones(x, z, ruido ? 45 : 20).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+      if (quien) { quien.llama = Math.min(en, 14); quien.h = Math.atan2(x - quien.x, z - quien.z); } // se le ve marcar: da tiempo a irse
+      pendientes.push({ ...dato, en }); return { ya: false, dato, llama: true, quien };
     },
     avisa,
     calma() { for (const c of coches) { c.modo = c.control ? 'control' : 'patrulla'; c.ruta = null; c.cruzado = false; } for (let i = agentes.length - 1; i >= 0; i--) if (agentes[i].coche) { agentes[i].coche.bajados = 0; agentes.splice(i, 1); } ultima = null; preso = 0; pendientes.length = 0; },
