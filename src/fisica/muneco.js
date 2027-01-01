@@ -49,7 +49,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     j.setContactsEnabled(false);
     uniones.push({ n, padre, bisagra: !!lim });
   }
-  let tono = .35, quieto = 0, enPie = 0, t = 0, sube = -1;
+  let tono = .35, quieto = 0, enPie = 0, t = 0, sube = -1, muerto = false;
   const pelvis = cuerpos.pelvis;
 
   // par que lleva un cuerpo hacia una orientacion (musculo: muelle y amortiguador angular)
@@ -82,10 +82,10 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     // de pie o tambaleandose intenta guardar el equilibrio; tumbado, cuando se calma se levanta por fases: se
     // recoge sobre las piernas y luego se estira
     const enPieAhora = erguido > .65 && c.y - piso > .6 && rap < 2.8;
-    if (sube < 0 && !enPieAhora && quieto > 1.3) sube = 0;
+    if (sube < 0 && !enPieAhora && quieto > 1.3 && !muerto) sube = 0;
     if (sube >= 0) { sube += dt; if (rap > 3 || sube > 5 || enPieAhora && sube > 2.2) sube = -1; }
-    const aguanta = enPieAhora || sube >= 0;
-    tono += ((aguanta ? 1 : rap > 2 ? .3 : .45) - tono) * Math.min(1, dt * (aguanta ? 1.6 : 6));
+    const aguanta = !muerto && (enPieAhora || sube >= 0);
+    tono += ((muerto ? .06 : aguanta ? 1 : rap > 2 ? .3 : .45) - tono) * Math.min(1, dt * (aguanta ? 1.6 : 6));
     // musculos: cada articulacion tiende a la postura de reposo, con rozamiento y sin pasarse de sus limites
     for (const u of uniones) {
       const hijo = cuerpos[u.n], padre = cuerpos[u.padre], qp = padre.rotation();
@@ -133,6 +133,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     cuerpos, paso,
     get recuperado() { return enPie > .5; },
     get tono() { return tono; },
+    mata() { if (!muerto) { muerto = true; sube = -1; tono = .08; } },
     golpea(nombre, impulso) { cuerpos[nombre].applyImpulse(impulso, true); tono = .15; quieto = 0; },
     posicion() { return pelvis.translation(); },
     quita() { for (const b of Object.values(cuerpos)) world.removeRigidBody(b); },

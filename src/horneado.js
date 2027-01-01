@@ -11,12 +11,12 @@ export const HORNO = { hLuz: { value: null }, hArea: { value: new THREE.Vector4(
 const nada = function () {};
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
   configurable: true,
-  get() { const f = this._obc || nada; return this._con || (this._con = function (s, r) { s.uniforms.hLuz = HORNO.hLuz; s.uniforms.hArea = HORNO.hArea; s.uniforms.uMojado = CLIMA.uMojado; s.uniforms.uRel = CLIMA.uRel; f.call(this, s, r); }); },
+  get() { const f = this._obc || nada; return this._con || (this._con = function (s, r) { s.uniforms.hLuz = HORNO.hLuz; s.uniforms.hArea = HORNO.hArea; s.uniforms.uMojado = CLIMA.uMojado; s.uniforms.uRel = CLIMA.uRel; s.uniforms.uCharco = CLIMA.uCharco; s.uniforms.uCharcoO = CLIMA.uCharcoO; f.call(this, s, r); }); },
   set(f) { this._obc = f; this._con = null; },
 });
 THREE.Material.prototype.customProgramCacheKey = function () { return (this._obc || nada).toString(); };
 THREE.ShaderChunk.lights_pars_begin += `
-uniform sampler2D hLuz; uniform vec4 hArea; uniform float uMojado, uRel;
+uniform sampler2D hLuz, uCharco; uniform vec4 hArea, uCharcoO; uniform float uMojado, uRel;
 float mjH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float mjN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mjH(i),mjH(i+vec2(1,0)),f.x),mix(mjH(i+vec2(0,1)),mjH(i+1.),f.x),f.y); }
 // pendiente de la onda que deja cada gota al caer en un charco
@@ -28,9 +28,10 @@ THREE.ShaderChunk.aomap_fragment += `
   if(uMojado>.01){
     vec3 mP = cameraPosition - vViewPosition * mat3(viewMatrix), mN = normalize(geometryNormal * mat3(viewMatrix));
     float cielo = smoothstep(.75,.97,mN.y);
-    reflectedLight.directDiffuse *= 1.0 - uMojado*(.18+.27*cielo); reflectedLight.indirectDiffuse *= 1.0 - uMojado*(.18+.27*cielo);
+    reflectedLight.directDiffuse *= 1.0 - uMojado*(.12+.18*cielo); reflectedLight.indirectDiffuse *= 1.0 - uMojado*(.12+.18*cielo);
     if(cielo>0.){
-      float charco = smoothstep(.52,.70,mjN(mP.xz*.23)+.3*mjN(mP.xz*1.1))*uMojado*cielo, lejos = 1.0-smoothstep(12.,38.,length(vViewPosition));
+      vec2 cq = (mP.xz-uCharcoO.xy)/uCharcoO.z; float sitio = uCharcoO.w*texture2D(uCharco,cq).r*step(0.,min(cq.x,cq.y))*step(max(cq.x,cq.y),1.);
+      float charco = smoothstep(.30,.55,sitio*(.55+.9*mjN(mP.xz*.9)))*uMojado*cielo, lejos = 1.0-smoothstep(12.,38.,length(vViewPosition));
       vec2 onda = charco>0. && lejos>0. ? mjOnda(mP.xz)*lejos : vec2(0.);
       vec3 V = normalize(mP-cameraPosition), Nw = normalize(vec3(onda.x*.22,1.,onda.y*.22)), rf = reflect(V,Nw);
       float fr = .03+.97*pow(1.0-max(dot(-V,Nw),0.),4.);
@@ -41,7 +42,7 @@ THREE.ShaderChunk.aomap_fragment += `
       vec3 cieloR = vec3(.45,.5,.58);
 #endif
       vec3 ref = cieloR*mix(.45, 1.25, smoothstep(.04,.45,rf.y))*(.85+.3*mjN(rf.xz/max(rf.y,.15)*2.));
-      float k = fr*(.22*uMojado*cielo + .85*charco);
+      float k = fr*(.07*uMojado*cielo + .65*charco);
       reflectedLight.directDiffuse *= 1.0-k; reflectedLight.indirectDiffuse *= 1.0-k;
       totalEmissiveRadiance += ref*(k + charco*(abs(onda.x)+abs(onda.y))*.10);
     }

@@ -104,7 +104,7 @@ export function creaTrafico(M, red) {
         }
       }
       const delante = (x, z, ancho, v, l) => { const dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < mira + 6 && Math.abs(dx * fz - dz * fx) < ancho) obstaculo(f - mio / 2 - l, v); };
-      if (!(c.esquiva > 0)) delante(p.x, p.z, p.mode === 'car' ? 1.8 : 1.5, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.2 : .5);
+      if (!(c.esquiva > 0)) delante(p.x, p.z, p.mode === 'car' ? 1.8 : 2, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.2 : .5);
       // quien lleva rato parado detras de alguien quieto en la calzada toca el claxon y lo rodea, si no viene nadie
       c.esquiva = Math.max(0, (c.esquiva || 0) - dt);
       if (c.stuck > 5 && !c.esquiva && Math.hypot(c.x - p.x, c.z - p.z) < 12 && (p.mode !== 'car' || Math.abs(p.v) < .5) && !L.some(o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 30)) { c.esquiva = 6; c.stuck = 0; sim.claxon?.(c); }

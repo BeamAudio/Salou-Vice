@@ -6,7 +6,7 @@ const dentro = (x, z, P) => { let r = false; for (let i = 0, j = P.length - 1; i
 const azar2 = (i, j, k) => { let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(k, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const suave2 = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), A = azar2(i, j, 7), B = azar2(i + 1, j, 7), C = azar2(i, j + 1, 7), D = azar2(i + 1, j + 1, 7); return A + (B - A) * a + (C - A) * b + (A - B - C + D) * a * b; };
 export class Hierba {
-  constructor(scene, M, W, N = 88, paso = .38) {
+  constructor(scene, M, W, N = 74, paso = .42) {
     this.M = M; this.W = W; this.N = N; this.s = paso; this.q = []; this.ci = null;
     // dos versiones en la misma malla: hoja de un triangulo (movil) y hoja curvada (graficos altos)
     const p = [], c = [], n = []; for (const v of [0, 1]) { const M_ = v ? 11 : 8; for (let i = 0; i < M_; i++) { const a = i * 2.39996 + v, r = .02 + .17 * Math.sqrt((i + .5) / M_), w = .008 + (i % 3) * .0022, h = .55 + hash(i * 3.3) * .45, l = .1 + hash(i * 7.1) * .3, X = Math.cos(a), Z = Math.sin(a), cx = X * r, cz = Z * r;

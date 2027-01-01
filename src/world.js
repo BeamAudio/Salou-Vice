@@ -286,8 +286,8 @@ export class World {
         let far = null;
         if (this.imp && t !== 'seto') { const h = this.imp.de(t, v.hi); if (h) { far = manada(h.geo, h.m, l, false, true); group.add(far); } }
         if (!near) { if (!far) mk(v.lo, false); }
-        else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush'); hi.visible = false; if (far) far.visible = false;
-          lods.push({ x: c.x, z: c.z, r, hi, lo, far, d: t === 'seto' ? 60 : t === 'bush' || t === 'adelfa' ? 45 : 70, max: t === 'bush' || t === 'adelfa' ? 260 : 1e9 }); }
+        else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush'), mid = v.medio ? mk(v.medio, t !== 'bush') : null; hi.visible = false; if (mid) mid.visible = false; if (far) far.visible = false;
+          lods.push({ x: c.x, z: c.z, r, hi, mid, lo, far, d: t === 'seto' ? 60 : t === 'bush' || t === 'adelfa' ? 45 : 70, max: t === 'bush' || t === 'adelfa' ? 260 : 1e9 }); }
       } else { const im = manada(this.P[t], this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }
     }
     if (this.toca()) yield;
@@ -305,7 +305,7 @@ export class World {
     for (const p of parked) { const id = p.type; if (!byGeo.has(id)) byGeo.set(id, []); byGeo.get(id).push(p); }
     for (const l of byGeo.values()) {
       const im = new THREE.InstancedMesh(carGeo(l[0].type, '#ffffff', 3), this.m.car, l.length);
-      l.forEach((p, i) => { o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.h, 0); o.scale.setScalar(1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, _tc.set(p.color)); p.mesh = im; p.idx = i; p.m = o.matrix.clone(); });
+      im.userData.aparcados = true; l.forEach((p, i) => { o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.h, 0); o.scale.setScalar(1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, _tc.set(p.color)); p.mesh = im; p.idx = i; p.m = o.matrix.clone(); });
       im.computeBoundingSphere(); group.add(im); lods.push({ x: X + 128, z: Z + 128, r: 128, hi: im, d: 210 }); // la sombra la ponen los cercanos
     }
     if (this.toca()) yield;

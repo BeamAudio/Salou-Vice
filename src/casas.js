@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { hash } from './map.js';
 const col = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, L = l => l.map(col), mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-const BLANCO = L(['#fbfaf6', '#f6f3ea', '#f4efe2', '#ffffff', '#f1ede4']), CREMA = L(['#f0e2c6', '#ecd9b6', '#f3e8d2', '#e9d3ab', '#f1e4c4']), CALIDO = L(['#e7b98c', '#dca074', '#e3c08d', '#d98f69', '#efc9a0', '#e6cf9f', '#c97f5b']), FRIO = L(['#dfe5e6', '#cfd9dc', '#e2e2da', '#d5dccf']), OCRE = L(['#dcb36c', '#e6c37f', '#d3a05a', '#cf8a5e', '#e9d29b', '#c9a888']);
+// paleta mediterranea: blancos y cremas, pero tambien ocres, salmones, terracotas, azules, verdes y rosas como en el paseo
+const BLANCO = L(['#fbfaf6', '#f6f3ea', '#f4efe2', '#ffffff', '#f1ede4', '#eef3f4', '#f7f0e4']), CREMA = L(['#f0e2c6', '#ecd9b6', '#f3e8d2', '#e9d3ab', '#f1e4c4', '#f6dfa6', '#f2d3b4']), CALIDO = L(['#e7b98c', '#dca074', '#e3c08d', '#d98f69', '#efc9a0', '#e6cf9f', '#c97f5b', '#e9a08a', '#f0b96a', '#c96a52', '#e8c0b4', '#b8694a']), FRIO = L(['#dfe5e6', '#cfd9dc', '#e2e2da', '#d5dccf', '#a9c8d8', '#8fb4c9', '#b9d3bd', '#c7d9a8', '#d8c7dd', '#7fb0b4']), OCRE = L(['#dcb36c', '#e6c37f', '#d3a05a', '#cf8a5e', '#e9d29b', '#c9a888', '#c8793f', '#e0a34a', '#b9573f', '#8a9b7a']);
 const pick = (l, h) => l[Math.min(l.length - 1, h * l.length | 0)];
 const LADR = L(['#c4937a', '#b98770', '#cda286', '#b07f68', '#d0ac8e']), PIEDRA = L(['#d9c39c', '#cdb48a', '#c9b79a']), NAVE = L(['#c9ccd0', '#b7c3cc', '#d8d2c4', '#a9b4a2', '#e2e2de']);
-const WHITE = col('#ffffff'), CAP = col('#e8e3d8'), TOLDO = L(['#2f6b4f', '#c8b48a', '#94513f', '#2f5f8a', '#d9c9a4', '#7a8a4a', '#e0dccf']), TCOM = L(['#f4f1e9', '#e9e5da', '#ffffff', '#e4dfd2', '#f4f1e9', '#4a4d50', '#9c3a34']), MARCO = L(['#1d2022', '#26292b', '#1d2022', '#e6e4de', '#8f9290', '#33291f']), RCOM = [['#1d2022', '#f2efe6'], ['#f1efe9', '#22282b'], ['#26292b', '#e8dcbc'], ['#8f2320', '#ffffff'], ['#d9d6cd', '#22282b']], PIED = col('#b9a88c'), GRIS = col('#c9c5bc');
+const WHITE = col('#ffffff'), CAP = col('#e8e3d8'), TOLDO = L(['#2f6b4f', '#c8b48a', '#94513f', '#2f5f8a', '#d9c9a4', '#7a8a4a', '#e0dccf', '#c23b2e', '#e07a1f', '#1f7fae', '#f0b52d', '#7a3fa0', '#2d8f6b', '#d8567a']), TCOM = L(['#f4f1e9', '#e9e5da', '#ffffff', '#e4dfd2', '#f4f1e9', '#4a4d50', '#9c3a34']), MARCO = L(['#1d2022', '#26292b', '#1d2022', '#e6e4de', '#8f9290', '#33291f']), RCOM = [['#1d2022', '#f2efe6'], ['#f1efe9', '#22282b'], ['#26292b', '#e8dcbc'], ['#8f2320', '#ffffff'], ['#d9d6cd', '#22282b']], PIED = col('#b9a88c'), GRIS = col('#c9c5bc');
 const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }, TM = [190, 112, 78].map(lin), RM = [205, 203, 198].map(lin);
 export function zona(x, z) { return x > 1150 && z > 700 && x < 3800 ? 'cap' : x > 2900 && x < 6600 && z > -2700 && z < 1300 ? 'pineda' : x > -2600 && x < 1950 && z > -1500 ? 'salou' : x > -5000 && x <= -2600 && z > -700 ? 'vila' : x <= -5000 && z > -1300 ? 'cambrils' : 'int'; }
 const VIEJO = [[-860, -110, 210], [-6750, 960, 470], [-7430, 300, 260], [900, -3850, 420], [-2800, -8800, 850]];
@@ -46,7 +47,7 @@ export function casa(W, G, i, near, put) {
   // ---- color y material de los muros (la foto aerea no los ve: se usan los habituales de cada barrio)
   let mat = 0, tint;
   if (st === 2) tint = g1 < .72 ? pick(BLANCO, r) : g1 < .9 ? pick(CREMA, r) : pick(CALIDO, r);
-  else if (st === 1 || st === 5) { if (g1 < (zn === 'int' ? .42 : .2)) { mat = 1; tint = pick(LADR, g2); } else tint = g1 < .56 ? pick(BLANCO, r) : g1 < .78 ? pick(CREMA, r) : g1 < .93 ? pick(CALIDO, r) : pick(FRIO, r); }
+  else if (st === 1 || st === 5) { if (g1 < (zn === 'int' ? .38 : .17)) { mat = 1; tint = pick(LADR, g2); } else tint = g1 < .42 ? pick(BLANCO, r) : g1 < .62 ? pick(CREMA, r) : g1 < .82 ? pick(CALIDO, r) : pick(FRIO, r); }
   else if (st === 3) { if (g1 < .13) { mat = 3; tint = pick(PIEDRA, g2); } else tint = r < .34 ? pick(BLANCO, hash(ow)) : r < .6 ? pick(CREMA, hash(ow)) : pick(OCRE, hash(ow)); }
   else if (st === 4) tint = pick(NAVE, r); else if (st === 6) tint = GRIS; else if (st === 8) tint = WHITE;
   else if (st === 7) { tint = r < .4 ? pick(CREMA, r) : pick(BLANCO, g2); if (g1 < .2) { mat = 1; tint = pick(LADR, g2); } }

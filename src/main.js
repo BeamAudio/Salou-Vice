@@ -9,6 +9,7 @@ import { PUEBLO } from './pueblo.js';
 import { ahoraS, creaReloj } from './core/reloj.js';
 import { creaNucleo } from './core/nucleo.js';
 import { creaArmas, ORDEN } from './armas.js';
+import { creaCharcos } from './charcos.js';
 import { precalienta } from './precalienta.js';
 import { creaResolucion, topePixeles, graficaModesta } from './core/resolucion.js';
 import * as THREE from 'three';
@@ -61,6 +62,7 @@ renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25, 6000);
 const env = createSky(scene, renderer), post = createPost(renderer);
+let charcos = null;
 const sun = env.sun, sunDir = env.sunDir;
 window.SV_TEX = [256, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
 
@@ -82,10 +84,12 @@ let quality = +(store.get('sv_q2') ?? porDefecto);
 const resol = creaResolucion({ paso0: +(store.get('sv_esc') ?? 0) });
 let ligero = false; // con la resolucion al minimo se recortan adornos que no recompilan nada
 const PIXELES = touch ? [.9e6, 1.5e6, 2.6e6, 2.6e6] : MODESTA ? [1e6, 1.5e6, 2.3e6, 4e6] : [1.3e6, 2.3e6, 4e6, 9e6];
+let medioEsc = 1, lentoT = 0, rapidoT = 0;
 function ponEscala() {
   const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, MINIMO ? [.85, 1.2, 1.5][b] : FLOJO ? [1, 1.3, 1.75][b] : [1, 1.5, 2][b]);
   // en medios, siempre la resolucion completa de la pantalla (hasta 2x): ni tope de pixeles ni rebaja automatica
-  renderer.setPixelRatio(quality === 1 && !MINIMO ? Math.min(devicePixelRatio, 2) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * resol.escala * 50) / 50);
+  // en medios va a resolucion completa; solo si no llega a 45 fotogramas baja, y nunca de un 72 %
+  renderer.setPixelRatio(quality === 1 && !MINIMO ? Math.min(devicePixelRatio, 2) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * resol.escala * 50) / 50);
   ligero = resol.paso >= 3; post.muestras = ligero && quality !== 1 ? 2 : ultra ? 8 : 4; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
   resize();
 }
@@ -104,7 +108,7 @@ function setQuality(q, manual) {
   if (!touch && b === 2) { sim.maxCars = 56; sim.maxPeds = 130; } // ordenador: la ciudad mas llena
     sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  const caja = ultra ? 95 : 75, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, 1536, 2048][b];
+  const caja = ultra ? 95 : q === 2 ? 70 : 50, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, 1536, 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .2 : .45; sun.shadow.radius = ultra ? 3 : 2.2;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
@@ -182,6 +186,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyT' && !e.repeat && p.mode === 'foot' && !juego.dentro) armas.abre();
   if (e.code === 'KeyX' && !e.repeat) armas.guarda();
   if (e.code === 'KeyL' && !e.repeat) ponCrucero();
+  if (e.code === 'KeyN' && !e.repeat && p.mode === 'car') { audio(); juego.cambiaRadio(); }
   if (/^Digit[1-4]$/.test(e.code) && $('panel').classList.contains('hide')) { armas.elige(ORDEN[+e.code[5] - 1]); armas.cierra(); }
   if (e.code === 'KeyR' && !e.repeat && sim.enderezar()) toast('Coche enderezado');
   if (e.code === 'Tab') { e.preventDefault(); toggleMap(); }
@@ -200,6 +205,8 @@ addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyT') ar
 const botonLimite = document.createElement('button'); botonLimite.id = 'limite'; botonLimite.type = 'button'; botonLimite.className = 'hide'; document.body.append(botonLimite); let limiteVisto = '';
 const ponCrucero = () => { if (p.mode !== 'car' || !sim.limite) return; sim.crucero = !sim.crucero; toast(sim.crucero ? 'Crucero al límite de la vía. Frena para quitarlo' : 'Crucero quitado'); };
 botonLimite.addEventListener('click', () => { ponCrucero(); botonLimite.blur(); });
+const botonRadio = document.createElement('button'); botonRadio.id = 'radio'; botonRadio.type = 'button'; botonRadio.className = 'hide'; document.body.append(botonRadio); let radioVista = null;
+botonRadio.addEventListener('click', () => { audio(); juego.cambiaRadio(); botonRadio.blur(); });
 const armas = creaArmas({ touch, alCambiar: k => { raton = false; btn.fire = false; if (k !== 'manos') sim.susto?.(p.x, p.z, 9); } });
 let raton = false, padFire = false; const padAntes = [];
 // con raton y teclado no hacen falta los botones tactiles: se quitan y se enseñan las teclas
@@ -333,7 +340,7 @@ function fire() {
   }
   me.sh++; me.tg = tgt;
   for (let i = 0; i < A.tiros; i++) { const o = A.tiros > 1 ? (i / (A.tiros - 1) - .5) * A.abre : 0; tracer(p.x, p.y + 1.35, p.z, h + o, best ? bd : A.alcance * .75); }
-  if (best && !tgt) { best.down = true; best.gone = 0; juego.delito(2, { ruido: true }); } else juego.delito(1, { ruido: true });
+  if (best && !tgt) { best.down = true; best.muerto = true; best.gone = 0; best.golpe = { x: Math.sin(h) * 4, z: Math.cos(h) * 4 }; juego.delito(2, { ruido: true }); } else juego.delito(1, { ruido: true });
   siniestros.disparo(p.x, p.y + 1.35, p.z, h, best ? bd : A.alcance * .75);
 }
 function damage(n, by, name) {
@@ -375,7 +382,16 @@ const gps = new Gps(M, scene);
 function travel(x, z) { ride = null; $('bigmap').classList.add('hide'); juego.interrumpe(); sim.teleport(x, z); camYaw = p.h; }
 var siniestros = creaSiniestros({ scene, M, W, sim, p, gps, ac: () => ac, delito: (n, o) => juego.delito(n, o), toast: m => toast(m),
   herir: (x, z, r, n) => { if (n !== undefined || (p.mode === 'foot' || p.veh) && Math.hypot(p.x - x, p.z - z) < r) damage(n ?? 60, net.myId, 'El golpe'); } });
-const mapa = creaMapa({ M, W, p, gps, net, PLACES, mundo: (g, m) => juego.mapaMundo(g, m), iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
+// teletransporte desde el mapa: se llega a pie (el vehiculo se queda donde estaba); no con la policia detras
+const salta = (x, z) => {
+  if (juego.dentro) return toast('Sal del local primero'), false;
+  if (p.down) return false;
+  if (juego.estrellas > 0) return toast('Con la policía detrás no puedes teletransportarte'), false;
+  if (p.mode !== 'foot') sim.exit?.();
+  if (p.mode !== 'foot') return toast('Baja del vehículo primero'), false;
+  const q = M.clear(x, z); sim.teleport(q.x, q.z); W.update(p.x, p.z, 9); toast('Has llegado');
+};
+const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => juego.mapaMundo(g, m), iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
 const toggleMap = () => mapa.abre();
 $('gpsX').addEventListener('click', () => { gps.quita(); $('gps').classList.add('hide'); });
 let guiaT = 0;
@@ -477,6 +493,7 @@ nucleo.registra({ name: 'trafico', order: 50, step(h, t) {
   if (sim.atropellos) { nucleo.eventos.emite('atropello', sim.atropellos); sim.atropellos = 0; }
   if (sim.crash) { sim.crash = false; nucleo.eventos.emite('accidente'); }
   if (sim.bump) { sim.bump = false; nucleo.eventos.emite('golpe'); }
+  if (sim.golpeYo) { const g = sim.golpeYo; sim.golpeYo = null; p.x += Math.sin(g.h) * Math.min(3, g.v * .22); p.z += Math.cos(g.h) * Math.min(3, g.v * .22); M.collide(p, .35); p.vy = 3; damage(Math.round(g.v * 3.2), '', 'Un coche'); if (p.hp > 0) toast('¡Te han atropellado!'); navigator.vibrate?.(80); }
   if ((popT -= h) < 0) { popT = .17; sim.populate(); }
   sim.stepNPC(h, t);
 } });
@@ -488,7 +505,12 @@ nucleo.eventos.on('accidente', () => { toast('¡Accidente!'); sim.exit(true); re
 nucleo.eventos.on('golpe', () => navigator.vibrate?.(40));
 let ultimoCrudo = 16; // ms reales del ultimo fotograma
 // objetivo: 60 fotogramas por segundo, cambiando solo la resolucion (src/core/resolucion.js)
-function ajustaCalidad(dt) { if (playing && !document.hidden && resol.mide(dt)) { store.set('sv_esc', resol.paso); ponEscala(); } }
+function ajustaCalidad(dt) {
+  if (!playing || document.hidden) return;
+  if (resol.mide(dt)) { store.set('sv_esc', resol.paso); ponEscala(); }
+  if (quality === 1 && dt < .12) { lentoT = dt > 1 / 45 ? lentoT + dt : Math.max(0, lentoT - dt); rapidoT = dt < 1 / 55 ? rapidoT + dt : 0;
+    if (lentoT > 3 && medioEsc > .72) { medioEsc = Math.max(.72, medioEsc - .14); lentoT = 0; ponEscala(); } else if (rapidoT > 25 && medioEsc < 1) { medioEsc = Math.min(1, medioEsc + .14); rapidoT = 0; ponEscala(); } }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const crudo = now - last; med.empieza(); ultimoCrudo = crudo;
@@ -504,6 +526,12 @@ function quadro(now) {
   inp.trote = !touch && !(keys.AltLeft || keys.AltRight); // con teclado se trota; Alt para andar
   if (!touch) {
     timon = volante(timon, kx, dt); if (p.mode === 'car' && (kx || timon)) inp.x = timon;
+    // dos ruedas con teclas: menos giro cuanto mas rapido y, si no se gira, sigue sola la calle
+    if (p.mode === 'car' && esMoto(p.veh?.type)) {
+      inp.x = timon / (1 + Math.abs(p.v) / 14);
+      if (!kx && p.v > 2) { const r = M.nearRoad(p.x, p.z, 8, q => q.cls < 10), a = r && M.nearRoad(p.x + Math.sin(p.h) * 5, p.z + Math.cos(p.h) * 5, 8, q => q === r.e);
+        if (a) { const d = angDiff(Math.atan2(a.x - r.x, a.z - r.z), p.h); if (Math.abs(d) < .6 && Math.hypot(a.x - r.x, a.z - r.z) > 2) inp.x = -Math.max(-.35, Math.min(.35, d * 1.1)); } }
+    }
     const t = store.get('sv_teclas') === '0' || !playing ? '' : p.mode;
     if (t !== modoAyuda) { modoAyuda = t; const e = $('teclas'); e.innerHTML = t ? ayuda(t) : ''; e.classList.toggle('hide', !t); }
   }
@@ -521,7 +549,7 @@ function quadro(now) {
   }
   let real = null; if (playing && !ride && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
   sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
-  p.armado = p.mode === 'foot' && armas.actual !== 'manos';
+  p.armado = p.mode === 'foot' && armas.actual !== 'manos'; p.arma = p.mode === 'foot' ? armas.actual : '';
   (chatter || (chatter = createChatter(camera, $('chatter')))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c));
   { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
   if (p.veh && p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart') p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;
@@ -548,12 +576,14 @@ function quadro(now) {
   cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
   matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores a lo lejos
   env.follow(camera, T);
+  (charcos ||= creaCharcos(M)).paso(p.x, p.z);
   for (let i = tracers.length - 1; i >= 0; i--) if ((tracers[i].t -= dt) < 0) { scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i, 1); }
   if (egain) { const on = playing && (p.veh || ride); egain.gain.value = on ? (p.mode === 'plane' ? .05 : ride ? .015 + p.v * .001 : .025) : 0; if (on) { const t = p.veh?.type, electrico = t === 'patin' || t === 'tramc'; engine.type = electrico ? 'sine' : 'sawtooth'; if (electrico) egain.gain.value = .004 + Math.abs(p.v) * .001; engine.frequency.value = p.mode === 'plane' ? 60 + p.thr * 120 : electrico ? 320 + Math.abs(p.v) * 70 : (esMoto(t) ? 70 : 45) + (Math.abs(p.v) % (esMoto(t) ? 11 : 14)) * (esMoto(t) ? 9 : 6) + Math.abs(p.v) * 1.3; } }
   if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: p.mode === 'car' || p.mode === 'plane' || !!ride });
   const tD = med.tiempo();
   post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6));
   med.marca('dibujo', tD);
+  { const r = playing && p.mode === 'car' && !juego.dentro && p.veh?.type !== 'kart' ? juego.radio : null; if (r !== radioVista) { radioVista = r; botonRadio.classList.toggle('hide', r === null); botonRadio.textContent = '📻 ' + (r || 'Radio') + (touch ? '' : ' · N'); } }
   { const l = playing && p.mode === 'car' && !juego.dentro ? sim.limite : null, t = l ? l + (sim.crucero ? 'on' : '') : '';
     if (t !== limiteVisto) { limiteVisto = t; botonLimite.classList.toggle('hide', !l); botonLimite.classList.toggle('on', !!sim.crucero); if (l) botonLimite.innerHTML = `<b>${l}</b>${sim.crucero ? 'Crucero puesto' : 'Ir al límite'}${touch ? '' : ' · L'}`; } }
   if (real) [p.x, p.y, p.z] = real;
@@ -567,12 +597,14 @@ let myName = store.get('sv_name') || '';
 $('name').value = myName;
 // sin teletransportes: quien ya ha jugado aparece donde lo dejo; el punto de salida se elige solo la primera vez
 const guardada = juego.E.pos;
-const SALIDAS = guardada ? [] : [['Tu casa', juego.hogar.x, juego.hogar.z], ...PLACES];
-if (guardada) $('lbl').textContent = 'Sigues donde lo dejaste';
+// en cada casa (la tuya, la de cada pueblo y las que compres) se puede aparecer; quien ya jugaba, por defecto sigue donde estaba
+const casas = juego.hogares.map(h => [h === juego.hogar ? 'Tu casa' : 'Casa en ' + (h.n === 'Salou' && h.calle ? h.calle : h.n), h.x, h.z, h]);
+const SALIDAS = guardada ? [['guardada', guardada[0], guardada[1], null, 'Donde lo dejaste'], ...casas] : [...casas, ...PLACES];
+if (guardada) $('lbl').textContent = '¿Dónde apareces?';
 let start = SALIDAS[0] || ['guardada', guardada[0], guardada[1]];
-const empieza = q => { if (q[0] === 'Tu casa') return juego.aCasa(juego.hogar); sim.teleport(q[1], q[2]); if (q[0] === 'guardada') { p.h = guardada[2] || 0; if (M.inBuilding(q[1], q[2]) < 0) { p.x = q[1]; p.z = q[2]; p.y = W.groundY(p.x, p.z); } } camYaw = p.h; };
+const empieza = q => { if (q[3]) return juego.aCasa(q[3]); sim.teleport(q[1], q[2]); if (q[0] === 'guardada') { p.h = guardada[2] || 0; if (M.inBuilding(q[1], q[2]) < 0) { p.x = q[1]; p.z = q[2]; p.y = W.groundY(p.x, p.z); } } camYaw = p.h; };
 for (const q of SALIDAS) {
-  const b = document.createElement('button'); b.type = 'button'; b.textContent = q[0]; b.setAttribute('aria-pressed', q === start);
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = q[4] || q[0]; b.setAttribute('aria-pressed', q === start);
   b.onclick = () => { start = q; for (const c of $('spawns').children) c.setAttribute('aria-pressed', c === b); empieza(q); W.update(p.x, p.z, 9); };
   $('spawns').append(b);
 }
@@ -600,5 +632,5 @@ function boot(data) {
   precalienta({ renderer, scene, camera, W, post }).then(empiezaYa, empiezaYa);
 }
 hot?.snapshot?.(() => ({ pos: [p.x, p.z], k: me.kills, playing, n: myName }));
-window.__sv = { get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, p, renderer, setTod, travel, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
+window.__sv = { CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, p, renderer, setTod, travel, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
 setTimeout(() => hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {}), 30);

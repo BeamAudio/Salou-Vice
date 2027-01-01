@@ -117,6 +117,8 @@ export function creaJuego(x) {
 
 
 
+  const EMISORAS = ['Costa House FM', 'Salou Techno', 'Cambrils Chill', 'Reus Electro'];
+  let radio = -1;
   let cercanos = [];
   function repasaLocales() {
     cercanos = comer.filter(r => Math.abs(r.lx - p.x) < 90 && Math.abs(r.lz - p.z) < 90).sort((a, b) => Math.hypot(a.lx - p.x, a.lz - p.z) - Math.hypot(b.lx - p.x, b.lz - p.z));
@@ -346,6 +348,8 @@ export function creaJuego(x) {
   return {
     hogar, hogares, discos, comer, E,
     get dentro() { return dentro; }, get estrellas() { return estrellas; }, get viajando() { return !!transito.via && !transito.via.esperando; },
+    // radio del coche: apagada o una de las emisoras (musica original, sintetizada)
+    cambiaRadio() { radio = radio + 1 >= EMISORAS.length ? -1 : radio + 1; toast(radio < 0 ? 'Radio apagada' : '📻 ' + EMISORAS[radio]); return radio; }, get radio() { return radio < 0 ? '' : EMISORAS[radio]; },
     ley, eco, ocio, sitiosControl: () => pers.sitiosDelTurno(Math.floor(Date.now() / 270000)).map(s => s.nombre + " " + Math.round(s.x) + "," + Math.round(s.z)), get agentes() { return pers.agentes; }, get llamadas() { return pers.pendientes; }, get patrullas() { return polis; }, pasoPolicia: (dt, T) => pasoPolicia(dt, T), get controles() { return pers.controles; }, get salidas() { return pers.salidas; }, delito, interrumpe, aCasa, alHospital, puestos, comisaria, centro, multa, trabajos, ayuda, guarda, accion: () => actual?.[1](),
     // antes de la fisica: energia y viajes; devuelve true si el jugador va en transporte o esta dentro
     paso(dt, T, inp) {
@@ -379,6 +383,7 @@ export function creaJuego(x) {
       const m = sonido();
       if (m) {
         if (dentro?.tipo === 'disco') m.pon(estilo, 1, false);
+        else if (p.mode === 'car' && radio >= 0) m.pon(radio, .6, false); // la radio del coche
         else { let d = 1e9, k = 0; if (!dentro && abierta()) for (const q of discos) { const u = Math.hypot(q.x - p.x, q.z - p.z); if (u < d) { d = u; k = q.i; } } if (d < 40) m.pon(k, (1 - d / 40) * .8, true); else m.calla(); }
         m.tick();
       }

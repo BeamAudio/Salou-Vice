@@ -160,8 +160,11 @@ export const CARGA = {
   // una valla no corta una calle ni tapa la puerta de un sitio en el que se entra
   cercaLibre(x, z) { return this.M.insideRoad(x, z, null, .2) || !!this.M.puertas?.some(q => Math.abs(q.x - x) < 2.6 && Math.abs(q.z - z) < 2.6); },
   detalle(x, z) {
-    if ((this.deT = (this.deT || 0) + 1) % 8 !== 1) return; const f = [.62, .85, 1.15][this.R - 1] || 1;
-    for (const c of this.chunks.values()) for (const l of c.lods) { const d = Math.hypot(l.x - x, l.z - z) - l.r, n = d < l.d * f * this.lodK; l.hi.visible = n; if (l.lo) { const lejos = !!l.far && d > 125 * f * this.lodK; l.lo.visible = !n && !lejos && d < l.max; if (l.far) l.far.visible = lejos && d < l.max; } }
+    if ((this.deT = (this.deT || 0) + 1) % 8 !== 1) return;
+    // los coches aparcados de bloques lejanos no se dibujan: a esa distancia son un punto y cuestan cientos de miles de triangulos
+    const lejosC = [110, 140, 220, 300][this.R - 1] || 140;
+    for (const c of this.chunks.values()) { const dx = Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), dz = Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128), ver = Math.hypot(dx, dz) < lejosC; for (const o of c.group.children) if (o.userData.aparcados) o.visible = ver; } const f = [.62, .85, 1.15][this.R - 1] || 1;
+    for (const c of this.chunks.values()) for (const l of c.lods) { const d = Math.hypot(l.x - x, l.z - z) - l.r, n = d < l.d * f * this.lodK; const tres = n && (!l.mid || d < 24 * f * this.lodK); l.hi.visible = tres; if (l.mid) l.mid.visible = n && !tres; if (l.lo) { const lejos = !!l.far && d > 125 * f * this.lodK; l.lo.visible = !n && !lejos && d < l.max; if (l.far) l.far.visible = lejos && d < l.max; } }
   },
   near(x, z) {
     const M = this.M, cx = Math.floor((x - M.X0) / 256), cz = Math.floor((z - M.Z0) / 256), r = [];

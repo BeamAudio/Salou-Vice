@@ -64,8 +64,8 @@ function card(w, h, x, y, z, rx, ry, rz, center, tint) {
 }
 // hojas de verdad: cada una es una lamina doblada por el nervio (dos triangulos); las del pino, agujas sueltas
 const HOJAS3D = { //        tono, saturacion, luz, largo, ancho, cuantas por ramillete
-  leaf: [.255, .42, .27, .27, .15, 34], deep: [.275, .40, .19, .26, .15, 34], plat: [.225, .50, .34, .30, .21, 28],
-  magn: [.30, .36, .17, .32, .17, 26], olive: [.21, .14, .40, .19, .06, 50], pine: [.28, .32, .17, .36, .045, 70],
+  leaf: [.255, .42, .27, .30, .18, 24], deep: [.275, .40, .19, .29, .18, 24], plat: [.225, .50, .34, .33, .24, 20],
+  magn: [.30, .36, .17, .34, .20, 18], olive: [.21, .14, .40, .21, .08, 34], pine: [.28, .32, .17, .40, .065, 44],
 };
 function ramillete(tipo, size, cx, cy, cz, centro, sombra) {
   const [h, s_, l, L, A, n] = HOJAS3D[tipo], agujas = tipo === 'pine', pos = [], nor = [], col = [], v = new THREE.Vector3(), d = new THREE.Vector3(), lado = new THREE.Vector3(), alto = new THREE.Vector3(), N = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
@@ -156,25 +156,29 @@ const copa = (cy, rx, ry, m) => [merge(canopy(0, cy, 0, rx * .6, ry * .55, 8, rx
   // seto recortado: caras de hoja tupida y brotes sueltos en el canto
   // material de las hojas 3D: sin textura ni recortes, el color va en los vertices
   for (const k in HOJAS3D) mats[k + '3'] = leaf(null, false);
+  // copa de cerca con hojas 3D; "medio" es la misma copa en laminas, mucho mas barata, para media distancia
+  const copa3d = (tipo, ...a) => { const e = [merge(canopy(...a, tipo)), tipo + '3']; e.medio = [merge(canopy(...a)), tipo]; return e; };
   const cara = (w, h, x, y, z, rx, ry, n, t) => { const g = new THREE.PlaneGeometry(w, h).toNonIndexed(), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, .24 + u.getX(i) * .5, .26 + u.getY(i) * .44); g.rotateX(rx); g.rotateY(ry); g.translate(x, y, z); const N = g.attributes.normal; _c.set(t); const col = new Float32Array(N.count * 3); for (let i = 0; i < N.count; i++) { N.setXYZ(i, ...n); col.set([_c.r, _c.g, _c.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
   const setoG = () => { const l = [cara(1.05, .97, 0, .49, .41, 0, 0, [0, .5, .87], '#e4eed6'), cara(1.05, .97, 0, .49, -.41, 0, Math.PI, [0, .5, -.87], '#dbe7cb'), cara(1.05, .86, 0, .96, 0, -Math.PI / 2, 0, [0, 1, 0], '#f4faea'), cara(.84, .97, .52, .49, 0, 0, Math.PI / 2, [.87, .5, 0], '#dfe9d0'), cara(.84, .97, -.52, .49, 0, 0, -Math.PI / 2, [-.87, .5, 0], '#dfe9d0')], C = new THREE.Vector3(0, .2, 0); for (let i = 0; i < 7; i++) l.push(card(.5, .42, (rnd() - .5) * .95, .9 + rnd() * .1, (rnd() - .5) * .8, (rnd() - .5), rnd() * 3, 0, C, i % 2 ? '#f0f7e4' : '#d5e2c4')); return merge(l); };
   const cajaS = part(Box(1.02, .9, .72), '#2c3a1f', 0, .46, 0);
-  return {
+  const V = {
     mats,
     palm: dual({ h: 7.6, r: .17, lean: .5, n: 22, len: 3.3, wd: 1.35, lifts: [1.2, .8, .35, -.2, -.7] }, 9),
     washi: dual({ h: 11, r: .16, lean: .5, n: 18, len: 1.9, wd: 1.5, lifts: [1.5, .9, .3, -.4], flare: .9, skirt: .85 }, 8),
     canaria: dual({ h: 5.2, r: .34, lean: .1, n: 30, len: 4, wd: 1.5, lifts: [1.4, 1, .6, .2, -.3], flare: .25 }, 10),
-    tree: { hi: [[limbs([[0, 0, 0, 0, 2.5, 0, .19, .13], [0, 2.4, 0, .75, 3.9, .15, .1, .04], [0, 2.4, 0, -.65, 3.8, -.4, .1, .04], [0, 2.4, 0, .1, 4.1, .6, .09, .03]]), 'tbark'], [merge(canopy(0, 3.9, 0, 1.75, 1.35, 38, 1.85, 'leaf')), 'leaf3']], lo: [[tronco(3, .19), 'tbark'], copa(3.9, 2.2, 1.7, 'leaf')] },
-    arbolon: { hi: [[limbs([[0, 0, 0, .05, 3.4, 0, .3, .21], [.05, 3.2, 0, 1.7, 5.9, .4, .17, .06], [.05, 3.2, 0, -1.6, 5.8, -.8, .17, .06], [.05, 3.3, 0, .1, 6.4, 1.5, .15, .05], [.05, 3.3, 0, .3, 6.7, -1.5, .14, .05]]), 'tbark'], [merge(canopy(0, 6.3, 0, 3.6, 2.3, 96, 2.3, 'leaf')), 'leaf3']], lo: [[tronco(4.6, .3), 'tbark'], copa(6.3, 4.4, 2.9, 'leaf')] },
-    pinon: { hi: [[limbs([[0, 0, 0, .25, 4, .1, .36, .27], [.25, 3.9, .1, 0, 6.8, 0, .27, .19], [0, 6.6, 0, 2.6, 8.4, .5, .15, .05], [0, 6.6, 0, -2.4, 8.5, -.6, .15, .05], [0, 6.6, 0, .3, 8.6, -2.3, .14, .05], [0, 6.7, 0, -.4, 8.6, 2.5, .14, .05]]), 'pbark'], [merge(canopy(0, 8.7, 0, 4.7, 1.05, 120, 2.35, 'pine')), 'pine3']], lo: [[tronco(8, .36), 'pbark'], copa(8.7, 5.5, 1.7, 'pine')] },
+    tree: { hi: [[limbs([[0, 0, 0, 0, 2.5, 0, .19, .13], [0, 2.4, 0, .75, 3.9, .15, .1, .04], [0, 2.4, 0, -.65, 3.8, -.4, .1, .04], [0, 2.4, 0, .1, 4.1, .6, .09, .03]]), 'tbark'], copa3d('leaf', 0, 3.9, 0, 1.75, 1.35, 38, 1.85)], lo: [[tronco(3, .19), 'tbark'], copa(3.9, 2.2, 1.7, 'leaf')] },
+    arbolon: { hi: [[limbs([[0, 0, 0, .05, 3.4, 0, .3, .21], [.05, 3.2, 0, 1.7, 5.9, .4, .17, .06], [.05, 3.2, 0, -1.6, 5.8, -.8, .17, .06], [.05, 3.3, 0, .1, 6.4, 1.5, .15, .05], [.05, 3.3, 0, .3, 6.7, -1.5, .14, .05]]), 'tbark'], copa3d('leaf', 0, 6.3, 0, 3.6, 2.3, 96, 2.3)], lo: [[tronco(4.6, .3), 'tbark'], copa(6.3, 4.4, 2.9, 'leaf')] },
+    pinon: { hi: [[limbs([[0, 0, 0, .25, 4, .1, .36, .27], [.25, 3.9, .1, 0, 6.8, 0, .27, .19], [0, 6.6, 0, 2.6, 8.4, .5, .15, .05], [0, 6.6, 0, -2.4, 8.5, -.6, .15, .05], [0, 6.6, 0, .3, 8.6, -2.3, .14, .05], [0, 6.7, 0, -.4, 8.6, 2.5, .14, .05]]), 'pbark'], copa3d('pine', 0, 8.7, 0, 4.7, 1.05, 120, 2.35)], lo: [[tronco(8, .36), 'pbark'], copa(8.7, 5.5, 1.7, 'pine')] },
     // platano de sombra de calle: tronco alto y moteado, ramas podadas hacia arriba y copa clara
-    platan: { hi: [[limbs([[0, 0, 0, .04, 3.3, .02, .2, .15], [.04, 3.1, .02, .85, 5.1, .2, .11, .05], [.04, 3.1, .02, -.75, 5.2, -.4, .11, .05], [.04, 3.2, .02, .1, 5.6, .8, .1, .04], [.04, 3.2, .02, -.1, 6.3, -.5, .1, .035], [.85, 5, .2, 1.2, 6.6, .3, .05, .02], [-.75, 5.1, -.4, -1.1, 6.7, -.6, .05, .02]]), 'plbark'], [merge(canopy(0, 5.9, 0, 1.75, 1.75, 62, 1.7, 'plat')), 'plat3']], lo: [[tronco(4.4, .2), 'plbark'], copa(5.9, 2.3, 2.1, 'plat')] },
-    magnolia: { hi: [[limbs([[0, 0, 0, .06, 2.2, 0, .14, .1], [.06, 2.1, 0, .45, 3.6, .2, .07, .03], [.06, 2.1, 0, -.4, 3.7, -.2, .07, .03], [.06, 2.2, 0, .05, 4.4, -.1, .07, .02]]), 'tbark'], [merge(canopy(0, 3.7, 0, 1.35, 1.35, 48, 1.3, 'magn')), 'magn3']], lo: [[tronco(3, .13), 'tbark'], copa(3.7, 1.8, 1.7, 'magn')] },
-    ficus: { hi: [[limbs([[0, 0, 0, 0, 2.3, 0, .13, .1], [0, 2.2, 0, .3, 3.1, .1, .07, .03], [0, 2.2, 0, -.3, 3.1, -.2, .07, .03]]), 'tbark'], [merge(canopy(0, 3.2, 0, 1.05, 1.0, 26, 1.35, 'deep')), 'deep3']], lo: [[tronco(2.6, .13), 'tbark'], copa(3.2, 1.45, 1.35, 'deep')] },
-    olivo: { hi: [[limbs([[0, 0, 0, .1, 1.1, 0, .26, .17], [.1, 1, 0, .6, 2.2, .1, .12, .04], [.1, 1, 0, -.5, 2.1, -.2, .12, .04]]), 'pbark'], [merge(canopy(0, 2.6, 0, 1.5, 1, 26, 1.6, 'olive')), 'olive3']], lo: [[tronco(1.8, .24), 'pbark'], copa(2.6, 1.9, 1.3, 'olive')] },
-    pine: { hi: [[limbs([[0, 0, 0, .15, 2.6, 0, .27, .2], [.15, 2.5, 0, 0, 4.7, .1, .2, .14], [0, 4.5, .1, 1.5, 5.8, .3, .11, .04], [0, 4.5, .1, -1.4, 5.9, -.3, .11, .04], [0, 4.5, .1, .1, 6, -1.2, .1, .04], [0, 4.6, .1, -.2, 6, 1.4, .1, .04]]), 'pbark'], [merge(canopy(0, 6.1, 0, 2.7, .75, 46, 1.95, 'pine')), 'pine3']], lo: [[tronco(5.6, .27), 'pbark'], copa(6.1, 3.2, 1.25, 'pine')] },
-    bush: { hi: [[merge(canopy(0, .55, 0, .75, .4, 11, .95, 'leaf')), 'leaf3']], lo: [copa(.55, .85, .55, 'leaf')] },
-    adelfa: { hi: [[merge(canopy(0, .9, 0, .8, .75, 14, 1.05, 'deep')), 'deep3'], [merge([...Array(34)].map((_, i) => part(new THREE.IcosahedronGeometry(.032, 0), i % 3 ? '#e58fb0' : '#f3dfe6', Math.cos(i * 2.4) * (.5 + .4 * rnd()), .9 + rnd() * .75, Math.sin(i * 2.4) * (.5 + .4 * rnd())))), null]], lo: [copa(.9, 1, .9, 'deep')] },
+    platan: { hi: [[limbs([[0, 0, 0, .04, 3.3, .02, .2, .15], [.04, 3.1, .02, .85, 5.1, .2, .11, .05], [.04, 3.1, .02, -.75, 5.2, -.4, .11, .05], [.04, 3.2, .02, .1, 5.6, .8, .1, .04], [.04, 3.2, .02, -.1, 6.3, -.5, .1, .035], [.85, 5, .2, 1.2, 6.6, .3, .05, .02], [-.75, 5.1, -.4, -1.1, 6.7, -.6, .05, .02]]), 'plbark'], copa3d('plat', 0, 5.9, 0, 1.75, 1.75, 62, 1.7)], lo: [[tronco(4.4, .2), 'plbark'], copa(5.9, 2.3, 2.1, 'plat')] },
+    magnolia: { hi: [[limbs([[0, 0, 0, .06, 2.2, 0, .14, .1], [.06, 2.1, 0, .45, 3.6, .2, .07, .03], [.06, 2.1, 0, -.4, 3.7, -.2, .07, .03], [.06, 2.2, 0, .05, 4.4, -.1, .07, .02]]), 'tbark'], copa3d('magn', 0, 3.7, 0, 1.35, 1.35, 48, 1.3)], lo: [[tronco(3, .13), 'tbark'], copa(3.7, 1.8, 1.7, 'magn')] },
+    ficus: { hi: [[limbs([[0, 0, 0, 0, 2.3, 0, .13, .1], [0, 2.2, 0, .3, 3.1, .1, .07, .03], [0, 2.2, 0, -.3, 3.1, -.2, .07, .03]]), 'tbark'], copa3d('deep', 0, 3.2, 0, 1.05, 1.0, 26, 1.35)], lo: [[tronco(2.6, .13), 'tbark'], copa(3.2, 1.45, 1.35, 'deep')] },
+    olivo: { hi: [[limbs([[0, 0, 0, .1, 1.1, 0, .26, .17], [.1, 1, 0, .6, 2.2, .1, .12, .04], [.1, 1, 0, -.5, 2.1, -.2, .12, .04]]), 'pbark'], copa3d('olive', 0, 2.6, 0, 1.5, 1, 26, 1.6)], lo: [[tronco(1.8, .24), 'pbark'], copa(2.6, 1.9, 1.3, 'olive')] },
+    pine: { hi: [[limbs([[0, 0, 0, .15, 2.6, 0, .27, .2], [.15, 2.5, 0, 0, 4.7, .1, .2, .14], [0, 4.5, .1, 1.5, 5.8, .3, .11, .04], [0, 4.5, .1, -1.4, 5.9, -.3, .11, .04], [0, 4.5, .1, .1, 6, -1.2, .1, .04], [0, 4.6, .1, -.2, 6, 1.4, .1, .04]]), 'pbark'], copa3d('pine', 0, 6.1, 0, 2.7, .75, 46, 1.95)], lo: [[tronco(5.6, .27), 'pbark'], copa(6.1, 3.2, 1.25, 'pine')] },
+    bush: { hi: [copa3d('leaf', 0, .55, 0, .75, .4, 11, .95)], lo: [copa(.55, .85, .55, 'leaf')] },
+    adelfa: { hi: [copa3d('deep', 0, .9, 0, .8, .75, 14, 1.05), [merge([...Array(34)].map((_, i) => part(new THREE.IcosahedronGeometry(.032, 0), i % 3 ? '#e58fb0' : '#f3dfe6', Math.cos(i * 2.4) * (.5 + .4 * rnd()), .9 + rnd() * .75, Math.sin(i * 2.4) * (.5 + .4 * rnd())))), null]], lo: [copa(.9, 1, .9, 'deep')] },
     seto: { hi: [[setoG(), 'deep'], [cajaS, null]], lo: [[cajaS, null]] },
   };
+  for (const k in V) if (V[k].hi?.some(e => e.medio)) V[k].medio = V[k].hi.map(e => e.medio || e);
+  return V;
 }

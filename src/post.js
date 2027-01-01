@@ -26,7 +26,7 @@ export function createPost(renderer) {
   const adapta = mk(`uniform sampler2D t, antes; uniform float k; void main(){ float s=0., w=0.; for(int i=0;i<16;i++) for(int j=0;j<16;j++){ vec2 q=(vec2(i,j)+.5)/16.; float p=1.-.6*length(q-.5); s+=texture2D(t,q).r*p; w+=p; }
       float a=texture2D(antes,vec2(.5)).r; gl_FragColor=vec4(a<-50.?s/w:mix(a,s/w,k),0.,0.,1.); }`, { t: { value: null }, antes: { value: null }, k: { value: .05 } });
   // lluvia: reflejos trazados en pantalla sobre el suelo mojado, cortinas de agua por capas de profundidad y neblina
-  const reflejo = mk(`uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform float uN, crece; varying vec2 u;
+  const reflejo = mk(`uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform float uN, crece; uniform sampler2D uCharco; uniform vec4 uCharcoO; varying vec2 u;
     float H(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float N(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+1.),f.x),f.y); }
     vec3 ver(vec2 q){ float z=texture2D(dt,q).r; vec4 v=iproj*vec4(q*2.-1., z*2.-1., 1.); return v.xyz/v.w; }
@@ -38,11 +38,12 @@ export function createPost(renderer) {
         vec3 a=ver(u+vec2(px.x,0.))-p, b=p-ver(u-vec2(px.x,0.)), e=ver(u+vec2(0.,px.y))-p, f=p-ver(u-vec2(0.,px.y));
         vec3 nv=normalize(cross(abs(a.z)<abs(b.z)?a:b, abs(e.z)<abs(f.z)?e:f)), nw=normalize(mat3(mundo)*nv);
         if(nw.y>.88){
-          float charco=smoothstep(.52,.70,N(w.xz*.23)+.3*N(w.xz*1.1));
+          vec2 cq=(w.xz-uCharcoO.xy)/uCharcoO.z; float sitio=uCharcoO.w*texture2D(uCharco,cq).r*step(0.,min(cq.x,cq.y))*step(max(cq.x,cq.y),1.);
+          float charco=smoothstep(.30,.55,sitio*(.55+.9*N(w.xz*.9)));
           vec2 o=charco>.01 && dist<30. ? onda(w.xz)*(1.-dist/30.) : vec2(0.);
           vec3 n2=normalize(mat3(vista)*normalize(vec3(o.x*.16+(N(w.xz*9.)-.5)*.05*(1.-charco), 1., o.y*.16+(N(w.zx*9.+5.)-.5)*.05*(1.-charco))));
           vec3 V=normalize(p), R=reflect(V,n2); float fr=.03+.97*pow(1.-max(dot(-V,n2),0.),4.);
-          float k=clamp(fr*(.3+1.2*charco),0.,.92)*uMojado*(1.-smoothstep(45.,70.,dist));
+          float k=clamp(fr*(.06+1.1*charco),0.,.8)*uMojado*(1.-smoothstep(45.,70.,dist));
           if(k>.012){
             float paso=.12+dist*.012, s=paso*(.5+H(u*731.)), ant=0.; bool toca=false; vec2 q=u;
             for(int i=0;i<40;i++){ if(float(i)>=uN) break; vec3 r=p+R*s; if(r.z>-.3) break; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) break;
@@ -56,7 +57,7 @@ export function createPost(renderer) {
           }
         }
       }
-      gl_FragColor=sal; }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, uN: { value: 40 }, crece: { value: 1.09 } });
+      gl_FragColor=sal; }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, uN: { value: 40 }, crece: { value: 1.09 }, uCharco: CLIMA.uCharco, uCharcoO: CLIMA.uCharcoO });
   const mojada = mk(`uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform sampler2D refl; uniform vec2 rpx; varying vec2 u;
     float H(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float N(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+1.),f.x),f.y); }
@@ -158,7 +159,7 @@ export function createPost(renderer) {
       fin.uniforms.ojo.value = a1.texture; fin.uniforms.bl2.value = c1.texture; fin.uniforms.alto.value = 2.5 - night * 1.4;
       const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra && this.oclusion ? 24 : this.fino ? 12 : 8; pass(ao, o1);
       aob.uniforms.t.value = o1.texture; aob.uniforms.px.value.copy(A.px.value); pass(aob, o2);
-      const F = fin.uniforms; F.oc.value = o2.texture; F.aoK.value = 1 - night * .35; F.t.value = escena; F.bl.value = b1.texture; F.bloom.value = .45 + night * .75; F.expo.value = .98 + night * .39;
+      const F = fin.uniforms; F.fxaa.value = (this.muestras ?? 4) < 4 ? 1 : 0; F.oc.value = o2.texture; F.aoK.value = 1 - night * .35; F.t.value = escena; F.bl.value = b1.texture; F.bloom.value = .45 + night * .75; F.expo.value = .98 + night * .39;
       F.tint.value.set(1 + golden * .035, 1 - golden * .005, 1 - golden * .05 + night * .04); F.sharp.value = this.ultra ? .35 : 0; F.px.value.set(1 / size.x, 1 / size.y); F.dt.value = rt.depthTexture; F.sol.value.z = 0;
       if (this.ultra && this.rayos && this.sol && night < .5) { v.copy(this.sol).multiplyScalar(2000).add(camera.position).project(camera); if (v.z < 1 && Math.abs(v.x) < 1.6 && Math.abs(v.y) < 1.6) F.sol.value.set(v.x * .5 + .5, v.y * .5 + .5, (.16 + golden * .22) * (1 - night * 2)); }
       pass(fin, null);

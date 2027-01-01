@@ -9,7 +9,7 @@ export function volante(actual, pedido, dt) {
 
 export const TECLAS = {
   foot: [['WASD', 'moverse'], ['Mayús', 'esprintar'], ['Alt', 'andar'], ['Espacio', 'saltar'], ['E', 'subir'], ['Q', 'usar'], ['T', 'armas'], ['X', 'guardar / sacar'], ['Clic', 'usar el arma'], ['Rueda', 'zoom']],
-  car: [['W / S', 'acelerar / frenar y atrás'], ['A / D', 'girar'], ['Espacio', 'freno de mano'], ['R', 'enderezar'], ['L', 'ir al límite'], ['H', 'claxon'], ['C', 'cámara'], ['E', 'bajar']],
+  car: [['W / S', 'acelerar / frenar y atrás'], ['A / D', 'girar'], ['Espacio', 'freno de mano'], ['R', 'enderezar'], ['L', 'ir al límite'], ['N', 'radio'], ['H', 'claxon'], ['C', 'cámara'], ['E', 'bajar']],
   boat: [['W / S', 'avante / atrás'], ['A / D', 'timón'], ['C', 'cámara'], ['E', 'bajar']],
   plane: [['Mayús / Ctrl', 'más / menos gas'], ['W / S', 'morro abajo / arriba'], ['A / D', 'alabeo'], ['E', 'bajar']],
 };
