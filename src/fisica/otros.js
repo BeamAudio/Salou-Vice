@@ -32,7 +32,7 @@ export function creaMoto(R, world, o) {
     const delante = b.eje({ x: 0, y: 0, z: 1 }), arriba = b.eje({ x: 0, y: 1, z: 0 }), vel = punto(b.cuerpo.linvel(), delante);
     const tope = .65 / (1 + Math.abs(vel) / 7);
     volante += lim(mandos.giro * tope - volante, 3.5 * dt);
-    const m2 = masa / 2, k = m2 * G / .1, amort = 2 * Math.sqrt(k * m2) * .55;
+    const m2 = masa / 2, k = m2 * G / .15, amort = 2 * Math.sqrt(k * m2) * .28;
     let apoyo = 0;
     for (const d of [1, -1]) {
       const hub = b.punto3({ x: 0, y: -altura + .3, z: d * .65 }), piso = suelo(hub.x, hub.z, hub.y), comp = piso + .3 - (b.cuerpo.translation().y - altura + .3 + (hub.y - b.punto3({ x: 0, y: -altura + .3, z: d * .65 }).y));
@@ -47,8 +47,8 @@ export function creaMoto(R, world, o) {
       let fl = -vl * m2 * .03;
       if (mandos.gas > 0 && d < 0) fl += mandos.gas * motor * masa * Math.max(0, 1 - vl / punta);
       if (mandos.freno > 0) fl -= vl > .5 ? Math.min(mandos.freno * freno * m2, vl * m2 / dt) : d < 0 ? mandos.freno * 1.5 * m2 * Math.max(0, 1 + vl / 3) : 0;
-      let ft = -vt * m2 * 10;
-      const max = 1.2 * fn * (mandos.mano && d < 0 ? .3 : 1), total = Math.hypot(fl, ft);
+      let ft = -vt * m2 * 7;
+      const max = 1.7 * fn * (mandos.mano && d < 0 ? .3 : 1), total = Math.hypot(fl, ft);
       if (total > max) { fl *= max / total; ft *= max / total; }
       // se aplica a la altura del centro: la inclinacion la gobierna el equilibrio del conductor
       b.fuerza({ x: rx * fl + rz * ft, y: 0, z: rz * fl - rx * ft }, dt, { x: contacto.x, y: b.cuerpo.translation().y, z: contacto.z });
@@ -57,7 +57,7 @@ export function creaMoto(R, world, o) {
     const roll = b.estado().roll;
     if (apoyo && Math.abs(roll) < 1.1) {
       const quiere = -Math.atan(vel * b.cuerpo.angvel().y / G), w = punto(b.cuerpo.angvel(), delante);
-      const t = masa * (14 * (lim(quiere, .75) - roll) - 4 * w) * .35;
+      const t = masa * (13 * (lim(quiere, .85) - roll) - 2.4 * w) * .35;
       b.par(por(delante, t), dt);
       b.par({ x: 0, y: masa * .25 * ((vel * Math.tan(volante) / 1.3) - b.cuerpo.angvel().y) * 3, z: 0 }, dt);
     }

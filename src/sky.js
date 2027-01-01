@@ -30,26 +30,43 @@ export function createSky(scene, renderer) {
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...U, uNubes: CLIMA.uNubes, uViento: CLIMA.uViento },
     vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `uniform vec3 sun,hor,zen,sunCol; uniform float t,night,uNubes; uniform vec3 uViento; varying vec3 d;
-    float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-    void main(){ vec3 v=normalize(d); float y=max(v.y,0.);
-      vec3 c=mix(hor, zen, pow(y,0.5));
-      float s=max(dot(v,sun),0.);
-      c+=sunCol*pow(s,6.)*0.22*(1.-night)*(1.-y);
-      vec2 p=v.xz/(y+0.13)*1.6+t*(0.004+uViento.x*.02)*uViento.yz; float f=n(p)*0.52+n(p*2.3)*0.27+n(p*5.3)*0.14+n(p*11.)*0.07;
-      float cl=smoothstep(0.62-0.5*uNubes,0.92-0.45*uNubes,f)*smoothstep(0.01,0.22,v.y);
-      float tapa=smoothstep(.45,1.,uNubes); vec3 plomo=vec3(.30,.33,.39)*(1.-night*.85)*(.8+.5*f); c=mix(c,plomo,tapa*.9);
-      vec3 cc=mix(hor*1.05+0.08, sunCol*0.55+0.5, smoothstep(0.55,0.9,f));
-      cc=mix(cc,plomo*(.7+.7*smoothstep(.45,.85,f)),tapa);
-      c=mix(c, cc*(1.-night*0.82*(1.-tapa)), cl*0.88);
-      c+=sunCol*(pow(s,1400.)*7.0+pow(s,90.)*0.35)*(1.-cl*0.8)*(1.-tapa);
+    float h(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+    float fbm(vec2 p, int o){ float s=0., a=.5, t=0.; mat2 R=mat2(1.6,1.2,-1.2,1.6); for(int i=0;i<5;i++){ if(i>=o) break; s+=a*n(p); t+=a; a*=.52; p=R*p+1.7; } return s/t; }
+    void main(){ vec3 v=normalize(d); float y=max(v.y,0.); float s=max(dot(v,sun),0.), dia=1.-night;
+      // atmosfera: degradado, calima del horizonte mas calida hacia el sol, y halo
+      vec3 c=mix(hor, zen, pow(y,0.42));
+      c=mix(c, mix(hor*1.06+0.02, sunCol*.8+hor*.3, pow(s,3.)*.7), exp(-y*11.)*.65);
+      c+=sunCol*(pow(s,8.)*0.16+pow(s,64.)*0.30)*dia;
+      vec2 viento=t*(0.006+uViento.x*.018)*uViento.yz;
+      vec2 p=v.xz/(y+0.09);
+      float tapa=smoothstep(.45,1.,uNubes);
+      // velo alto, estirado por el viento
+      float ci=fbm(vec2(p.x*.55+p.y*.25, p.y*2.1-p.x*.4)+viento*.4+11., 4);
+      c=mix(c, mix(hor, vec3(1.), .55)*(1.-night*.8), smoothstep(.52,.86,ci)*.34*smoothstep(.03,.3,v.y)*(1.-tapa));
+      // cumulos: forma deformada, luz segun lo que hay hacia el sol
+      vec2 q=p*1.05+viento; q+=.55*vec2(fbm(q*.7+3.,3), fbm(q*.7-7.,3));
+      float f=fbm(q,5), corte=.66-.40*uNubes;
+      float cl=smoothstep(corte,corte+.20,f)*smoothstep(0.015,0.16,v.y);
+      float hacia=fbm(q+normalize(sun.xz-v.xz*sun.y+1e-4)*.16,4);
+      float luz=clamp(.62+(f-hacia)*3.2,0.,1.), hondo=smoothstep(corte+.06,corte+.34,f);
+      vec3 sombra=mix(zen,hor,.55)*.72+vec3(.10,.09,.12);
+      vec3 claro=sunCol*0.42+vec3(.66,.66,.68);
+      vec3 cc=mix(sombra, claro, luz*(1.-hondo*.45));
+      cc+=sunCol*pow(s,10.)*(1.-hondo)*.7; // borde encendido a contraluz
+      vec3 plomo=vec3(.30,.33,.39)*(.8+.5*f);
+      c=mix(c, plomo*dia+c*night*.3, tapa*.9);
+      cc=mix(cc, plomo*(.7+.7*smoothstep(.45,.85,f)), tapa)*(1.-night*0.82*(1.-tapa));
+      c=mix(c, mix(cc, c, exp(-y*9.)*.75), cl*0.95);
+      c+=sunCol*(smoothstep(.99955,.99975,dot(v,sun))*9.0+pow(s,900.)*1.5)*(1.-cl*0.9)*(1.-tapa)*dia;
       vec2 sp=v.xz/(v.y+0.4)*230.; c+=vec3(step(0.9965,h(floor(sp)))*night*smoothstep(0.05,0.3,v.y)*(1.-cl)*(0.4+0.6*h(floor(sp)+3.)));
+      c+=(h(gl_FragCoord.xy)-.5)/255.; // sin bandas en el degradado
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
   }));
-  sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
+  sky.renderOrder = 900; /* se pinta despues de lo solido: solo donde de verdad se ve */ sky.frustumCulled = false; scene.add(sky);
   const WU = { ...THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), ...U };
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     transparent: true, fog: true, uniforms: WU,

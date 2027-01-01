@@ -62,7 +62,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25, 6000);
 const env = createSky(scene, renderer), post = createPost(renderer);
 const sun = env.sun, sunDir = env.sunDir;
-window.SV_TEX = [256, 384, 512, 768][+(store.get('sv_q2') ?? porDefecto)] || 384;
+window.SV_TEX = [256, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
 
 let chatter = null;
 const W = new World(scene, M); W.imp = creaImpostores(renderer, W.veg, W.m.prop);
@@ -84,8 +84,9 @@ let ligero = false; // con la resolucion al minimo se recortan adornos que no re
 const PIXELES = touch ? [.9e6, 1.5e6, 2.6e6, 2.6e6] : MODESTA ? [1e6, 1.5e6, 2.3e6, 4e6] : [1.3e6, 2.3e6, 4e6, 9e6];
 function ponEscala() {
   const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, MINIMO ? [.85, 1.2, 1.5][b] : FLOJO ? [1, 1.3, 1.75][b] : [1, 1.5, 2][b]);
-  renderer.setPixelRatio(Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * resol.escala * 50) / 50);
-  ligero = resol.paso >= 3; post.muestras = ligero || MODESTA ? 2 : ultra ? 8 : 4; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
+  // en medios, siempre la resolucion completa de la pantalla (hasta 2x): ni tope de pixeles ni rebaja automatica
+  renderer.setPixelRatio(quality === 1 && !MINIMO ? Math.min(devicePixelRatio, 2) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * resol.escala * 50) / 50);
+  ligero = resol.paso >= 3; post.muestras = ligero && quality !== 1 ? 2 : ultra ? 8 : 4; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
   resize();
 }
 let fotograma = 0;
@@ -108,7 +109,7 @@ function setQuality(q, manual) {
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
-  if (ultra) { const an = renderer.capabilities.getMaxAnisotropy(); for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
+  if (q > 0) { const an = renderer.capabilities.getMaxAnisotropy(); for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
   $('qual').textContent = 'Gráficos: ' + ['bajos', 'medios', 'altos'][b];
   ponEscala();
@@ -203,7 +204,7 @@ if (!touch) document.body.classList.add('pc');
 addEventListener('wheel', e => { if (!playing || !$('panel').classList.contains('hide') || !$('menu').classList.contains('hide') || e.target !== renderer.domElement) return; zoom = Math.max(.6, Math.min(2.4, zoom * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; raton = false; }); // al cambiar de ventana no se queda una tecla pulsada
 const lienzoJuego = renderer.domElement;
-lienzoJuego.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || !playing) return; if (document.pointerLockElement !== lienzoJuego) lienzoJuego.requestPointerLock?.()?.catch?.(() => {}); else if (e.button === 0) { if (armas.abierta) armas.suelta(); else raton = true; } });
+lienzoJuego.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || !playing) return; if (document.pointerLockElement !== lienzoJuego) { const pide = o => lienzoJuego.requestPointerLock?.(o); try { pide({ unadjustedMovement: true })?.catch?.(() => pide()?.catch?.(() => {})); } catch { pide(); } } else if (e.button === 0) { if (armas.abierta) armas.suelta(); else raton = true; } });
 addEventListener('pointerup', e => { if (e.pointerType === 'mouse') raton = false; });
 addEventListener('mousemove', e => { if (document.pointerLockElement !== lienzoJuego) return; if (armas.abierta) return armas.raton(e.movementX, e.movementY); camYaw -= e.movementX * .0028; camPitch = Math.max(-.5, Math.min(1.3, camPitch + e.movementY * .0022)); lastDrag = performance.now(); });
 function mando(dt) {
@@ -417,7 +418,8 @@ function cameraStep(dt) {
     return;
   }
   const veh = p.mode !== 'foot';
-  if (veh && performance.now() - lastDrag > 1600 && (Math.abs(p.v) > 1.5 || camMode === 2)) { camYaw += angDiff(p.h, camYaw) * Math.min(1, dt * (camMode === 2 ? 9 : 3.2)); if (camMode !== 2) camPitch += ((p.mode === 'plane' ? .16 + p.pitch : .16) - camPitch) * dt * 1.5; }
+  const conRaton = document.pointerLockElement === lienzoJuego; // con raton la camara es tuya: tarda mas en volver y vuelve despacio
+  if (veh && performance.now() - lastDrag > (conRaton ? 3500 : 1600) && (Math.abs(p.v) > 1.5 || camMode === 2)) { camYaw += angDiff(p.h, camYaw) * Math.min(1, dt * (camMode === 2 ? (conRaton ? 3 : 9) : conRaton ? 1.8 : 3.2)); if (camMode !== 2) camPitch += ((p.mode === 'plane' ? .16 + p.pitch : .16) - camPitch) * dt * 1.5; }
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   if (camMode === 2) {
     // en coche se mira desde el asiento del conductor, con su salpicadero y su volante
@@ -426,7 +428,7 @@ function cameraStep(dt) {
     const fwd = sit ? sit[2] : p.mode === 'plane' ? 3.3 : 0;
     let bx = 0, by = 0; if (sit) bx = -sit[0]; ojoY += (p.y - ojoY) * Math.min(1, dt * (Math.abs(p.y - ojoY) > 1.2 ? 60 : 11));
     if (p.mode === 'foot') { // la cabeza sube y baja con cada paso, y un poco de lado a lado
-      paso += ((p.swim || p.vy ? 0 : Math.min(1, p.v / 2)) - paso) * Math.min(1, dt * 6); const c = p.phase, k = paso * (p.v > 4 ? 1.7 : 1);
+      paso += ((p.swim || p.vy ? 0 : Math.min(1, p.v / 2)) - paso) * Math.min(1, dt * 6); const c = p.phase, k = paso * (p.v > 4 ? .8 : .5);
       by = -Math.abs(Math.sin(c)) * .045 * k + .02 * k + Math.sin(T * 1.3) * .004; bx = Math.sin(c) * .02 * k;
     }
     camera.position.set(p.x + Math.sin(p.h) * fwd - fz * bx, (p.mode === 'foot' ? ojoY : p.y) + eye + by, p.z + Math.cos(p.h) * fwd + fx * bx);
@@ -455,6 +457,9 @@ const cargaMs = () => 1.5 + quality * .75; // ms por fotograma para construir zo
 // Se calculan 60 veces por segundo, sea cual sea la velocidad de la pantalla: el juego se comporta igual en cualquier equipo.
 const nucleo = creaNucleo(), cronometro = creaReloj();
 let ocupado = false;
+// donde estaba el jugador antes del ultimo paso: al dibujar se interpola (a 120 o 144 Hz no va a tirones)
+const antes = { x: 0, y: 0, z: 0 };
+nucleo.registra({ name: 'antes', order: 1, step() { antes.x = p.x; antes.y = p.y; antes.z = p.z; } });
 nucleo.registra({ name: 'jugador', order: 20, step(h) {
   if (playing) mando(h);
   cool -= h;
@@ -510,9 +515,10 @@ function quadro(now) {
     if (egain) egain.gain.value = 0; if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: true });
     hornero?.apaga(); tiempo?.calla(); post.render(sala, camera, .7, 0); juego.despues(dt, T); hud(dt, peers); return;
   }
+  let real = null; if (playing && !ride && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
   sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
   (chatter || (chatter = createChatter(camera, $('chatter')))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c));
-  { const k = p.mode === 'foot' ? (p.v > 5 ? 10 : 0) : Math.min(9, Math.abs(p.v) * .28); if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
+  { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
   if (p.veh && p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart') p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;
   cameraStep(dt); if (window.__foto) { const f = window.__foto; camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); if (camera.fov !== f[6]) { camera.fov = f[6]; camera.updateProjectionMatrix(); } }
   env.set(HOURS[tod][1] ?? autoHour()); W.setNight(env.night); for (let i = 0; i < 2; i++) W.m.car[i].envMapIntensity = W.m.cabina[i].envMapIntensity = (i ? 1.6 : 1.15) * (1 - env.night * .8); W.m.boat.envMapIntensity = 1 - env.night * .8;
@@ -533,7 +539,7 @@ function quadro(now) {
   (hornero ||= creaHornero(renderer, M, touch)).paso(p.x, p.z, sunDir, quality, W.aire, Math.min(1, env.night + .9 * (1 - CLIMA.sol)));
   const densa = quality === 3 && gfx.hierba;
   if (densa && !cesped) cesped = new Hierba(scene, M, W, 200, .3); // hasta 30 m alrededor, solo en ultra
-  hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 1);
+  hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 0);
   cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
   matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores a lo lejos
   env.follow(camera, T);
@@ -543,6 +549,7 @@ function quadro(now) {
   const tD = med.tiempo();
   post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6));
   med.marca('dibujo', tD);
+  if (real) [p.x, p.y, p.z] = real;
   if (playing) juego.despues(dt, T);
   hud(dt, peers);
   ajustaCalidad(Math.min(.25, ultimoCrudo / 1000));

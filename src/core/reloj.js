@@ -6,6 +6,7 @@ export function creaReloj(paso = PASO, maxPasos = PASOS_MAX) {
   return {
     paso,
     get pasos() { return pasos; },
+    get alfa() { return Math.min(1, pendiente / paso); }, // cuanto se ha avanzado hacia el paso siguiente: para dibujar suave
     get tiempo() { return pasos * paso; }, // segundos de juego: solo avanzan con los pasos
     // dt: segundos reales desde el fotograma anterior; fn(paso, tiempo) se llama una vez por cada paso
     avanza(dt, fn) {

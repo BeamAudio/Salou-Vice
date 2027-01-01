@@ -15,7 +15,7 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
   const cuerpo = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + alturaCentro, z).setRotation(qy(h))
     .setLinvel(Math.sin(h) * v, 0, Math.cos(h) * v).setAngularDamping(.6).setCanSleep(false).setCcdEnabled(true));
   // caja de la carroceria por encima de las ruedas; la masa se pone baja, como en un coche de verdad
-  const colision = R.ColliderDesc.cuboid(ax, ay * .75, az).setTranslation(0, ay * .45, 0).setFriction(.4).setRestitution(.15)
+  const colision = R.ColliderDesc.cuboid(ax, ay * .75, az).setTranslation(0, ay * .45, 0).setFriction(.4).setRestitution(.38)
     .setMassProperties(masa, { x: 0, y: -ay * .55, z: 0 },
       { x: masa / 3 * (ay * ay + az * az), y: masa / 3 * (ax * ax + az * az), z: masa / 3 * (ax * ax + ay * ay) }, { x: 0, y: 0, z: 0, w: 1 });
   world.createCollider(colision, cuerpo);
@@ -28,7 +28,7 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
     const delante = rota(q, { x: 0, y: 0, z: 1 }), arriba = rota(q, { x: 0, y: 1, z: 0 }), vel = punto(lin, delante);
     const tope = .6 / (1 + Math.abs(vel) / 14); // a mas velocidad, menos angulo de rueda
     volante += Math.max(-3 * dt, Math.min(3 * dt, mandos.giro * tope - volante));
-    const m4 = masa / 4, k = m4 * G / (REPOSO * .35), amort = 2 * Math.sqrt(k * m4) * .45;
+    const m4 = masa / 4, k = m4 * G / (REPOSO * .5), amort = 2 * Math.sqrt(k * m4) * .26; // blanda y rebotona
     for (const r of ruedas) {
       const eje = suma(c, rota(q, r.local)), piso = suelo(eje.x, eje.z, eje.y);
       const comp = piso + RUEDA + REPOSO - eje.y;
@@ -49,8 +49,8 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
         else if (!r.delantera) fl -= mandos.freno * motor * masa / 4 * Math.max(0, 1 + vl / 8); // marcha atras
       }
       fl -= vl * m4 * .03 + (mandos.gas || mandos.freno ? 0 : Math.max(-1, Math.min(1, vl * 2)) * m4 * .5);
-      let ft = -vt * m4 * 9; // el neumatico se opone a irse de lado
-      const limite = agarre * fn * (mandos.mano && !r.delantera ? .35 : 1), total = Math.hypot(fl, ft);
+      let ft = -vt * m4 * 7; // goma blanda: cede un poco antes de agarrar; el neumatico se opone a irse de lado
+      const limite = agarre * 1.3 * fn * (mandos.mano && !r.delantera ? .35 : 1), total = Math.hypot(fl, ft);
       if (total > limite) { fl *= limite / total; ft *= limite / total; }
       // la fuerza lateral se aplica algo por encima del suelo: el coche balancea sin volcar a la primera
       cuerpo.applyImpulseAtPoint({ x: rx * fl * dt, y: 0, z: rz * fl * dt }, { x: contacto.x, y: contacto.y + .25, z: contacto.z }, true);
