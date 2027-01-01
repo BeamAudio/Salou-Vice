@@ -3,6 +3,7 @@ import { creaViajes } from './juego/viajes.js';
 import { creaJusticia } from './juego/justicia.js';
 import { creaOcio } from './juego/ocio.js';
 import { creaHistoria } from './juego/historia.js';
+import { creaAventura } from './juego/aventura.js';
 import { elige, estado, foto as fotoPartida, cobroHospital, esGrave } from './partida.js';
 import { azar } from './core/semilla.js';
 import { ahoraS } from './core/reloj.js';
@@ -79,7 +80,8 @@ export function creaJuego(x) {
   setInterval(() => { anota(); if (JSON.stringify(foto()) !== ultimo) guarda(); }, 10000);
   addEventListener('pagehide', () => { anota(); guarda(); });
   const ley = creaLey(E, () => guarda(), m => toast(m));
-  const cobra = (n, motivo) => { E.dinero += ley.ingreso(n); guarda(); toast('+' + n + ' € · ' + motivo); };
+  let aventura = null; // nivel, eventos y retos (juego/aventura.js)
+  const cobra = (n, motivo) => { aventura?.suma('cobrado', n); E.dinero += ley.ingreso(n); guarda(); toast('+' + n + ' € · ' + motivo); };
   const paga = n => { if (E.dinero < n) { toast('No te llega: cuesta ' + n + ' €'); return false; } E.dinero -= n; guarda(); return true; };
 
   // ------------------------------------------------------------ ventanas
@@ -226,6 +228,14 @@ export function creaJuego(x) {
     const d = puntoCalle(origen.x, origen.z, desde, hasta); if (!d) return toast('Ahora no hay encargos');
     curro = { tipo: 'encargo', fase: 0, ...d, origen, paga: paga_, hecho, titulo }; gps.pon(d.x, d.z, d.n, p); toast(titulo + ' · en ' + d.n);
   }
+  // cartel de SE VENDE plantado junto al portal; devuelve como quitarlo
+  let telaVenta = null;
+  function cartelVenta(q) {
+    telaVenta ||= new THREE.MeshLambertMaterial({ map: lienzo(256, 176, c => { c.fillStyle = '#f4f1e8'; c.fillRect(0, 0, 256, 176); c.fillStyle = '#c8281e'; c.fillRect(0, 0, 256, 104); c.fillStyle = '#fff'; c.font = '900 58px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SE VENDE', 128, 54, 236); c.fillStyle = '#1d2a36'; c.font = '700 30px system-ui,sans-serif'; c.fillText('ES VEN · À VENDRE', 128, 138, 236); }), side: THREE.DoubleSide });
+    const s = new THREE.Group(), t = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .75), telaVenta), k = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.7, .06), new THREE.MeshLambertMaterial({ color: '#6b5138' })); t.position.y = 1.55; t.position.z = .04; k.position.y = .85; s.add(t, k);
+    s.position.set(q.x + Math.cos(q.h) * 1.3, W.groundY(q.x, q.z), q.z - Math.sin(q.h) * 1.3); s.rotation.y = q.h; scene.add(s);
+    return () => { scene.remove(s); t.geometry.dispose(); k.geometry.dispose(); k.material.dispose(); };
+  }
   function marcaIcono(q, color, letra) {
     const t = lienzo(96, 96, c => { c.fillStyle = color; c.beginPath(); c.arc(48, 48, 42, 0, 7); c.fill(); c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = '700 44px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letra, 48, 52); });
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.position.set(q.x, W.groundY(q.x, q.z) + 3.4, q.z); s.scale.set(.75, .75, 1); scene.add(s);
@@ -233,7 +243,7 @@ export function creaJuego(x) {
   const noticias = creaNoticias(E, { toast: m => toast(m), guarda: () => guarda(), hora: () => x.hora() });
   const delitos = creaDelitosNpc({ sim, M, noticias, dice: (c, t) => x.dice?.(c, t), hora: () => x.hora() });
   const eco = creaEconomia({ E, sim, p, M, W, panel, toast: m => toast(m), guarda: () => guarda(), puerta, marcaIcono, ley, hogar, hogares, portal: h => { portal(h, '#6b4428'); marca('casa', h, 3.5, 1); },
-    encargo, reparar: v => x.repara(v), botar: t => botar(t), noticias, politica: () => noticias.politica() });
+    encargo, reparar: v => x.repara(v), botar: t => botar(t), gps, entra: c => entra(c, 'casa'), cartel: c => cartelVenta(c), estrena: () => { aventura?.suma('casa'); aventura?.gana(150); x.rotulo?.('CASA NUEVA', 'Ya tienes las llaves', 'azul'); }, noticias, politica: () => noticias.politica() });
   const vida = creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEstilo });
   function botar(t) { // el barco comprado, en el agua mas cercana al puerto de Cambrils o de Salou
     const [cx, cz] = geo(p.x < -3000 ? 41.0640 : 41.0715, p.x < -3000 ? 1.0620 : 1.1290);
@@ -372,10 +382,11 @@ export function creaJuego(x) {
     const via = transito.via;
     if (via && !via.esperando) return [via.manual ? 'Dejar turno' : via.pide ? 'Parada pedida' : via.v < 1 ? 'Bajar' : 'Pedir parada', pideBajar];
     let mejor = null, md = 1e9; const prueba = (d, max, et, fn) => { if (d < max && d < md) { md = d; mejor = [et, fn]; } }, a = q => Math.hypot(q.x - p.x, q.z - p.z);
+    if (p.mode === 'car' && aventura.carreraEnCoche) { aventura.contexto(prueba); return mejor; }
     if (p.mode === 'car' && !p.down && vida.aTiro()) { vida.contexto(prueba, a); return mejor; } // de servicio, dar el alto sin bajarse
     if (p.mode !== 'foot' || p.down) return null;
     for (const h of hogares) prueba(a(h), 3, 'Tu casa', () => casaFuera(h));
-    eco.contexto(prueba, a); ocio.contexto(prueba, a); historia.contexto(prueba, a); vida.contexto(prueba, a); modJusticia.conAgente(prueba);
+    eco.contexto(prueba, a); ocio.contexto(prueba, a); historia.contexto(prueba, a); vida.contexto(prueba, a); modJusticia.conAgente(prueba); aventura.contexto(prueba);
     for (const d of discos) if (Math.abs(d.x - p.x) < 5 && Math.abs(d.z - p.z) < 5) prueba(a(d), 4, 'Discoteca', () => discoFuera(d));
     for (const r of cercanos.slice(0, 8)) prueba(a(pu(r)) + .4, 3.6, 'Restaurante', () => restaurante(r));
     for (const q of transito.paradas) if (Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5) prueba(a(q), 3.6, 'Parada bus', () => paradaBus(q));
@@ -387,6 +398,8 @@ export function creaJuego(x) {
   $('bJobs').onclick = () => { $('menu').classList.add('hide'); trabajos(); };
   const btnNews = $('bNews'); if (btnNews) btnNews.onclick = () => { $('menu').classList.add('hide'); vida.abreNoticias(); };
   const historia = creaHistoria({ E, sim, M, p, gps, geo, panel, toast: m => toast(m), cobra, guarda: () => guarda(), delito, estrellas: () => estrellas, hogar, comer, discos });
+  jg.delito = (...a) => delito(...a); aventura = creaAventura(jg, x.net); jg.soltado = () => aventura.suma('suelta');
+  { const b = $('bProg'); if (b) b.onclick = () => { $('menu').classList.add('hide'); aventura.abre(); }; }
   $('bStory').onclick = () => { $('menu').classList.add('hide'); historia.abre(); };
 
   // ------------------------------------------------------------ cada fotograma
@@ -395,7 +408,7 @@ export function creaJuego(x) {
   sim.extras = C => { if (!dentro) { pers.dibuja(C); vida.dibuja(C, ahora); } if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 90) tropical.gente(C, ahora * 2, W.uNight.value); if (curro?.tipo === 'taxi' && curro.fase === 0 && !dentro) C.add(curro.x, W.groundY(curro.x, curro.z), curro.z, Math.atan2(p.x - curro.x, p.z - curro.z), 0, 0, curro.look, 0, 0, 0, Math.hypot(p.x - curro.x, p.z - curro.z) < 60 ? 1 : 0); };
 
   return {
-    hogar, hogares, discos, comer, E, vida, noticias, delitos, aplicaEstilo, guardaEstilo,
+    hogar, hogares, discos, comer, E, vida, noticias, delitos, aplicaEstilo, guardaEstilo, aventura,
     get dentro() { return dentro; }, get estrellas() { return estrellas; }, get viajando() { return !!transito.via && !transito.via.esperando; },
     // radio del coche: apagada o una de las emisoras (musica original, sintetizada)
     cambiaRadio() { radio = radio + 1 >= EMISORAS.length ? -1 : radio + 1; toast(radio < 0 ? 'Radio apagada' : '📻 ' + EMISORAS[radio]); return radio; }, get radio() { return radio < 0 ? '' : EMISORAS[radio]; },
@@ -407,7 +420,7 @@ export function creaJuego(x) {
       if (ocio.paso(dt, T)) return true;
       if (carrera) { pasoTaxi(dt); return true; }
       const corre = p.mode === 'foot' && inp.run && p.v > 3;
-      E.energia = Math.max(0, E.energia - dt * (corre ? .3 : p.mode === 'foot' && p.v > .3 ? .07 : .02));
+      E.energia = Math.max(0, E.energia - dt * (jg.fondo || 1) * (corre ? .3 : p.mode === 'foot' && p.v > .3 ? .07 : .02));
       // sin energia se sigue pudiendo correr, pero menos; y se dice cada vez que se intenta, para que no parezca un fallo
       inp.cansado = E.energia <= 0;
       if (inp.cansado && inp.run && p.mode === 'foot' && (avisoCansado -= dt) < 0) { avisoCansado = 8; toast('Sin energía: corres menos. Come algo o duerme en casa'); }
@@ -430,7 +443,7 @@ export function creaJuego(x) {
     despues(dt, T) {
       if ((locales -= dt) < 0) { locales = .8; repasaLocales(); }
       ahora = T; if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 400) tropical.anima(T, W.uNight.value, Math.hypot(p.x - 801, p.z - 497) < 180 ? null : { distanceToSquared: () => 1e9 }); if (!dentro && Math.hypot(p.x - 486, p.z + 58) < 400) flash.anima(T, W.uNight.value); if (!dentro && Math.hypot(p.x - 612, p.z - 461) < 400) kiss.anima(T, W.uNight.value); if (!dentro) for (const d of discos) if (d.frente && Math.abs(d.x - p.x) < 400 && Math.abs(d.z - p.z) < 400) d.frente.anima(W.uNight.value);
-      pasoPolicia(dt, T); noticias.paso(dt); if (!dentro) { delitos.paso(dt); historia.paso(dt); } vida.paso(dt, T);
+      pasoPolicia(dt, T); noticias.paso(dt); if (!dentro) { delitos.paso(dt); historia.paso(dt); } vida.paso(dt, T); if (!dentro) aventura.paso(dt, T);
       const m = sonido();
       if (m) {
         if (dentro?.tipo === 'disco') m.pon(estilo, 1, false);
@@ -440,7 +453,7 @@ export function creaJuego(x) {
       }
       if ((lento -= dt) < 0) {
         lento = .15; actual = contexto(); const b = $('bAct'); b.classList.toggle('hide', !actual); if (actual) b.textContent = actual[0];
-        let t = textoCurro() || vida.textoServicio() || historia.texto();
+        let t = textoCurro() || vida.textoServicio() || aventura.texto() || historia.texto();
         if (esperaTram) {
           const falta = esperaTram.hora - ahoraS(), que = espera(falta, Math.hypot(p.x - esperaTram.a.x, p.z - esperaTram.a.z));
           if (que === 'esperar') t = `Tranvía a ${esperaTram.destino} en ${reloj_(falta)} · espera en el andén`;
@@ -464,7 +477,7 @@ export function creaJuego(x) {
       C.end(); miraDentro(S, camera, q, vista.yaw, vista.pitch, vista.modo === 2);
       return S.s;
     },
-    red() { return dentro ? { in: dentro.sala.clave.slice(0, 40), ix: +dentro.q.x.toFixed(2), iz: +dentro.q.z.toFixed(2), ih: +dentro.q.h.toFixed(2), bl: dentro.baila ? 1 : 0 } : null; },
+    red() { return { ...aventura.red(), ...(dentro ? { in: dentro.sala.clave.slice(0, 40), ix: +dentro.q.x.toFixed(2), iz: +dentro.q.z.toFixed(2), ih: +dentro.q.h.toFixed(2), bl: dentro.baila ? 1 : 0 } : null) }; },
     // ---------------------------------------- mapas
     mapaMundo(g_, m) { transito.dibujaMapa(g_, m); },
     mapaIconos(g_, at, m, px, texto, W_, H_) {
@@ -475,7 +488,7 @@ export function creaJuego(x) {
       for (const h of hogares) punto(h, '#e0762a', 8, 'Tu casa');
       for (const c of polis) if (Math.hypot(c.x - p.x, c.z - p.z) < 250) punto(c, c.modo === 'patrulla' || c.modo === 'control' ? '#2f7bff' : Date.now() % 500 < 250 ? '#2f7bff' : '#ff3040', 4.5, '');
       ocio.mapa(punto, m);
-      vida.mapa(punto, m);
+      vida.mapa(punto, m); aventura.mapa(punto);
       for (const q of puestos) punto(q, q.tipo === 'policia' ? '#1d4fd0' : '#d8323c', 7, m > .5 ? q.n : '');
     },
   };

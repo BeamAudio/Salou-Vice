@@ -14,8 +14,8 @@ const SWIM = ['#d8364a', '#1f6fc2', '#f0b429', '#1c8f6a', '#1d2330', '#e8e6df', 
 const CAPS = ['#16181d', '#b3202c', '#e9e6de', '#1f3d75', '#6a5138', '#2f5a3c'];
 const BAGS = ['#17181b', '#5f4126', '#26354f', '#7d1f26', '#c9c2b0'];
 // avance por zancada -> radianes de fase por metro
-// (1,31 m por ciclo andando y 2,71 corriendo: lo que avanzan las posturas calculadas de src/fisica/posturas.js)
-export const stride = v => 4.81 + (2.32 - 4.81) * Math.max(0, Math.min(1, (v - 2.2) / 1.6));
+// (unos 1,25 m por ciclo andando y 2,71 corriendo: lo que avanzan las posturas calculadas de src/fisica/posturas.js)
+export const stride = v => 5.08 + (2.32 - 5.08) * Math.max(0, Math.min(1, (v - 2.2) / 1.6));
 function unpack(txt) {
   const raw = gunzipSync(bytes(txt)), n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
   return { meta: JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), buf, o: 4 + n };

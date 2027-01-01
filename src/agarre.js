@@ -35,7 +35,7 @@ export function creaAgarre(sim) {
         const veh = p.veh; sim.exit(true); p.derribado = 1.3; const g = a; suelta(.2);
         q.x = p.x + Math.cos(p.h) * .9; q.z = p.z - Math.sin(p.h) * .9; al.sacado(g, veh); return;
       }
-      if (pulsa && !antes) a.fuerza += R.pulso; antes = pulsa;
+      if (pulsa && !antes) a.fuerza += R.pulso * (this.maña || 1); antes = pulsa;
       a.fuerza = Math.max(0, a.fuerza - dt * .18);
       // va pegado a ti, de cara
       const d = Math.hypot(q.x - p.x, q.z - p.z) || 1; q.x = p.x + (q.x - p.x) / d * .62; q.z = p.z + (q.z - p.z) / d * .62; q.h = Math.atan2(p.x - q.x, p.z - q.z); q.v = q.av = 0; if (q.quieto !== undefined) q.quieto = .3;

@@ -13,4 +13,4 @@ export const TECLAS = {
   boat: [['W / S', 'avante / atrás'], ['A / D', 'timón'], ['C', 'cámara'], ['E', 'bajar']],
   plane: [['Mayús / Ctrl', 'más / menos gas'], ['W / S', 'morro abajo / arriba'], ['A / D', 'alabeo'], ['E', 'bajar']],
 };
-export const ayuda = modo => (TECLAS[modo] || TECLAS.foot).concat([['V', 'hablar'], ['J', 'noticias'], ['M', 'mapa'], ['F1', 'ocultar teclas']]).map(([k, v]) => `<span><kbd>${k}</kbd> ${v}</span>`).join('');
+export const ayuda = modo => (TECLAS[modo] || TECLAS.foot).concat([['V', 'hablar'], ['K', 'nivel y eventos'], ['J', 'noticias'], ['M', 'mapa'], ['F1', 'ocultar teclas']]).map(([k, v]) => `<span><kbd>${k}</kbd> ${v}</span>`).join('');

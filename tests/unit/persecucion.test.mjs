@@ -1,4 +1,5 @@
 // Persecuciones enteras sin navegador: el modulo real de policia sobre el mapa real
+import { creaAgarre } from '../../src/agarre.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -18,6 +19,7 @@ function partida(semilla) {
   const p = { x: inicio.x, z: inicio.z, y: 0, h: 0, v: 0, vx: 0, vz: 0, mode: 'foot', look: 3, hp: 100 };
   const escena = { add() {}, remove() {} }, E = {}, estado = { estrellas: 0, multas: 0, oculto: false };
   const sim = { red: creaRed(M), traffic: [], peds: [], fis: null, reloj: 0, mesh: () => new THREE.Object3D() };
+  sim.p = p; sim.exit = () => { p.mode = 'foot'; p.veh = null; }; sim.agarre = creaAgarre(sim); sim.agarre.al.reducido = () => { estado.estrellas = 0; estado.multas++; pers.calma(); };
   const ficha = creaFicha(E, p, () => {});
   let pers;
   const delito = (n, o = {}) => {
@@ -30,6 +32,7 @@ function partida(semilla) {
     const dt = 1 / 20; let cercaMin = 1e9;
     for (let i = 0; i < segundos * 20; i++) {
       const r = pers.paso(dt, sim.reloj += dt, { estrellas: estado.estrellas, dentro: estado.oculto, noche: false });
+      sim.agarre.paso(dt, {});
       cercaMin = Math.min(cercaMin, r.cerca);
       if (estado.estrellas && r.escapado) { estado.escapado = sim.reloj; estado.estrellas = 0; pers.calma(); }
       for (const c of pers.coches) assert.ok(Number.isFinite(c.x + c.z + c.h), 'patrulla con posicion no valida');

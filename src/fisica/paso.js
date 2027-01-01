@@ -80,7 +80,7 @@ export function creaAndante(semilla = 0) {
     if (ciclo) fase = (fase + dt * ciclo[0].ciclos) % 1; else fase = .3; // al arrancar, el primer pie sale volando
     // cojera: pierna izquierda da zancadas algo mas cortas y apoya menos tiempo
     // como una persona: a 1,35 m/s unos dos pasos por segundo de 70 cm, y mas deprisa, pasos mas largos y mas seguidos
-    const pasosS = (1.25 + .52 * v) / pasoK, zBase = Math.max(.2, Math.min(.86, v / pasosS));
+    const pasosS = (1.15 + .57 * v) / pasoK, zBase = Math.max(.2, Math.min(.88, v / pasosS));
     const zancadaI = zBase * (1 - cojeaS * .26), zancadaD = zBase * (1 + cojeaS * .06);
     const duraDe = i => {
       const z = i === 0 ? zancadaI : zancadaD;
@@ -100,12 +100,12 @@ export function creaAndante(semilla = 0) {
     if (corre < 1) for (const i of falta[0] >= falta[1] ? [0, 1] : [1, 0]) {
       const p = pies[i], otro = pies[1 - i], sl = i === 0 ? pieLado : -pieLado, dura = duraDe(i), zan = i === 0 ? zancadaI : zancadaD;
       const c0 = casa(sl), atras = (c0.x - p.x) * f.x + (c0.z - p.z) * f.z;
-      if (p.t >= 1 && ((otro.t >= 1 && falta[i] > (v > .15 ? zan * 1.03 : .14)) || (v > 2.6 && atras > .58))) {
+      if (p.t >= 1 && ((otro.t >= 1 && falta[i] > (v > .15 ? zan * .95 : .14)) || (v > 2.6 && atras > .58))) {
         p.t = 0; p.de = { x: p.x, z: p.z, y: p.y };
       }
       if (p.t < 1) {
         p.t = Math.min(1, p.t + dt / dura);
-        const c = casa(sl), ya = v * dura * (1 - p.t) + (v > .15 ? zan * .48 : 0);
+        const c = casa(sl), ya = v * dura * (1 - p.t) + (v > .15 ? zan * .42 : 0);
         const a = { x: c.x + f.x * ya, z: c.z + f.z * ya }, k = suave(p.t);
         p.x = p.de.x + (a.x - p.de.x) * k; p.z = p.de.z + (a.z - p.de.z) * k;
         const arco = Math.sin(Math.PI * Math.pow(p.t, .84));

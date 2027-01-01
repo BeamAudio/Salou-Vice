@@ -34,6 +34,6 @@ test('coste', () => {
 });
 test('las posturas de los lejanos salen del andar por reglas, con ritmo humano y sin saltos', async () => {
   const { posturas } = await import('../../src/fisica/posturas.js'), P = posturas(), TAU = Math.PI * 2;
-  assert.ok(Math.abs(TAU / P.anda.avance - 4.81) < .15 && Math.abs(TAU / P.corre.avance - 2.32) < .1, `${P.anda.avance} ${P.corre.avance}: revisar stride en people.js`);
+  assert.ok(Math.abs(TAU / P.anda.avance - 5.08) < .15 && Math.abs(TAU / P.corre.avance - 2.32) < .1, `${P.anda.avance} ${P.corre.avance}: revisar stride en people.js`);
   for (const k of ['anda', 'corre']) { const L = P[k].posturas; L.forEach((a, i) => { const b = L[(i + 1) % L.length]; for (const n in a) assert.ok(Math.hypot(a[n].p.x - b[n].p.x, a[n].p.y - b[n].p.y, a[n].p.z - b[n].p.z) < .2, `${k} ${n} ${i}`); }); }
 });

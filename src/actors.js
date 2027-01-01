@@ -110,6 +110,8 @@ function fronda(masas, n, lado, dentro = .45) {
   let x0 = 1e9, x1 = -1e9; for (const m of masas) { x0 = Math.min(x0, m[1] - m[4]); x1 = Math.max(x1, m[1] + m[4]); }
   const cx = masas.reduce((t, m, k) => t + m[0] * peso[k], 0) / total, cz = masas.reduce((t, m, k) => t + m[2] * peso[k], 0) / total, R = Math.max(...masas.map(m => Math.hypot(m[0] - cx, m[2] - cz) + m[3]));
   masas.forEach((m, k) => { const q = Math.max(2, Math.round(n * peso[k] / total)); for (let i = 0; i < q; i++) { const u = 1 - (i + .5) / q * 1.75, a = i * 2.39996 + k, r = Math.sqrt(Math.max(0, 1 - u * u)), f = dentro + (1 - dentro) * Math.sqrt(rnd()); L.push([m[0] + Math.cos(a) * r * m[3] * f, m[1] + u * m[4] * f, m[2] + Math.sin(a) * r * m[3] * f, Math.cos(a) * r, u, Math.sin(a) * r]); } });
+  // barajadas: cualquier tramo del principio es ya una copa entera pero rala (la sombra usa solo la mitad, ver world.js)
+  for (let i = 0, n = L.length, k = Math.max(1, Math.round(n * .382)), M_ = L.slice(), u = new Set(); i < n; i++) { let j = i * k % n; while (u.has(j)) j = (j + 1) % n; u.add(j); L[i] = M_[j]; }
   const N = L.length * 6, P = new Float32Array(N * 3), G = new Float32Array(N * 3), T = new Float32Array(N * 2), C = new Float32Array(N * 3), A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3();
   L.forEach(([x, y, z, dx, dy, dz], k) => {
     // la tarjeta da la cara hacia fuera, ladeada al azar

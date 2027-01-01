@@ -43,7 +43,7 @@ export function creaJusticia(jg) {
   A.aviso = a => { if (a.tipo === 'policia') jg.x.dice?.(a.quien, a.enCoche ? '¡Policía! ¡Baje del vehículo!' : '¡Quieto! ¡Queda detenido!'); };
   A.sacado = (a, veh) => { if (a.tipo === 'policia') jg.toast('La policía te ha sacado del coche'); else { jg.toast('Te han sacado del coche'); if (a.quien.dueno === veh) jg.sim.recupera(a.quien); } };
   A.reducido = a => { if (a.tipo === 'policia') return multa(); jg.p.derribado = 1.5; jg.p.hp = Math.max(5, jg.p.hp - 8); jg.toast('Te han tirado al suelo'); if (a.quien.mente) a.quien.mente.confronta = null; };
-  A.suelto = a => { jg.toast('¡Te has soltado!'); if (a.tipo === 'policia') delito(1, { visto: true }); }; // resistirse tambien cuenta
+  A.suelto = a => { jg.toast('¡Te has soltado!'); jg.soltado?.(); if (a.tipo === 'policia') delito(1, { visto: true }); }; // resistirse tambien cuenta
   jg.sim.agredido = (a, n) => { delito(n, { visto: true }); };
   // de tu lado: entregarte, o preguntar a un agente que pasa
   const agenteCerca = () => pers.agentes.find(a => !a.down && !a.muneco && !a.sujeta && Math.hypot(a.x - jg.p.x, a.z - jg.p.z) < (jg.estrellas ? 9 : 2.6));
@@ -69,7 +69,7 @@ export function creaJusticia(jg) {
     pasoEncargo(); conduciendoSinPermiso(dt);
     const { cerca, escapado } = pers.paso(dt, T, { estrellas: jg.estrellas, dentro: jg.dentro, noche: jg.x.hora() >= 22 || jg.x.hora() < 6 });
     if (jg.estrellas) {
-      if (escapado) { ficha.apunta(); limpia(); jg.toast('Has despistado a la policía, pero se acuerdan de tu cara'); }
+      if (escapado) { ficha.apunta(); limpia(); jg.huido = true; jg.toast('Has despistado a la policía, pero se acuerdan de tu cara'); }
     }
     const ac = jg.x.ac();
     if (ac && jg.estrellas) {

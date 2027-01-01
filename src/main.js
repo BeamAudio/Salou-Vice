@@ -119,16 +119,16 @@ const resol = creaResolucion({ paso0: +(store.get('sv_esc') ?? 0) });
 sim.maxCuerpos = MINIMO ? 3 : touch ? 5 : MODESTA ? 7 : 10;
 const ritmo = creaRitmo({ limite: store.get('sv_fps') || 'auto', modesta: MODESTA || MINIMO || FLOJO }); resol.objetivo = ritmo.fps;
 let ligero = false; // con la resolucion al minimo se recortan adornos que no recompilan nada
-const PIXELES = touch ? [.38e6, .82e6, 1.45e6, 2.2e6] : MODESTA ? [.85e6, 1.15e6, 1.75e6, 3.0e6] : [1.7e6, 2.3e6, 4e6, 9e6];
+const PIXELES = touch ? [.38e6, .82e6, 1.45e6, 2.2e6] : MODESTA ? [.85e6, 1.15e6, 1.75e6, 2.4e6] : [1.7e6, 2.3e6, 3.7e6, 5e6];
 let medioEsc = 1, lentoT = 0, rapidoT = 0;
 function ponEscala() {
-  const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.78, .96, 1.2][b] : [.88, 1.1, 1.38][b]) : [1, 1.5, 2][b]);
+  const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, devicePixelRatio) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.78, .96, 1.2][b] : [.88, 1.1, 1.38][b]) : [1, 1.5, 2][b]);
   const suelo = quality === 0 ? (touch ? .58 : .70) : (MODESTA && quality === 1 ? .65 : 0);
   const esc = quality === 1 && !MINIMO ? Math.min(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]), Math.min(devicePixelRatio, 2)) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * Math.max(suelo, resol.escala) * 50) / 50;
   renderer.setPixelRatio(esc);
   ligero = resol.paso >= 3;
   // en movil/medios/iGPU sin MSAA HalfFloat (mucho menos ancho de banda); FXAA + nitidez CAS lo compensan
-  post.muestras = (touch || quality < 2) ? 0 : ultra ? 4 : (MODESTA ? 0 : 2);
+  post.muestras = (touch || quality < 2) ? 0 : ultra ? (MODESTA ? 2 : innerWidth * innerHeight * esc * esc > 3.2e6 || resol.paso > 0 ? 2 : 4) : (MODESTA ? 0 : 2); // con muchos pixeles, 2 muestras y FXAA se ven igual
   post.sharp = esc < dpr * .96 ? Math.min(.48, (1 - esc / Math.max(dpr, 1)) * 1.05) : 0;
   post.fino = quality > 1 && resol.paso < 2 && !touch && !MODESTA; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && !touch && resol.paso === 0;
   resize();
@@ -157,14 +157,14 @@ function setQuality(q, manual) {
   sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 130;
   sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 3 ? 12 : q === 2 ? ((touch || MODESTA) ? 6 : 8) : 4;
+  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 3 ? 8 : q === 2 ? ((touch || MODESTA) ? 6 : 8) : 4;
   W.ensureNormals?.(q > 0);
   if (sim.crowd?.setQuality) sim.crowd.setQuality(q, touch);
   if (W.setTreeShadowMode) W.setTreeShadowMode(q);
   const caja = ultra ? 72 : q === 2 ? 42 : 34, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, (touch || MODESTA) ? 1024 : 2048, 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .072 : .24; sun.shadow.radius = ultra ? 3.2 : 2.5;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = sim.lodK = ultra ? 2.6 : 1;
+  W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = ultra ? 1.5 : 1; sim.lodK = ultra ? 1.25 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion && !((touch || MODESTA) && q <= 1); post.rayos = gfx.rayos; post.sol = sunDir;
   { const an = Math.min(q === 0 ? (MINIMO ? 2 : 4) : q > 1 ? (touch ? 4 : 16) : (touch ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
     const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN];
@@ -259,6 +259,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH' && !e.repeat) horn(true);
   if (e.code === 'KeyV' && !e.repeat) voz.ponPtt(true);
   if (e.code === 'KeyJ' && !e.repeat) juego.vida?.abreNoticias();
+  if (e.code === 'KeyK' && !e.repeat) juego.aventura?.abre();
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 // Mayus tambien por el estado de la tecla que da el navegador: hay teclados que no mandan ShiftLeft/ShiftRight
@@ -407,11 +408,11 @@ function updateRemote(dt) {
     if (!r) { remote.set(id, r = { tag: tagSprite(clean(s.n)), sh: s.sh | 0, mc: s.mc | 0, dn: s.dn | 0 }); toast(clean(s.n) + ' ha entrado'); }
     const k = Math.min(1, dt * 9), far = Math.hypot(s.x - q.x, s.z - q.z) > 60;
     q.x += (s.x - q.x) * (far ? 1 : k); q.y += ((+s.y || 0) - q.y) * (far ? 1 : k); q.z += (s.z - q.z) * (far ? 1 : k); q.h += angDiff(+s.h || 0, q.h) * k;
-    q.m = s.m | 0; q.s = Math.abs(+s.s || 0); q.hp = +s.hp; q.look = s.lk | 0; q.estilo = s.es && typeof s.es === 'object' ? { ...normalizaEstilo(s.es), ...(s.es.uniforme === 1 ? { uniforme: 1 } : {}) } : null; q.phase += q.s * dt * stride(q.s); q.aim = Math.max(0, (q.aim || 0) - dt); q.name = clean(s.n);
+    q.m = s.m | 0; q.s = Math.abs(+s.s || 0); q.hp = +s.hp; q.look = s.lk | 0; q.estilo = s.es && typeof s.es === 'object' ? { ...normalizaEstilo(s.es), ...(s.es.uniforme === 1 ? { uniforme: 1 } : {}) } : null; q.phase += q.s * dt * stride(q.s); q.aim = Math.max(0, (q.aim || 0) - dt); q.name = clean(s.n); q.lv = Math.max(1, Math.min(99, s.lv | 0));
     q.dentro = String(s.in || '').slice(0, 40);
     if (q.dentro) { const ix = +s.ix || 0, iz = +s.iz || 0, d = Math.hypot(ix - (q.ix ?? ix), iz - (q.iz ?? iz)); q.ix = (q.ix ?? ix) + (ix - (q.ix ?? ix)) * k; q.iz = (q.iz ?? iz) + (iz - (q.iz ?? iz)) * k; q.ih = (q.ih || 0) + angDiff(+s.ih || 0, q.ih || 0) * k; q.iv = Math.min(3, d * 6); q.iphase = (q.iphase || 0) + q.iv * dt * stride(q.iv); q.baila = !!s.bl; q.m = 0; }
     const aqui = !!q.dentro && juego.dentro?.sala.clave === q.dentro, escena = aqui ? juego.dentro.sala.s : scene; if (r.tag.parent !== escena) escena.add(r.tag);
-    if (r.tag.userData.talk !== !!q.hablando) { r.tag.userData.talk = !!q.hablando; pintaTag(r.tag.userData.canvas, q.name, !!q.hablando); r.tag.material.map.needsUpdate = true; }
+    if (r.tag.userData.talk !== !!q.hablando || r.tag.userData.lv !== q.lv) { r.tag.userData.talk = !!q.hablando; r.tag.userData.lv = q.lv; pintaTag(r.tag.userData.canvas, q.name + ' · ' + q.lv, !!q.hablando); r.tag.material.map.needsUpdate = true; }
     const kind = q.m && s.vt !== 'tram' ? ['car', 'boat', 'plane'][q.m - 1] : null;
     const vt = kind === 'car' ? ([...CARTYPES, ...BIKETYPES, 'bus', 'kart'].includes(s.vt) ? s.vt : 'sedan') : kind === 'boat' ? (['lancha', 'velero', 'golondrina', 'moto'].includes(s.vt) ? s.vt : 'lancha') : 'small';
     const sig = kind ? kind + vt + s.vc : '';
@@ -458,7 +459,7 @@ function fire() {
   const h = best ? Math.atan2(best.x - p.x, best.z - p.z) : aim;
   p.h = h; p.aim = cuerpo ? .25 : .7;
   if (cuerpo) { // un puñetazo: tumba a quien se tiene delante, sin ruido de disparo
-    if (best && !tgt) { best.down = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 5.2, z: Math.cos(h) * 5.2, parte: 'cabeza', fuerte: true }; sim.mente.pasa('golpe', best.x, best.z, true); juego.delito(best.agente ? 2 : 1, best.agente ? { visto: true } : {}); }
+    if (best && !tgt) { best.down = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 5.2, z: Math.cos(h) * 5.2, parte: 'cabeza', fuerte: true }; sim.mente.pasa('golpe', best.x, best.z, true); if (!best.ladron) juego.delito(best.agente ? 2 : 1, best.agente ? { visto: true } : {}); }
     return;
   }
   me.sh++; me.tg = tgt;
@@ -528,7 +529,7 @@ sim.dice = (c, t) => chatter?.dice(c, t);
 sim.sirenas = () => [...(juego?.patrullas || []).filter(c => ['persigue', 'aviso', 'corta', 'bloqueo'].includes(c.modo)), ...siniestros.servicios.activos.filter(a => a.fase === 'va').map(a => ({ x: a.px, z: a.pz }))];
 const juego = creaJuego({ repara: v => siniestros.dano.repara(v), dana: (v, n) => { v.dano = 0; siniestros.dano.golpe(v, Math.min(1, n), 0, 1); v.dano = n; }, scene, camera, M, W, sim, p, gps, transito, toast, store, geo,
   vista: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get modo() { return camMode; }, set modo(v) { camMode = v; } },
-  dice: (q, t) => chatter?.dice(q, t), ac: () => ac, hora: () => env.hour, ponHora: i => setTod(i), calidad: () => quality, viaja: (vx, vz) => { ride = null; sim.teleport(vx, vz); } });
+  net, rotulo: (...a) => marcador?.rotulo(...a), dice: (q, t) => chatter?.dice(q, t), ac: () => ac, hora: () => env.hour, ponHora: i => setTod(i), calidad: () => quality, viaja: (vx, vz) => { ride = null; sim.teleport(vx, vz); } });
 function guia() {
   const ya = performance.now(), dt = Math.min(1, (ya - guiaT) / 1000); guiaT = ya; const r = gps.paso(p, dt), e = $('gps'); e.classList.toggle('hide', !r || !!r.fin); if (!r) return; if (r.fin) { toast('Has llegado: ' + r.fin); gps.quita(); return; }
   const g = r.giro, a = g ? g.g : r.g || 0; $('gpsF').style.transform = `rotate(${Math.max(-115, Math.min(115, -a * 57.3)).toFixed(0)}deg)`;
@@ -709,8 +710,8 @@ function quadro(now) {
   scene.fog.density = 1.9 / Math.max(120, fogFar * (1 - .74 * tiempo.lluvia));
   if (!post.enabled) renderer.toneMappingExposure = .84 + env.night * .14;
   W.imp.luz.value.setScalar((1 - .35 * tiempo.nubes) * Math.max(.14, 1 - env.night * .86));
-  // fuera de ultra, las sombras se recalculan un fotograma si y otro no (y cada tres en graficas modestas/bajas)
-  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 || (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1;
+  // las sombras se recalculan un fotograma si y otro no (y cada tres en graficas modestas/bajas)
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1;
   // sombras centradas delante del jugador, ancladas a texel
   const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 2;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)

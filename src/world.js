@@ -25,6 +25,8 @@ import { CARGA } from './mundo/carga.js';
 // lo unico que puede estar sobre la calzada: pasos, obras y mojones puestos a proposito
 const EN_CALZADA = new Set(['jersey', 'hito', 'bollard', 'block', 'chorro', 'aro']);
 const CON_ALCORQUE = new Set(['palm', 'tree', 'ficus', 'platan', 'arbolon', 'pine', 'pinon', 'magnolia', 'olivo']);
+// la sombra de una copa se dibuja con algo menos de la mitad de sus hojas: en el suelo no se distingue y cuesta la mitad
+const mediaCopa = (r, o, c, sc, g) => { g.setDrawRange(0, Math.floor(g.attributes.position.count / 6 * .45) * 6); }, copaEntera = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
 export class World {
   constructor(scene, M) {
     // ¿este punto cae en una calzada por la que circulan coches?
@@ -394,7 +396,7 @@ export class World {
       if (this.toca()) yield;
       const l = inst[t]; l.t = t; const v = this.veg[t], box = new THREE.Box3(); for (const p of l) box.expandByPoint(o.position.set(p[0], p[1], p[2])); const c = box.getCenter(new THREE.Vector3()), r = box.getSize(o.position).length() / 2;
       if (v) {
-        const mk = (L, sh) => { const g = new THREE.Group(); for (const [geo, m] of L) { const isLeaf = VERDE.has(m), q = this.treeShadowQ ?? 2, im = manada(geo, m ? this.veg.mats[m] : this.m.prop, l, !!sh && (q >= 2 || (q === 1 && !isLeaf)), isLeaf); im.userData.treePart = true; im.userData.isLeaf = isLeaf; im.userData.origSh = !!sh; g.add(im); } group.add(g); return g; };
+        const mk = (L, sh) => { const g = new THREE.Group(); for (const [geo, m] of L) { const isLeaf = VERDE.has(m), q = this.treeShadowQ ?? 2, im = manada(geo, m ? this.veg.mats[m] : this.m.prop, l, !!sh && (q >= 2 || (q === 1 && !isLeaf)), isLeaf); im.userData.treePart = true; if (m?.startsWith('h_')) { im.onBeforeShadow = mediaCopa; im.onAfterShadow = copaEntera; } im.userData.isLeaf = isLeaf; im.userData.origSh = !!sh; g.add(im); } group.add(g); return g; };
         let far = null;
         if (this.imp && t !== 'seto') { const h = this.imp.de(t, v.hi); if (h) { far = manada(h.geo, h.m, l, false, true); group.add(far); } }
         if (!near) { if (!far) mk(v.lo, false); }

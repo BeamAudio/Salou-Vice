@@ -128,13 +128,14 @@ export function creaViajes(jg) {
       ['Taxi (súbete a un coche)', taxi, !!jg.curro],
       ['Reparto: ir a un restaurante', () => { const r = mas(jg.comer, c => Math.hypot(c.lx - jg.p.x, c.lz - jg.p.z)); hacia(jg.pu(r), r.n); }],
       ['Conducir un autobús: ir a una parada', () => { const q = mas(jg.transito.paradas, c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z)); hacia(q, 'Parada ' + q.n); }],
+      ['🏠 Comprar o alquilar casa: ir a la inmobiliaria más cercana', () => { const s = jg.eco.inmobiliaria(); hacia(s, s.n); }],
       ['Ir al estanco más cercano', () => { const s = mas(jg.vida.estancos, c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z)); hacia(s, s.n); }],
       ['Ir a la barbería más cercana', () => { const s = mas(jg.vida.barberias, c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z)); hacia(s, s.n); }],
       ['Diario de Salou (noticias y alcalde)', () => jg.vida?.abreNoticias()],
       ['Ir a casa', () => hacia(jg.cercana(), 'Tu casa')],
       ['Cómo se juega', ayuda]]);
   }
-  const ayuda = () => jg.panel('Cómo se juega', 'Sin historia: ciudad abierta. Empiezas en una habitación alquilada en el Carrer de Barcelona. Hay inmobiliarias, concesionarios, bancos, talleres y gasolineras en sus sitios; cada 30 minutos de juego pagas los recibos del mes. Gana dinero repartiendo, de taxista o conduciendo el bus y el tranvía. Gástalo en restaurantes, discotecas y vehículos. Si atropellas o disparas a alguien, la policía te perseguirá:  Fachadas con foto: Mapillary (' + AUTORES.join(', ') + '), CC BY-SA 4.0. Policía: las patrullas están siempre en su zona y acuden desde donde estén. Para escapar, que no te vean un rato; después se acuerdan de tu cara y tu vehículo durante diez minutos (cambiarte de ropa ayuda). Hay controles en el Karting, la plaza de Europa y salidas de autopista: para o tendrás problemas.', []);
+  const ayuda = () => jg.panel('Cómo se juega', 'Sin historia: ciudad abierta. Empiezas en una habitación alquilada en el Carrer de Barcelona. Hay inmobiliarias, concesionarios, bancos, talleres y gasolineras en sus sitios; cada 30 minutos de juego pagas los recibos del mes. Gana dinero repartiendo, de taxista o conduciendo el bus y el tranvía. Gástalo en restaurantes, discotecas y vehículos. Si atropellas o disparas a alguien, la policía te perseguirá:  Fachadas con foto: Mapillary (' + AUTORES.join(', ') + '), CC BY-SA 4.0. Policía: las patrullas están siempre en su zona y acuden desde donde estén. Para escapar, que no te vean un rato; después se acuerdan de tu cara y tu vehículo durante diez minutos (cambiarte de ropa ayuda). Con K ves tu nivel, los eventos en vivo, los contratos y los retos del día. Si te agarran, pulsa Espacio deprisa. Hay controles en el Karting, la plaza de Europa y salidas de autopista: para o tendrás problemas.', []);
 
   return { coge, sube, baja, pideBajar, puntoCalle, reparto, conduceBus, conduceTram, pasoCurro, textoCurro, pasoTaxi, trabajos, ayuda };
 }

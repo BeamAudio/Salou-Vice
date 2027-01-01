@@ -236,8 +236,10 @@ export class Sim {
       if (!c.cuerpo.guiado) { c.muneco = c.cuerpo; c.cuerpo = null; L.splice(i, 1); c.down = true; c.gone = 0; this.munecos.push(c); continue; }
       if (d > 30 || c.sit || c.down && c.sinMuneco || !gente.includes(c) || !this.conPaso?.has(c) && !c.down) { F.quitaMuneco(c.cuerpo); c.cuerpo = null; L.splice(i, 1); }
     }
-    if (L.length >= MAXIMO || (this.nEnc = (this.nEnc || 0) + 1) % 6) return; // uno cada decima: crear cuerpos no da tirones
-    let mejor = null, md = 24; for (const c of gente) if (!c.cuerpo && !c.muneco && !c.down && !c.sit && !c.sinMuneco && c.andante?.cuerpos.pelvis && this.conPaso?.has(c)) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < md) { md = d; mejor = c; } }
+    // un agente cercano tiene preferencia: si no queda sitio, lo cede quien ande mas lejos
+    if (L.length >= MAXIMO) { if (!gente.some(c => c.agente && !c.cuerpo && !c.muneco && !c.down && Math.hypot(c.x - p.x, c.z - p.z) < 18)) return; let i = -1, md = 0; L.forEach((c, k) => { const d = Math.hypot(c.x - p.x, c.z - p.z); if (!c.agente && !c.sujeta && d > md) { md = d; i = k; } }); if (i < 0) return; F.quitaMuneco(L[i].cuerpo); L[i].cuerpo = null; L.splice(i, 1); }
+    if ((this.nEnc = (this.nEnc || 0) + 1) % 6) return; // uno cada decima: crear cuerpos no da tirones
+    let mejor = null, md = 24; for (const c of gente) if (!c.cuerpo && !c.muneco && !c.down && !c.sit && !c.sinMuneco && c.andante?.cuerpos.pelvis && this.conPaso?.has(c)) { const d = Math.hypot(c.x - p.x, c.z - p.z) - (c.agente ? 15 : 0); if (d < md) { md = d; mejor = c; } }
     if (mejor && F.libres().munecos > 2) { mejor.cuerpo = F.muneco({ x: mejor.x, z: mejor.z, h: mejor.h, guia: mejor.andante, desde: mejor.andante }); L.push(mejor); }
   }
   // los peatones mas cercanos andan por reglas (src/fisica/paso.js) con suelo real bajo cada pie y mirada/gestos
@@ -630,7 +632,7 @@ export class Sim {
       const lod = this.bajo ? (d < 40 ? 1 : 2) : d < heroD ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2;
       if (c.geoRota && c.mesh.geometry === c.geoRota && d < 90) c.lod = -1;
       else if (c.lod !== lod) { c.lod = lod; c.mesh.geometry = carGeo(c.type, c.color, lod); }
-      c.mesh.castShadow = !this.bajo && d < 60;
+      c.mesh.castShadow = !this.bajo && d < 36;
       if (c.mesh.userData.blob) c.mesh.userData.blob.visible = !!this.bajo;
     }
     for (const c of this.loose) if (c.kind === 'car' && !(c.geoRota && c.mesh.geometry === c.geoRota)) {
