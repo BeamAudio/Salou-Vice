@@ -35,6 +35,28 @@ vec2 mjOnda(vec2 p){ vec2 g=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(2.3+float(
 `;
 THREE.ShaderChunk.aomap_fragment += `
 #if defined( RE_Direct )
+#if defined( LAMBERT ) && NUM_DIR_LIGHTS > 0
+  // capa especular fisica (GGX) sobre los materiales mates: rugosidad propia, sol con su sombra y cielo reflejado
+  if(uCalidad>1.5){
+#ifdef RUGO
+    float _ru = RUGO;
+#else
+    float _ru = .84;
+#endif
+    float _lu = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722)); _ru = clamp(_ru - uMojado*.34 + (.22-_lu)*.10, .16, 1.);
+    vec3 _V = normalize(vViewPosition), _Lg = directionalLights[0].direction, _Hg = normalize(_V + _Lg); float _nl = max(dot(normal,_Lg),0.), _nv = max(dot(normal,_V),.03), _nh = max(dot(normal,_Hg),0.), _vh = max(dot(_V,_Hg),0.);
+    vec3 _sinS = diffuseColor.rgb * directionalLights[0].color * (_nl*.31831); float _vis = clamp(dot(reflectedLight.directDiffuse,vec3(1.))/max(dot(_sinS,vec3(1.)),1e-4),0.,1.);
+    float _a = _ru*_ru, _a2 = _a*_a, _dd = _nh*_nh*(_a2-1.)+1., _D = _a2/(3.14159*_dd*_dd), _k = (_ru+1.)*(_ru+1.)*.125, _G = 1./((_nl*(1.-_k)+_k)*(_nv*(1.-_k)+_k)*4.), _F = .04+.96*pow(1.-_vh,5.);
+    reflectedLight.directSpecular += directionalLights[0].color * min(_D*_G*_F*_nl*_vis, 6.);
+    vec3 _Rw = reflect(-_V, normal) * mat3(viewMatrix); float _Fa = .04 + (max(1.-_ru,.04)-.04)*pow(1.-_nv,5.), _ar = smoothstep(-.35,.6,_Rw.y);
+#ifdef USE_FOG
+    vec3 _ci = mix(vec3(.10,.095,.085), mix(fogColor*1.05, fogColor*vec3(.55,.74,1.10), clamp(_Rw.y,0.,1.)), _ar);
+#else
+    vec3 _ci = vec3(.35,.42,.52)*_ar;
+#endif
+    reflectedLight.indirectSpecular += _ci * _Fa * (1.-.55*_ru) * 1.5;
+  }
+#endif
   if((uMojado>.01 && uCalidad>0.5) || uFarolasO.w>0. || hArea.w>0.){
     vec3 _hp = cameraPosition - vViewPosition * mat3(viewMatrix);
     vec3 _hnRaw = geometryNormal * mat3(viewMatrix);
@@ -97,6 +119,9 @@ THREE.ShaderChunk.aomap_fragment += `
     }
   }
 #endif`;
+
+THREE.ShaderLib.lambert.fragmentShader = THREE.ShaderLib.lambert.fragmentShader.replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;');
+if (!THREE.ShaderLib.lambert.fragmentShader.includes('indirectSpecular')) console.warn('lambert sin especular');
 
 export function creaHornero(renderer, M, tactil) {
   const cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), esc = new THREE.Scene(); esc.add(quad); quad.frustumCulled = false;

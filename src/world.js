@@ -1,3 +1,4 @@
+import { materialPintura, materialBordillo } from './mundo/vial.js';
 import { rocas, ROCAS, materialRoca } from './world/rocas.js';
 import { trocea } from './world/trocea.js';
 import { mosaico } from './lejos.js';
@@ -24,6 +25,7 @@ import { CALLES } from './mundo/calles.js';
 import { CARGA } from './mundo/carga.js';
 
 // lo unico que puede estar sobre la calzada: pasos, obras y mojones puestos a proposito
+const MATAS = new Set(['bush', 'adelfa', 'lentisco', 'romero', 'palmito']);
 const INCLINA = new THREE.Quaternion(), ARRIBA = new THREE.Vector3(0, 1, 0), NORMAL = new THREE.Vector3();
 const EN_CALZADA = new Set(['jersey', 'hito', 'bollard', 'block', 'chorro', 'aro']);
 const CON_ALCORQUE = new Set(['palm', 'tree', 'ficus', 'platan', 'arbolon', 'pine', 'pinon', 'magnolia', 'olivo']);
@@ -108,7 +110,7 @@ export class World {
     const horm = TX.hormigon(), cesp = TX.cesped();
     this.m = {
       asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', nt, off(-1), this.uUltra), rosa: pavimento('rosa', nt, off(-1), this.uUltra),
-      mark: L({ map: TX.paint(), ...off(-3) }), roof: L({ map: TX.photo('roof', 4), normalMap: TX.photoNormal('roof', 3.0, 4), normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }), tile: this.tejaMat(),
+      mark: materialPintura(nt, off(-3)), bord: materialBordillo(nt, off(-2)), roof: L({ map: TX.photo('roof', 4), normalMap: TX.photoNormal('roof', 3.0, 4), normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }), tile: this.tejaMat(),
       col: colMat, obra: L({ map: horm, normalMap: horm.userData.norm, normalScale: new THREE.Vector2(1.1, 1.1) }), talud: L({ map: cesp, normalMap: cesp.userData.norm, normalScale: new THREE.Vector2(1.0, 1.0), side: THREE.DoubleSide }), rail: this.railMat(),
       pint: L({ vertexColors: true, ...off(-2) }), sue: this.sueloMat(), agua: this.aguaMat(),
       prop: propMat, roca: materialRoca(nt, this.uUltra), car: materiales(this.uNight || (this.uNight = { value: 0 }), this.uUltra), cabina: materialesDentro(this.uNight, this.uUltra), boat: boatMat(this.uNight),
@@ -292,7 +294,7 @@ export class World {
       fac: new GB([['fuv', 2], ['tint', 3], ['lay', 3]]), roof: new GB([['uv', 2], ['color', 3]]), tile: new GB([['uv', 2], ['color', 3]]), sue: new GB([['capa', 1], ['color', 3]]), pint: new GB([['color', 3]]),
       col: new GB([['color', 3]]), rail: new GB([['uv', 2]]), asph: new GB([['uv', 2]]), pave: new GB([['uv', 2]]), prom: new GB([['uv', 2]]), dirt: new GB([['uv', 2]]), mark: new GB([['uv', 2]]), losa: new GB([['uv', 2]]), rosa: new GB([['uv', 2]]), rot: [], agua: new GB([]),
     };
-    G.obra = new GB([['uv', 2]]); G.talud = new GB([['uv', 2]]); // obra de puentes
+    G.obra = new GB([['uv', 2]]); G.bord = new GB([['uv', 2], ['tipo', 1]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
     const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s, tx = 0, tz = 0) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z)) || M.ocupado?.(x, z)) { this.quitados = (this.quitados || 0) + 1; return; }
       if (CON_ALCORQUE.has(type)) { const via = this.pavimento(x, z); if (via) put('alcorque', x, M.H(x, z) + via.y, z, Math.atan2(via.dx, via.dz), .76, 1, .76); } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz, tx, tz]); };
@@ -366,22 +368,24 @@ export class World {
       for (const A of M.cA.get(k) || []) { adornaZona(M, A, near, sitios, pon, solido, dentro); if (this.toca()) yield; }
     }
     // ---- monte y campo sin detalle en la foto, y sombrillas de playa
-    const step = near ? 5 : 10;
+    const pobre = this.R <= 1 || this.modesta && this.R <= 2, step = near ? (pobre ? 5 : 3.5) : pobre ? 10 : 7; // en graficas modestas, menos matas
     for (let a = 0; a < 256; a += step) for (let b = 0; b < 256; b += step) {
       if (this.toca()) yield;
       const r = hash((X + a) * 7.31 + (Z + b) * 3.17), x = X + a + r * step, z = Z + b + hash(r * 91) * step, c = M.C(x, z), r2 = hash(r * 57.3); if (c > 5 && c !== 10 && c !== 12) continue; if (c !== 1 && c !== 2 && c !== 3 && c !== 10 && c !== 12 && M.urban(x, z) || this.paso(x, z)) continue;
       let t = null, pr = 0;
-      if (c === 3) { t = r2 < .42 ? 'pine' : 'bush'; pr = .65; } else if (c === 12) { t = r2 < .45 ? 'bush' : 'flor'; pr = .65; } else if (c === 5) { t = r2 < .45 ? 'olivo' : 'bush'; pr = .6; } else if (c === 2) { t = r2 < .1 ? 'pine' : r2 < .18 ? 'tree' : r2 < .3 ? 'bush' : 'flor'; pr = .42; }
+      if (c === 3) { // pinar mediterraneo: carrascos y piñoneros, alguna encina y algarrobo, y debajo lentisco, romero y palmito. Por rodales
+        const rodal = hash(Math.floor(x / 37) * 3.7 + Math.floor(z / 41) * 9.1), v = hash(r * 131 + r2 * 17); pr = near ? .86 : .62;
+        t = v < .30 + rodal * .16 ? (rodal < .3 ? 'pinon' : rodal < .72 ? 'pine' : 'carrasco') : v < .52 ? (v * 100 % 1 < .5 ? 'carrasco' : rodal > .6 ? 'encina' : 'pine') : !near ? 'carrasco' : v < .74 ? 'lentisco' : v < .87 ? 'romero' : v < .94 ? 'palmito' : 'algarrobo'; } else if (c === 12) { t = r2 < .2 ? 'lentisco' : r2 < .34 ? 'romero' : r2 < .40 ? 'palmito' : r2 < .45 ? 'bush' : 'flor'; pr = .65; } else if (c === 5) { t = r2 < .45 ? 'olivo' : 'bush'; pr = .6; } else if (c === 2) { t = r2 < .1 ? 'pine' : r2 < .18 ? 'tree' : r2 < .3 ? 'bush' : 'flor'; pr = .42; }
       else if (c === 1 && near) { if (!M.playa(x, z) || this.enPista(x, z)) continue; t = 'umbrella'; pr = .2; } else if (c === 10) { t = r2 < .08 ? 'pine' : 'bush'; pr = .18; } else if (c === 4 || c === 0) { t = r2 < .03 ? 'pine' : r2 < .08 ? 'bush' : 'flor'; pr = .16; }
       if (!t || r2 > pr) continue; const y = M.H(x, z); if (y < .3 || M.nearRoad(x, z, 6.5) || M.inBuilding(x, z) >= 0) continue;
-      put(t, x, y, z, r * 40, t === 'umbrella' ? 1 : .7 + hash(r2 * 77) * .55);
+      { const e = t === 'umbrella' ? 1 : t === 'pinon' ? .55 + hash(r2 * 77) * .4 : .68 + hash(r2 * 77) * .62; put(t, x, y, z, r * 40, e, e * (t === 'umbrella' ? 1 : .88 + hash(r * 53) * .3)); }
     }
     if (this.toca()) yield;
     // ---- mallas
     const add = (m) => m && group.add(m);
     const roof = G.roof.mesh(this.m.roof); add(G.fac.mesh(this.m.fac, { c: near })); add(roof); add(G.tile.mesh(this.m.tile, { c: near })); add(G.sue.mesh(this.m.sue)); add(G.pint.mesh(this.m.pint)); add(G.agua.mesh(this.m.agua));
     add(G.col.mesh(this.m.col, { c: near })); { const rl = G.rail.mesh(this.m.rail, { r: false }); if (rl) { rl.userData.fino = true; add(rl); } } add(G.obra.mesh(this.m.obra, { c: near })); add(G.talud.mesh(this.m.talud)); add(G.asph.mesh(this.m.asph));
-    add(G.pave.mesh(this.m.pave)); add(G.prom.mesh(this.m.prom)); add(G.dirt.mesh(this.m.dirt)); add(G.mark.mesh(this.m.mark)); add(G.losa.mesh(this.m.losa)); add(G.rosa.mesh(this.m.rosa));
+    add(G.pave.mesh(this.m.pave)); add(G.prom.mesh(this.m.prom)); add(G.dirt.mesh(this.m.dirt)); add(G.mark.mesh(this.m.mark)); add(G.bord.mesh(this.m.bord)); add(G.losa.mesh(this.m.losa)); add(G.rosa.mesh(this.m.rosa));
     for (const q of cuartos || []) {
       add(q.fac.mesh(this.m.fac, { c: near })); add(q.col.mesh(this.m.col, { c: near })); const rl = q.rail.mesh(this.m.rail, { r: false }); if (rl) { rl.userData.fino = true; add(rl); }
       if (this.toca()) yield;
@@ -395,18 +399,19 @@ export class World {
       const im = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); if (v[7] || v[8]) o.quaternion.premultiply(INCLINA.setFromUnitVectors(ARRIBA, NORMAL.set(v[7], 1, v[8]).normalize())); o.scale.set(v[4], v[5], v[6]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tono) { const a = hash(v[0] * 3.3 + v[2]), b = hash(v[0] + v[2] * 5.1); im.setColorAt(i, _tc.setRGB(.84 + a * .26, .88 + b * .2, .80 + a * .18)); } });
       im.userData.t = l.t; im.castShadow = sh; im.receiveShadow = false; im.computeBoundingSphere(); return im;
     };
-    for (const t in inst) {
+    const tandas = []; for (const t in inst) { const L = inst[t]; if (!this.veg[t] || L.length < 170) { tandas.push([t, L]); continue; } const C = new Map(), lado = L.length > 520 ? 64 : 128; for (const v of L) { const q = (v[0] - X) / lado | 0, u = (v[2] - Z) / lado | 0, c = q * 9 + u; let a = C.get(c); if (!a) C.set(c, a = []); a.push(v); } for (const a of C.values()) tandas.push([t, a]); }
+    for (const [t, l] of tandas) {
       if (this.toca()) yield;
-      const l = inst[t]; l.t = t; const v = this.veg[t], box = new THREE.Box3(); for (const p of l) box.expandByPoint(o.position.set(p[0], p[1], p[2])); const c = box.getCenter(new THREE.Vector3()), r = box.getSize(o.position).length() / 2;
+      l.t = t; const v = this.veg[t], box = new THREE.Box3(); for (const p of l) box.expandByPoint(o.position.set(p[0], p[1], p[2])); const c = box.getCenter(new THREE.Vector3()), r = box.getSize(o.position).length() / 2;
       if (v) {
         const mk = (L, sh) => { const g = new THREE.Group(); for (const [geo, m] of L) { const isLeaf = VERDE.has(m), q = this.treeShadowQ ?? 2, im = manada(geo, m ? this.veg.mats[m] : this.m.prop, l, !!sh && (q >= 2 || (q === 1 && !isLeaf)), isLeaf); im.userData.treePart = true; if (m?.startsWith('h_')) { im.onBeforeShadow = mediaCopa; im.onAfterShadow = copaEntera; } im.userData.isLeaf = isLeaf; im.userData.origSh = !!sh; g.add(im); } group.add(g); return g; };
         let far = null;
         if (this.imp && t !== 'seto') { const h = this.imp.de(t, v.hi); if (h) { far = manada(h.geo, h.m, l, false, true); group.add(far); } }
         if (!near) { if (!far) mk(v.lo, false); }
         else if (this.R <= 1) { const lo = mk(v.lo, false); if (far) far.visible = false;
-          lods.push({ x: c.x, z: c.z, r, hi: lo, mid: null, lo, far, d: 45, max: t === 'bush' || t === 'adelfa' ? 180 : 1e9 }); }
-        else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush' && t !== 'adelfa'); hi.visible = false; if (far) far.visible = false;
-          lods.push({ x: c.x, z: c.z, r, hi, mid: null, lo, far, d: t === 'seto' ? 48 : t === 'bush' || t === 'adelfa' ? 38 : 55, max: t === 'bush' || t === 'adelfa' ? 240 : 1e9 }); }
+          lods.push({ x: c.x, z: c.z, r, hi: lo, mid: null, lo, far, d: 45, max: MATAS.has(t) ? 180 : 1e9 }); }
+        else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, !MATAS.has(t)); hi.visible = false; if (far) far.visible = false;
+          lods.push({ x: c.x, z: c.z, r, hi, mid: null, lo, far, d: t === 'seto' ? 48 : MATAS.has(t) ? 34 : 50, max: MATAS.has(t) ? 240 : 1e9 }); }
       } else { const im = manada(this.P[t], ROCAS.includes(t) ? this.m.roca : this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }
     }
     if (near && this.treeShGeo && this.treeShMat) {

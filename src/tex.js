@@ -97,7 +97,7 @@ export function photoNormal(n, strength = 2.8, aniso = 4) {
   const k = n + ':' + strength; if (_normC.has(k)) return _normC.get(k);
   const t = mkNormTex(new Uint8Array([128, 128, 255, 180]), 1, aniso);
   load(n).then(im => {
-    const S = Math.min(256, im.width || 256), [, g] = cv(S);
+    const S = Math.min((typeof window !== 'undefined' && window.SV_TEX > 512) ? 1024 : 256, im.width || 256), [, g] = cv(S); // relieve a toda la resolucion de la foto
     g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(im, 0, 0, S, S); g.restore();
     t.image = { data: normData(g.getImageData(0, 0, S, S).data, S, strength), width: S, height: S };
     t.needsUpdate = true;
@@ -132,8 +132,8 @@ function normalArray(n, cols, count, S, strength = 2.8) {
   if (typeof window !== 'undefined' && window.SV_Q > 0) T.userData.load();
   return T;
 }
-export const ground = () => layers('suelo', 3, 6, Math.min(512, window.SV_TEX || 384), 150);
-export const groundNormal = () => normalArray('suelo', 3, 6, Math.min(256, window.SV_TEX || 384), 3.5);
+export const ground = () => layers('suelo', 3, 6, Math.min(768, window.SV_TEX || 384), 150);
+export const groundNormal = () => normalArray('suelo', 3, 6, Math.min(window.SV_TEX > 512 ? 512 : 256, window.SV_TEX || 384), 3.5);
 export function paint() {
   const [c, g] = cv(256); g.fillStyle = '#e9e7df'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1400; i++) { g.fillStyle = 'rgba(90,90,92,.4)'; g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1 + rnd() * 2); }

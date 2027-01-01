@@ -14,7 +14,7 @@ export const MATERIALES = {
     const m = new THREE.MeshLambertMaterial({ map, normalMap: nMap, normalScale: new THREE.Vector2(nStr, nStr) }), nt = this.nt || (this.nt = TX.noiseTex());
     const spec = n === 'asph' ? .20 : n === 'prom' ? .26 : n === 'pave' ? .14 : .0;
     const shin = n === 'asph' ? 24. : n === 'prom' ? 38. : 22.;
-    const U = this.uUltra;
+    const U = this.uUltra; m.defines = { RUGO: { asph: 'clamp(.93-.20*_specK,.34,.95)', pave: 'clamp(.84-.16*_specK,.3,.95)', prom: 'clamp(.72-.18*_specK,.25,.95)' }[n] || '.92' };
     m.onBeforeCompile = s => {
       s.uniforms.oN = { value: nt }; s.uniforms.uUltra = U;
       s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -27,6 +27,11 @@ export const MATERIALES = {
           float _g1=texture2D(oN,vW.xz*1.9).r-0.74, _g2=texture2D(oN,vW.zx*0.52).r-0.74;
           diffuseColor.rgb *= 1.0 + (_g1*${n === 'asph' ? '0.32' : '0.24'} + _g2*0.16)*_gf;
         }
+        #ifdef USE_MAP
+        if(uUltra>.05 && _pd<16.){ // la misma textura a 5 y 13 aumentos, sin su color medio: grano fino de cerca, como si tuviera 16 veces mas resolucion
+          float _df=1.-smoothstep(5.,16.,_pd); vec2 _u=vMapUv; vec3 _L=vec3(.3,.6,.1); float _m0=max(dot(textureLod(map,_u*5.3,6.).rgb,_L),.02), _e1=dot(texture2D(map,_u*5.3+.37).rgb,_L)/_m0, _e2=dot(texture2D(map,_u*13.7+.11).rgb,_L)/_m0;
+          diffuseColor.rgb*=mix(1.,clamp(_e1*.62+_e2*.38,.35,1.9),_df*.72); float _ex=.0016; float _dx=dot(texture2D(map,(_u+vec2(_ex,0.))*5.3+.37).rgb,_L)/_m0-_e1, _dy=dot(texture2D(map,(_u+vec2(0.,_ex))*5.3+.37).rgb,_L)/_m0-_e1; _wN+=vec3(-_dx,0.,-_dy)*.85*_df; _specK*=mix(1.,clamp(_e1,.5,1.6),_df); }
+        #endif
         ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.14,1.11,1.06);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} if(uUltra>0.05){ ${PATRON[n] || ''} }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if(uUltra>0.05 && dot(_wN,_wN)>1e-5){
@@ -43,7 +48,7 @@ export const MATERIALES = {
         }
 #endif` : '#include <lights_fragment_end>');
     };
-    m.customProgramCacheKey = () => 'foto-nm-v3-' + n + spec; return m;
+    m.customProgramCacheKey = () => 'foto-nm-v4-' + n + spec; return m;
   },
   setNight(n) {
     this.uNight.value = n; const m = this.m;
@@ -118,11 +123,16 @@ export const MATERIALES = {
     return m;
   },
   facadeMat() {
-    const m = new THREE.MeshLambertMaterial(), T = this.fT = TX.facades(window.SV_TEX || 384), TN = this.fN = TX.facadesNormal(window.SV_TEX || 384), U = this.uUltra;
+    const m = Object.assign(new THREE.MeshLambertMaterial(), { defines: { RUGO: '_rugF' } }), T = this.fT = TX.facades(window.SV_TEX || 384), TN = this.fN = TX.facadesNormal(window.SV_TEX || 384), U = this.uUltra;
     m.onBeforeCompile = s => {
       s.uniforms.facTex = { value: T }; s.uniforms.facNorm = { value: TN }; s.uniforms.ntex = { value: this.nt || (this.nt = TX.noiseTex()) }; s.uniforms.night = this.uNight; s.uniforms.sunD = this.uSun; s.uniforms.uUltra = U; s.uniforms.hue = { value: TX.HUECOS.r }; s.uniforms.hon = { value: TX.HUECOS.d };
       s.vertexShader = 'attribute vec2 fuv; attribute vec3 tint; attribute vec3 lay; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF=fuv; vT=tint; vL=lay; vWp=position; vNw=normal;');
-      s.fragmentShader = `uniform highp sampler2DArray facTex, facNorm; uniform sampler2D ntex; uniform float night, uUltra; uniform vec3 sunD; uniform vec4 hue[${TX.NL * 2}]; uniform float hon[${TX.NL}]; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n` + s.fragmentShader.replace('#include <map_fragment>', 'float _fGl=0., _fRough=0.5;\n#include <map_fragment>').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      s.fragmentShader = `uniform highp sampler2DArray facTex, facNorm; uniform sampler2D ntex; uniform float night, uUltra; uniform vec3 sunD; uniform vec4 hue[${TX.NL * 2}]; uniform float hon[${TX.NL}]; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL; float _rugF=.86;
+      float fzh(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+      float fz(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(fzh(i),fzh(i+vec2(1,0)),f.x),mix(fzh(i+vec2(0,1)),fzh(i+1.),f.x),f.y); }
+      // relieve del revoco en metros: arido proyectado, pasadas de llana y grietas finas
+      float revoco(vec2 p, float ti){ float a=fz(p*vec2(118.,118.))*.5+fz(p*57.)*.5, ll=fz(p*vec2(9.,23.)+fz(p*3.)*2.), g=1.-smoothstep(.0,.022,abs(fz(p*1.15+fz(p*3.7)*.55)-.5)); return ti<.45 ? a*a*.95+ll*.12-g*.16*step(.62,fz(p*.31)) : ti<.75 ? ll*.55+a*.22-g*.20*step(.66,fz(p*.27)) : a*.34+ll*.18-g*.12; }
+` + s.fragmentShader.replace('#include <map_fragment>', 'float _fGl=0., _fRough=0.5;\n#include <map_fragment>').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec2 cell=floor(vF), fu=vF-cell; float imp=floor(vL.z/1000.0+0.0001), lz=vL.z-imp*1000.0; float mt=floor(lz/100.0+0.001), sd=lz-mt*100.0; float h=fract(sin(dot(cell+vec2(sd,sd*1.7),vec2(12.9898,78.233)))*43758.5453);
         float ly = floor((cell.y<0.5 ? vL.x : vL.y)+0.5), hd = fract(h*17.3);
         if(ly==24.&&hd>0.72) ly=hd>0.9?22.:25.; else if(ly==25.&&hd>0.5) ly=24.; else if(ly==27.&&hd>0.7) ly=hd>.86?2.:4.; else if(ly==4.&&hd>0.75) ly=27.; else if(ly==0.&&hd>0.86) ly=22.; else if(ly==30.&&hd>0.16) ly=hd>0.9?13.:12.;
@@ -169,11 +179,17 @@ export const MATERIALES = {
           c*=1.-(mancha-.75)*.24*(1.-gl)*lejos;
           c=mix(c,c*vec3(.72,.68,.62),(1.-smoothstep(.05,.58,vF.y))*.72*lejos);
         }
+        vec2 _mu=vec2(0.); _rugF=mix(.90-.18*_fRough,.34,gl);
+        if(uUltra>.05 && vd<30.){ // de cerca: la textura se queda corta (6 mm por pixel); el material sigue teniendo grano propio
+          vec2 p2=vec2(dot(vWp.xz,vec2(vNw.z,-vNw.x)),vWp.y); float de=(1.-smoothstep(9.,30.,vd))*(1.-gl), ti=fract(sd*.37+.13), e=.0042+vd*.00035, r0=revoco(p2,ti), liso=mix(.45,1.,tw)*(mt>.5?.55:1.);
+          _mu=vec2(revoco(p2+vec2(e,0.),ti)-r0,revoco(p2+vec2(0.,e),ti)-r0)*de*liso*1.9; c*=1.+(r0-.42)*.50*de*liso;
+          // chorretones bajo los huecos y cornisas, y salpicaduras junto al suelo
+          float ch=fz(vec2(p2.x*7.,p2.y*.35))*fz(vec2(p2.x*19.,p2.y*.8+4.)), cae=smoothstep(.30,.62,ch)*smoothstep(.95,.25,fract(vF.y)); c*=1.-cae*.20*de*tw; c=mix(c,c*vec3(.70,.64,.56),smoothstep(.34,.0,vF.y+fz(p2*vec2(14.,5.))*.10)*.55*de); _rugF=clamp(_rugF+cae*.06-(r0-.4)*.08,.2,1.); }
         // normal real de fachada (ladrillo, revoco, sillar y jamba de ventana) en espacio del mundo -> vista
         if(uUltra>0.05 && vd<72.){
           vec2 fn2 = fnS.xy * 2.0 - 1.0;
           float nStr = (1. - gl * .88) * (.25 + .75 * uUltra) * (1. - smoothstep(32., 72., vd));
-          vec3 _fwN = N + (Tg * (fn2.x * 1.15 + jamN.x * .65) + vec3(0., 1., 0.) * (fn2.y * 1.15 + jamN.y * .65)) * nStr;
+          vec3 _fwN = N + (Tg * (fn2.x * 1.15 + jamN.x * .65) + vec3(0., 1., 0.) * (fn2.y * 1.15 + jamN.y * .65)) * nStr - Tg * _mu.x - vec3(0., 1., 0.) * _mu.y;
           vec3 _vn = mat3(viewMatrix) * _fwN;
           float _vnl = length(_vn); if(_vnl > 1e-4) normal = _vn / _vnl;
         }
@@ -224,7 +240,7 @@ export const MATERIALES = {
         }
 #endif`);
     };
-    m.customProgramCacheKey = () => 'fachada-v8';
+    m.customProgramCacheKey = () => 'fachada-v9';
     return m;
   },
   terrainMat() {

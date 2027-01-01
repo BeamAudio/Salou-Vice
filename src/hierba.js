@@ -28,7 +28,7 @@ export class Hierba {
     this.I.count = 0;
     this.slot = new Int32Array(max).fill(-1);
     this.cellOf = new Int32Array(max).fill(-1);
-    this.nOn = 0;
+    this.nOn = 0; this.mapa = new Uint8Array(max * 4); this.cambio = false; // color y altura por casilla
     this.m = new THREE.Matrix4(); this.e = new THREE.Euler(); this.k = new THREE.Vector3();
     scene.add(this.I);
   }
@@ -59,6 +59,7 @@ export class Hierba {
     let ok = r3 < pr * (c === 2 || c === 10 ? 1 : .35 + v * 1.3);
     if (ok && M.sinVia?.(x, z)) ok = false;
     if (ok) { const e = M.nearRoad(x, z, 12); if (e && e.d < e.e.hw + (M.urban(x, z) ? this.W.sidewalkW(e.e.cls) + (this.W.sidewalkW(e.e.cls) ? .45 : .15) : .15)) ok = false; if (ok && (M.inBuilding(x, z) >= 0 || M.H(x, z) < .5 || this.duro(x, z))) ok = false; if (ok) for (const p of M.cZ.get(this.ck(x, z)) || []) if (Math.hypot(p.x - x, p.z - z) < Math.max(p.w, p.h) / 2 + 1.6) { ok = false; break; } }
+    { const q = k * 4, A = this.mapa; this.cambio = true; if (!ok) A[q + 3] = 0; else { A[q] = Math.sqrt(G[0]) * 255; A[q + 1] = Math.sqrt(G[1]) * 255; A[q + 2] = Math.sqrt(G[2]) * 255; A[q + 3] = Math.min(255, 120 + h * 950); } }
     if (!ok) { this.quita(k); return; }
     let s = this.slot[k];
     if (s < 0) { s = this.nOn++; this.slot[k] = s; this.cellOf[s] = k; }

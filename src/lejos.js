@@ -15,14 +15,14 @@ export function mosaico(M) {
 
 // ---- impostores octaedricos: de cada especie, 6x6 fotos repartidas por la media esfera (octaedro aplanado).
 const N = 6;
-export function creaImpostores(renderer, veg, prop) {
+export function creaImpostores(renderer, veg, prop, sol = { value: new THREE.Vector3(.4, .7, .5) }, fino = false) {
   const hechos = new Map(), luzU = { value: new THREE.Color(1, 1, 1) };
-  const LADO = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4 ? 64 : 96;
+  const LADO = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4 ? 64 : fino ? 176 : 112;
   let frameTag = -1, bakedThisTick = 0;
   function foto(t, partes) {
     const escena = new THREE.Scene(), g = new THREE.Group();
     for (const [geo, m] of partes) g.add(new THREE.Mesh(geo, m ? veg.mats[m] : prop));
-    escena.add(g, new THREE.HemisphereLight('#dfeaff', '#6a6048', 1.5)); const sol = new THREE.DirectionalLight('#fff2dc', 2.2); sol.position.set(.5, .8, 1); escena.add(sol);
+    escena.add(g, new THREE.HemisphereLight('#dfeaff', '#6a6048', 1.5)); const foco = new THREE.DirectionalLight('#fff2dc', 2.2); foco.position.set(.5, .8, 1); escena.add(foco);
     const b = new THREE.Box3().setFromObject(g), cy = (b.max.y + Math.max(0, b.min.y)) / 2, R = Math.hypot(Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z), b.max.y - cy);
     const cam = new THREE.OrthographicCamera(-R, R, R, -R, .1, 200), lado = LADO * N;
     const rt = new THREE.WebGLRenderTarget(lado, lado, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -40,8 +40,8 @@ export function creaImpostores(renderer, veg, prop) {
     const geo = new THREE.PlaneGeometry(2, 2);
     const m = new THREE.MeshBasicMaterial({ map: rt.texture, alphaTest: .38 });
     m.onBeforeCompile = s => {
-      s.uniforms.uLuz = luzU; s.uniforms.uCy = { value: cy }; s.uniforms.uR = { value: R };
-      s.vertexShader = 'uniform float uCy, uR; varying vec2 vQ; varying vec2 vG;\n' + s.vertexShader.replace('#include <project_vertex>', `vec4 base=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+      s.uniforms.uLuz = luzU; s.uniforms.uSol = sol; s.uniforms.uLadoI = { value: LADO }; s.uniforms.uCy = { value: cy }; s.uniforms.uR = { value: R };
+      s.vertexShader = 'uniform float uCy, uR; varying vec2 vQ; varying vec2 vG; varying vec3 vDer, vArr, vD; varying float vAz;\n' + s.vertexShader.replace('#include <project_vertex>', `vec4 base=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
         float ex=length(instanceMatrix[0].xyz), ey=length(instanceMatrix[1].xyz); vec2 giro=vec2(instanceMatrix[0].x,instanceMatrix[0].z)/ex;
         vec3 w=cameraPosition-(base.xyz+vec3(0.,uCy*ey,0.));
         vec3 d=normalize(vec3((w.x*giro.x+w.z*giro.y)/ex, w.y/ey, (-w.x*giro.y+w.z*giro.x)/ex)); d.y=max(d.y,0.); d=normalize(d);
@@ -49,17 +49,21 @@ export function creaImpostores(renderer, veg, prop) {
         vec3 der=normalize(cross(vec3(0.,1.,0.),d)+vec3(1e-4,0.,0.)), arr=cross(d,der);
         vec3 l=(der*position.x+arr*position.y)*uR; l=vec3(l.x*ex, l.y*ey, l.z*ex);
         vec4 wp=vec4(base.xyz+vec3(l.x*giro.x-l.z*giro.y, uCy*ey+l.y, l.x*giro.y+l.z*giro.x),1.);
-        vQ=position.xy*.5+.5;
+        vQ=position.xy*.5+.5; vDer=vec3(der.x*giro.x-der.z*giro.y,der.y,der.x*giro.y+der.z*giro.x); vArr=vec3(arr.x*giro.x-arr.z*giro.y,arr.y,arr.x*giro.y+arr.z*giro.x); vD=vec3(d.x*giro.x-d.z*giro.y,d.y,d.x*giro.y+d.z*giro.x); vAz=fract(sin(dot(floor(base.xz),vec2(12.98,78.23)))*43758.5);
         vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`);
-      s.fragmentShader = 'uniform vec3 uLuz; varying vec2 vQ; varying vec2 vG;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+      s.fragmentShader = 'uniform vec3 uLuz, uSol; uniform float uLadoI; varying vec2 vQ; varying vec2 vG; varying vec3 vDer, vArr, vD; varying float vAz;\n' + s.fragmentShader.replace('#include <map_fragment>', `
         vec2 i0=min(floor(vG),vec2(${N - 2}.)), f=vG-i0; bool arriba=f.x+f.y>1.;
         vec2 fa=arriba?i0+1.:i0; vec3 p=arriba?vec3(f.x+f.y-1.,1.-f.y,1.-f.x):vec3(1.-f.x-f.y,f.x,f.y);
         vec2 q=clamp(vQ,.008,.992);
         vec4 A=texture2D(map,(fa+q)/${N}.), B=texture2D(map,(i0+vec2(1.,0.)+q)/${N}.), C=texture2D(map,(i0+vec2(0.,1.)+q)/${N}.);
         vec3 k=p*vec3(A.a,B.a,C.a); float al=k.x+k.y+k.z;
-        diffuseColor*=vec4((A.rgb*k.x+B.rgb*k.y+C.rgb*k.z)/max(al,1e-4)*uLuz, al);`);
+        // al encoger, los mapas de bits pequenos pierden hojas y el bosque clarea: se compensa para que la copa siga llena
+        float nivel=log2(max(fwidth(vQ.x)*uLadoI,1.)); al*=1.+nivel*.42;
+        // volumen: la copa se ilumina como una masa redonda, con la cara de sombra mas fria y cada arbol de un tono
+        vec2 c0=vQ*2.-1.; vec3 nn=normalize(vDer*c0.x+(vArr*.55+vec3(0.,.45,0.))*c0.y+vD*sqrt(max(0.,1.-dot(c0,c0)*.8))); float so=dot(nn,uSol); vec3 tono=mix(vec3(.56,.66,.74),vec3(1.20,1.13,.98),smoothstep(-.35,.75,so))*mix(.80,1.14,vAz)*mix(vec3(1.06,1.,.84),vec3(.92,1.,1.02),fract(vAz*7.3)); tono*=.74+.26*smoothstep(-.9,.3,c0.y);
+        diffuseColor*=vec4((A.rgb*k.x+B.rgb*k.y+C.rgb*k.z)/max(al/(1.+nivel*.42),1e-4)*uLuz*tono, al);`);
     };
-    m.customProgramCacheKey = () => 'octa6';
+    m.customProgramCacheKey = () => 'octa7';
     return { geo, m };
   }
   return { luz: luzU, de(t, partes) {

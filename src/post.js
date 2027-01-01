@@ -44,9 +44,9 @@ export function createPost(renderer) {
     void main(){ vec3 p=vp(u); float d=-p.z; if(d>72.){ gl_FragColor=vec4(1.,1.,0.,1.); return; }
       vec3 a=vp(u+vec2(px.x,0.))-p, b=p-vp(u-vec2(px.x,0.)), c=vp(u+vec2(0.,px.y))-p, e=p-vp(u-vec2(0.,px.y));
       vec3 cr=cross(abs(a.z)<abs(b.z)?a:b, abs(c.z)<abs(e.z)?c:e); float cl=length(cr); vec3 n=cl>1e-5?cr/cl:vec3(0.,0.,1.);
-      float g=fract(52.9829189*fract(dot(floor(u/px),vec2(.06711056,.00583715))))*6.2832, r=min(1.30/(d*P.y*2.),.18), o=0.;
-      for(float i=0.;i<14.;i++){ if(i>=N) break; float t=(i+.6)/N, k=g+i*2.39996; vec3 v=vp(u+vec2(cos(k)*P.y/P.x,sin(k))*r*t)-p; float l=dot(v,v); o+=max(dot(v,n)-.01*d-.012,0.)/(l+.06)*smoothstep(3.2,.35,l); }
-      gl_FragColor=vec4(mix(clamp(1.-o/N*2.5,0.,1.),1.,smoothstep(38.,72.,d)),d/72.,0.,1.); }`, { dt: { value: null }, P: { value: new THREE.Vector4() }, px: { value: new THREE.Vector2() }, N: { value: 6 } });
+      float g=fract(52.9829189*fract(dot(floor(u/px),vec2(.06711056,.00583715))))*6.2832, r=min(.95/(d*P.y*2.),.14), r2=min(4.6/(d*P.y*2.),.34), o=0., o2=0.;
+      for(float i=0.;i<14.;i++){ if(i>=N) break; float t=(i+.6)/N, k=g+i*2.39996; vec3 v=vp(u+vec2(cos(k)*P.y/P.x,sin(k))*r*t)-p; float l=dot(v,v); o+=max(dot(v,n)-.01*d-.012,0.)/(l+.06)*smoothstep(3.2,.35,l); vec3 v2=vp(u+vec2(cos(k+1.1)*P.y/P.x,sin(k+1.1))*r2*t)-p; float l2=dot(v2,v2), lv=sqrt(l2)+1e-4; o2+=max(dot(v2,n)/lv-.10,0.)*smoothstep(26.,1.2,l2); }
+      gl_FragColor=vec4(mix(clamp(1.-o/N*2.4,0.,1.)*clamp(1.-o2/N*1.25,.30,1.),1.,smoothstep(38.,72.,d)),d/72.,0.,1.); }`, { dt: { value: null }, P: { value: new THREE.Vector4() }, px: { value: new THREE.Vector2() }, N: { value: 6 } });
   // desenfoque separable bilateral (5 muestras en vez de 16 en cuadro)
   const aob = mk(`uniform sampler2D t; uniform vec2 d; varying vec2 u;
     void main(){ vec2 c=texture2D(t,u).rg; float s=c.r*0.30, w=0.30;
@@ -308,7 +308,7 @@ export function createPost(renderer) {
       // oclusion ambiental separable (solo si esta activada)
       const F = fin.uniforms;
       if (this.oclusion !== false) {
-        const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra ? 12 : this.fino ? 8 : 6; pass(ao, o1);
+        const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra ? 13 : this.fino ? 9 : 6; pass(ao, o1);
         aob.uniforms.t.value = o1.texture; aob.uniforms.d.value.set(A.px.value.x, 0); pass(aob, o2);
         aob.uniforms.t.value = o2.texture; aob.uniforms.d.value.set(0, A.px.value.y); pass(aob, o1);
         F.oc.value = o1.texture; F.aoK.value = 1 - night * .35;

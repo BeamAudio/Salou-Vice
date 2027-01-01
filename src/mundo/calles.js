@@ -155,9 +155,11 @@ export const CALLES = {
           if (e.eje && e.eje.acera) flat(ros ? G.rosa : G.losa, Lq, p => [ros ? [0, p[3]] : [Math.abs(p[4]) - in_, p[3]]]);
           else flat(G.pave, Lq, p => [[p[3] / 1.6, p[4] / 1.6]]);
         }
-        flat(G.col, [pt(a, side * in_, .204 + K), pt(a, side * (in_ + .18), .204 + K), pt(b, side * (in_ + .18), .204 + K), pt(b, side * in_, .204 + K)], () => [CURB]);
+        // bordillo de piezas de un metro y rigola de hormigon a su pie, con sus juntas
+        flat(G.bord, [pt(a, side * in_, .204 + K), pt(a, side * (in_ + .18), .204 + K), pt(b, side * (in_ + .18), .204 + K), pt(b, side * in_, .204 + K)], p => [[p[3], (Math.abs(p[4]) - in_) / .18], [0]]);
+        if (!pw || side < 0 || near) flat(G.bord, [pt(a, side * (in_ - .24), .069), pt(a, side * in_, .069), pt(b, side * in_, .069), pt(b, side * (in_ - .24), .069)], p => [[p[3], (in_ - Math.abs(p[4])) / .24], [1]]);
         const nx = -a.mx * side, nz = -a.mz * side;
-        G.col.quad(G.col.v(A[0], A[1] - .16, A[2], nx, 0, nz, CURB), G.col.v(B[0], B[1] - .16, B[2], nx, 0, nz, CURB), G.col.v(B[0], B[1], B[2], nx, 0, nz, CURB), G.col.v(A[0], A[1], A[2], nx, 0, nz, CURB));
+        { const gb = G.bord, v4 = (P, dy, s, v) => gb.v(P[0], P[1] + dy, P[2], nx, 0, nz, [s, v], [2]); gb.quad(v4(A, -.16, a.s, 1), v4(B, -.16, b.s, 1), v4(B, 0, b.s, 0), v4(A, 0, a.s, 0)); }
         if (near && an[i] > 0 && an[i + 1] > 0 && !viejo && c >= 3 && tablero(Q[i]) == null) lindes[i] = this.finca(a, b, side, in_ + sw, e);
       }
       this.cierraFincas(G, Q, lindes, side, in_ + sw, put, e, s0 < .2, s1 > e.len - .2);

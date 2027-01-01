@@ -35,6 +35,7 @@ import { toque } from './toque.js';
 import { loadMap, key } from './map.js';
 import { World } from './world.js';
 import { Hierba, HierbaLejos } from './hierba.js';
+import { creaCesped3D } from './mundo/cesped3d.js';
 import { creaDetalles } from './detalles.js';
 import { creaImpostores } from './lejos.js';
 import { creaHornero, HORNO } from './horneado.js';
@@ -95,7 +96,7 @@ window.SV_TEX = [touch || MINIMO ? 384 : 512, (touch || MODESTA) ? 512 : 768, 76
 window.SV_Q = initialQ;
 
 let chatter = null;
-const W = new World(scene, M); W.modesta = MODESTA; W.imp = creaImpostores(renderer, W.veg, W.m.prop);
+const W = new World(scene, M); W.modesta = MODESTA; W.imp = creaImpostores(renderer, W.veg, W.m.prop, W.uSun, !touch && !MODESTA && +(store.get('sv_q2') ?? 2) >= 2);
 const hierba = new Hierba(scene, M, W), matas = new HierbaLejos(scene, M, W), detalles = creaDetalles(scene, M, W), puertos = barcos(scene);
 for (const m of [...W.m.car, ...W.m.cabina]) m.envMap = env.env; W.m.boat.envMap = env.env; W.uSun.value = sunDir; W.initTexture = t => renderer.initTexture(t);
 W.ortho = window.SV_ORTHO || (window.SV_TILES ? 'dentro' : null);
@@ -131,7 +132,7 @@ function ponEscala() {
 let fotograma = 0;
 let hornero, tiempo;
 const gfx = { sombras: true, oclusion: true, rayos: true, hierba: true, relieve: true, ...JSON.parse(store.get('sv_gfx') || '{}') };
-let cesped = null;
+let cesped = null, manto = null;
 { // limite de fotogramas; la sincronizacion con la pantalla (vsync) va siempre puesta
   const bt = document.createElement('button'), pinta = () => bt.textContent = 'Límite: ' + { auto: `automático (${Math.round(ritmo.fps)} fps)`, 30: '30 fps', 60: '60 fps', pantalla: 'el de la pantalla' }[ritmo.modo]; pinta();
   bt.onclick = () => { ritmo.pon(LIMITES[(LIMITES.indexOf(ritmo.modo) + 1) % LIMITES.length]); store.set('sv_fps', ritmo.modo); resol.objetivo = ritmo.fps; resol.reinicia(); ponEscala(); pinta(); }; $('gfx').append(bt);
@@ -728,6 +729,7 @@ function quadro(now) {
   const densa = quality === 3 && gfx.hierba;
   if (densa && !cesped) cesped = new Hierba(scene, M, W, 200, .3); // hasta 30 m alrededor, solo en ultra
   hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 0);
+  { const van = quality >= 2 && !touch && gfx.hierba && p.mode !== 'plane', H = densa ? cesped : hierba; if (van && H) { manto ||= new Map(); let q = manto.get(H); if (!q) manto.set(H, q = creaCesped3D({ scene, M, hierba: H, capas: MODESTA ? 8 : densa ? 16 : 12 })); for (const [k, o] of manto) o.update(camera.position.x, camera.position.y, camera.position.z, T, k === H); } else if (manto) for (const o of manto.values()) o.malla.visible = false; }
   cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
   matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores a lo lejos
   env.follow(camera, T, quality, MODESTA);
