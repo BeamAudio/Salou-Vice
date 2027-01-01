@@ -75,6 +75,17 @@ export function creaImpostores(renderer, veg, prop) {
 
 // ---- ciudad lejana
 const MUROS = ['#d9cdb4', '#e6ddcd', '#c9b18f', '#d8c3a5', '#cfd3d6', '#e2d2bd', '#b98e74', '#efe9dd'].map(c => new THREE.Color(c)), TEJADOS = ['#a5573a', '#8f8a82', '#b4654a', '#9a9288'].map(c => new THREE.Color(c));
+// la caja que sustituye a un edificio lejano: el rectangulo orientado segun su pared mas larga, con el area de la planta
+// (si no, los edificios en L o en U engordarian)
+export function cajaLejana(P) {
+  let ux = 1, uz = 0, max = 0, area = 0;
+  for (let k = 0, j = P.length - 1; k < P.length; j = k++) { const dx = P[k].x - P[j].x, dz = P[k].y - P[j].y, l = Math.hypot(dx, dz); area += P[j].x * P[k].y - P[k].x * P[j].y; if (l > max) { max = l; ux = dx / l; uz = dz / l; } }
+  let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+  for (const p of P) { const a = p.x * ux + p.y * uz, b = p.y * ux - p.x * uz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+  const f = Math.sqrt(Math.min(1, Math.abs(area) / 2 / ((a1 - a0) * (b1 - b0) || 1))), am = (a0 + a1) / 2, bm = (b0 + b1) / 2, A = (a1 - a0) / 2 * f, B = (b1 - b0) / 2 * f;
+  return [[-A, -B], [A, -B], [A, B], [-A, B]].map(([a, b]) => new THREE.Vector2((am + a) * ux - (bm + b) * uz, (am + a) * uz + (bm + b) * ux));
+}
+
 export function creaCiudadLejana(scene, M, U) {
   const B = M.bld, grupos = new Map(), mallas = new Map();
   for (let i = 0; i < B.N; i++) {
@@ -95,13 +106,14 @@ export function creaCiudadLejana(scene, M, U) {
   return mat;
   };
   const mat = nuevoMat(U);
-  function construye(L) {
+  function construye(L, simple) {
     const pos = [], nor = [], col = [];
     const v = (x, y, z, nx, ny, nz, c) => { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); };
     for (const i of L) {
-      const P = []; for (let k = B.off[i]; k < B.off[i + 1]; k++) P.push(new THREE.Vector2(B.xy[2 * k], B.xy[2 * k + 1]));
+      let P = []; for (let k = B.off[i]; k < B.off[i + 1]; k++) P.push(new THREE.Vector2(B.xy[2 * k], B.xy[2 * k + 1]));
+      if (simple) P = cajaLejana(P);
       let area = 0; for (let k = 0, j = P.length - 1; k < P.length; j = k++) area += P[j].x * P[k].y - P[k].x * P[j].y; if (area < 0) P.reverse();
-      const top = M.bTop(i), y0 = M.H(P[0].x, P[0].y) - 1; if (!(top > y0 + 1.5) || Math.abs(area) < 40) continue;
+      const top = M.bTop(i), y0 = M.H(P[0].x, P[0].y) - 1; if (!(top > y0 + 1.5) || Math.abs(area) < (simple ? 120 : 40)) continue; // el area va doblada: de lejos, las casetas sobran
       const K = M.look && i < M.look.N && M.look.r[i] + M.look.g[i] + M.look.b[i] > 0;
       const t = K ? new THREE.Color().setRGB(M.look.r[i] / 255, M.look.g[i] / 255, M.look.b[i] / 255, THREE.SRGBColorSpace) : TEJADOS[hash(i * 9.1) * TEJADOS.length | 0];
       const c = MUROS[hash(i * 3.7) * MUROS.length | 0].clone().lerp(t, .25);
@@ -109,7 +121,7 @@ export function creaCiudadLejana(scene, M, U) {
         const a = P[k], b = P[(k + 1) % P.length], dx = b.x - a.x, dz = b.y - a.y, l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
         v(a.x, y0, a.y, nx, 0, nz, c); v(a.x, top, a.y, nx, 0, nz, c); v(b.x, top, b.y, nx, 0, nz, c); v(a.x, y0, a.y, nx, 0, nz, c); v(b.x, top, b.y, nx, 0, nz, c); v(b.x, y0, b.y, nx, 0, nz, c);
       }
-      for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(P, [])) for (const q of [P[a], P[d], P[b]]) v(q.x, top, q.y, 0, 1, 0, t);
+      for (const [a, b, d] of simple ? [[0, 1, 2], [0, 2, 3]] : THREE.ShapeUtils.triangulateShape(P, [])) for (const q of [P[a], P[d], P[b]]) v(q.x, top, q.y, 0, 1, 0, t);
     }
     if (!pos.length) return null;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -160,10 +172,15 @@ export function creaCiudadLejana(scene, M, U) {
       if (aire && !base && U.uHay.value) scene.add(base = suelo());
       if (base) base.visible = aire;
       fotos(cx, cz, aire);
+      // teselas de 256 m, de cerca a lejos; a partir del cuarto anillo van las cajas. Al acercarse, la detallada se
+      // construye antes de quitar la otra, asi no queda ningun hueco
       let hechos = 0;
-      for (let i = -radio; i <= radio; i++) for (let j = -radio; j <= radio; j++) {
-        const a = cx + i, b = cz + j, k = key(a, b), L = grupos.get(k); if (!L) continue;
-        if (!tapa(k) && !mallas.has(k) && hechos < porVez) { const m = construye(L); mallas.set(k, { m, a, b }); if (m) scene.add(m); hechos++; }
+      for (let d = 0; d <= radio && hechos < porVez; d++) for (let i = -d; i <= d; i++) for (let j = -d; j <= d; j += Math.abs(i) === d ? 1 : 2 * d || 1) {
+        const a = cx + i, b = cz + j, k = key(a, b), L = grupos.get(k); if (!L || tapa(k) || hechos >= porVez) continue;
+        const q = mallas.get(k), simple = d > (q && !q.simple ? 4 : 3); // con holgura, para no rehacer en la frontera
+        if (q && q.simple === simple) continue;
+        const m = construye(L, simple); if (q?.m) { scene.remove(q.m); q.m.geometry.dispose(); }
+        mallas.set(k, { m, a, b, simple }); if (m) scene.add(m); hechos++;
       }
       for (const [k, q] of mallas) {
         if (Math.abs(q.a - cx) > radio + 1 || Math.abs(q.b - cz) > radio + 1) { if (q.m) { scene.remove(q.m); q.m.geometry.dispose(); } mallas.delete(k); }
