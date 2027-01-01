@@ -1,3 +1,4 @@
+import { trocea } from './world/trocea.js';
 import { mosaico } from './lejos.js';
 import * as THREE from 'three';
 import { muelles } from './puerto.js';
@@ -215,8 +216,8 @@ export class World {
     }
     const mu = new GB([]), cara = (gb, q, N, ...e) => { const [a, b, , d] = q, n = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(d[0] - a[0], d[1] - a[1], d[2] - a[2])).normalize(); if (n.dot(new THREE.Vector3(...N)) < 0) { n.negate(); q.reverse(); } gb.quad(...q.map(p => gb.v(p[0], p[1], p[2], n.x, n.y, n.z, ...e))); };
     muelles(M, (a, b, c, d, k, N) => cara(col_, [a, b, c, d], N, col(k)), (...q) => cara(mu, q, [0, 1, 0]));
-    this.scene.add(mu.mesh(this.m.terr));
-    for (const m of [this.pisc && this.pisc.mesh(this.m.agua), this.reja && this.reja.mesh(this.m.rail, { r: false }), this.cesp && this.cesp.mesh(this.m.sue), col_.mesh(this.m.col), asph.mesh(this.m.asph), mark.mesh(this.m.mark)]) if (m) this.scene.add(m);
+    // cada malla junta cosas de toda la comarca: entera no se podria recortar nunca, asi que va en teselas de 512 m
+    for (const m of [mu.mesh(this.m.terr), this.pisc && this.pisc.mesh(this.m.agua), this.reja && this.reja.mesh(this.m.rail, { r: false }), this.cesp && this.cesp.mesh(this.m.sue), col_.mesh(this.m.col), asph.mesh(this.m.asph), mark.mesh(this.m.mark)]) if (m) this.scene.add(...trocea(m, 512));
   }
   signMesh(text, x, y, z, ry, w = 1.3) {
     let mat = this.signCache.get(text);
@@ -244,7 +245,9 @@ export class World {
     detalleCalle(this, G, k, near, put, parked, solids);
     if (this.toca()) yield;
     // ---- edificios
-    for (const i of M.cB.get(k) || []) { casa(this, G, i, near, put); if (this.toca()) yield; }
+    // un bloque mide 256 m: sus edificios cercanos van en cuatro mallas, y la que queda fuera de la camara no se dibuja
+    const cuartos = near ? Array.from({ length: 4 }, () => ({ ...G, fac: new GB([['fuv', 2], ['tint', 3], ['lay', 3]]), col: new GB([['color', 3]]), rail: new GB([['uv', 2]]) })) : null;
+    for (const i of M.cB.get(k) || []) { casa(this, cuartos ? cuartos[(M.bc[2 * i] > X + 128 ? 1 : 0) + (M.bc[2 * i + 1] > Z + 128 ? 2 : 0)] : G, i, near, put); if (this.toca()) yield; }
     for (const h of M.cH.get(k) || []) { const c = Math.cos(0), ob = new Obra(G, h.o[0], h.o[1], h.F[0], h.F[1], M.H(h.o[0] - h.F[0] * 2, h.o[1] - h.F[1] * 2) + .12, near); h.f(ob); for (const [a, b, s, tipo = 'palm', ancho = .95] of h.palmas || []) { const x = h.o[0] + h.F[1] * a + h.F[0] * b, z = h.o[1] - h.F[0] * a + h.F[1] * b; put(tipo, x, M.H(x, z), z, hash(a * 7 + b) * 6.28, ancho, s); if (near && ancho >= .9) solids.push([x, z, .3]); } for (const [a, b, c] of h.coches || []) { const x = h.o[0] + h.F[1] * a + h.F[0] * b, z = h.o[1] - h.F[0] * a + h.F[1] * b; parked.push({ x, z, y: M.H(x, z) + .06, h: Math.atan2(-h.F[0], -h.F[1]), type: CARTYPES[(a * 7 + 40) % 4 | 0], color: CARCOL[c % CARCOL.length] }); } }
     if (this.toca()) yield;
     // ---- puntos del mapa
@@ -308,6 +311,10 @@ export class World {
     const roof = G.roof.mesh(this.m.roof); add(G.fac.mesh(this.m.fac, { c: near })); add(roof); add(G.tile.mesh(this.m.tile, { c: near })); add(G.sue.mesh(this.m.sue)); add(G.pint.mesh(this.m.pint)); add(G.agua.mesh(this.m.agua));
     add(G.col.mesh(this.m.col, { c: near })); { const rl = G.rail.mesh(this.m.rail, { r: false }); if (rl) { rl.userData.fino = true; add(rl); } } add(G.obra.mesh(this.m.obra, { c: near })); add(G.talud.mesh(this.m.talud)); add(G.asph.mesh(this.m.asph));
     add(G.pave.mesh(this.m.pave)); add(G.prom.mesh(this.m.prom)); add(G.dirt.mesh(this.m.dirt)); add(G.mark.mesh(this.m.mark)); add(G.losa.mesh(this.m.losa)); add(G.rosa.mesh(this.m.rosa));
+    for (const q of cuartos || []) {
+      add(q.fac.mesh(this.m.fac, { c: near })); add(q.col.mesh(this.m.col, { c: near })); const rl = q.rail.mesh(this.m.rail, { r: false }); if (rl) { rl.userData.fino = true; add(rl); }
+      if (this.toca()) yield;
+    }
     if (G.rot.length) { // rotulos con el nombre real de cada local
       const { T, uv } = TX.rotulos(G.rot, window.SV_TEX > 300 ? 72 : 52), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });
       const m = new THREE.MeshLambertMaterial({ map: T, emissive: 0xffffff, emissiveMap: T, emissiveIntensity: this.uNight.value * .75, side: THREE.DoubleSide }), me = g.mesh(m); me.userData.rot = m; this.rotM.add(m); group.add(me);

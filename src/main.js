@@ -81,7 +81,7 @@ window.SV_TEX = [touch || MINIMO ? 384 : 512, 768, 768, 1024][+(store.get('sv_q2
 let chatter = null;
 const W = new World(scene, M); W.imp = creaImpostores(renderer, W.veg, W.m.prop);
 const hierba = new Hierba(scene, M, W), matas = new HierbaLejos(scene, M, W), detalles = creaDetalles(scene, M, W), puertos = barcos(scene);
-for (const m of [...W.m.car, ...W.m.cabina]) m.envMap = env.env; W.m.boat.envMap = env.env; W.uSun.value = sunDir;
+for (const m of [...W.m.car, ...W.m.cabina]) m.envMap = env.env; W.m.boat.envMap = env.env; W.uSun.value = sunDir; W.initTexture = t => renderer.initTexture(t);
 W.ortho = window.SV_ORTHO || (window.SV_TILES ? 'dentro' : null);
 const sim = new Sim(scene, M, W);
 PLACES[5][1] = sim.apron ? sim.apron.x : geo(41.1474, 1.1672)[0];
@@ -95,11 +95,12 @@ let quality = +(store.get('sv_q2') ?? porDefecto);
 // la resolucion se adapta sola; la calidad elegida no cambia nunca por su cuenta (cambiarla obliga a recompilar y da un tiron)
 const resol = creaResolucion({ paso0: +(store.get('sv_esc') ?? 0) });
 let ligero = false; // con la resolucion al minimo se recortan adornos que no recompilan nada
-const PIXELES = touch ? [.36e6, .88e6, 1.6e6, 2.2e6] : MODESTA ? [1e6, 1.5e6, 2.3e6, 4e6] : [1.3e6, 2.3e6, 4e6, 9e6];
+const PIXELES = touch ? [.5e6, .88e6, 1.6e6, 2.2e6] : MODESTA ? [1.3e6, 1.5e6, 2.3e6, 4e6] : [1.7e6, 2.3e6, 4e6, 9e6];
 let medioEsc = 1, lentoT = 0, rapidoT = 0;
 function ponEscala() {
-  const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.72, 1.0, 1.25][b] : [.82, 1.15, 1.45][b]) : [1, 1.5, 2][b]);
-  const esc = quality === 1 && !MINIMO ? Math.min(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]), Math.min(devicePixelRatio, 2)) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * resol.escala * 50) / 50;
+  const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.85, 1.0, 1.25][b] : [.95, 1.15, 1.45][b]) : [1, 1.5, 2][b]);
+  const suelo = quality === 0 ? .72 : 0; // en bajos la resolucion dinamica no pasa de aqui: mas abajo se ve borroso
+  const esc = quality === 1 && !MINIMO ? Math.min(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]), Math.min(devicePixelRatio, 2)) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * Math.max(suelo, resol.escala) * 50) / 50;
   renderer.setPixelRatio(esc);
   ligero = resol.paso >= 3; post.muestras = ligero ? 2 : ultra ? 4 : 4; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
   resize();
@@ -115,6 +116,7 @@ for (const [k, t] of [['sombras', 'Sombras 4K'], ['oclusion', 'Oclusión ambient
 function setQuality(q, manual) {
   if (touch) q = Math.min(q, 2);
   quality = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { store.set('sv_q2', q); resol.reinicia(); store.set('sv_esc', 0); }
+  sim.bajo = q === 0; // en bajos, ningun coche ajeno con el modelo completo (40.000 triangulos cada uno)
   W.R = [1, 2, 3][b]; sim.maxCars = MINIMO ? [6, 14, 24][b] : touch ? [9, 16, 26][b] : [16, 26, 34][b]; sim.maxPeds = MINIMO ? [10, 20, 36][b] : touch ? [14, 24, 44][b] : [24, 45, 64][b];
   if (!touch && b === 2) { sim.maxCars = 56; sim.maxPeds = 130; } // ordenador: la ciudad mas llena
     sun.castShadow = q > 0;

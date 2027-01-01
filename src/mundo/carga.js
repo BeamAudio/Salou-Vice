@@ -78,7 +78,7 @@ export const CARGA = {
       this.orthoLoad(a, b, res).then(r => {
         e.loading = false; this.orthoBusy--; e.res = res;
         if (!r) return; if (this.orthoC.get(k) !== e) { r.t.dispose(); r.m.dispose(); r.r.dispose(); return; }
-        e.m?.dispose(); e.r?.dispose(); e.t?.dispose(); e.m = r.m; e.r = r.r; e.t = r.t;
+        this.initTexture?.(r.t); e.m?.dispose(); e.r?.dispose(); e.t?.dispose(); e.m = r.m; e.r = r.r; e.t = r.t;
       });
     }
     for (const [k, e] of this.orthoC) {
@@ -91,6 +91,7 @@ export const CARGA = {
   },
   // carga incremental alrededor del jugador; devuelve cuantos faltan
   update(x, z, budget, high) {
+    this.enfria();
     (this.rusas ||= new Rusas(this.scene, this.M, this.m.col, this.R > 2)).update(x, z, Date.now() / 1000);
     this.uT.value = performance.now() / 1000 % 1000;
     const M = this.M, cx = Math.floor((x - M.X0) / 256), cz = Math.floor((z - M.Z0) / 256), R = this.R + (high ? 2 : 0);
@@ -162,11 +163,15 @@ export const CARGA = {
     for (const [k, t] of this.terr) if (Math.abs(t.a - cx) > IR + 1 || Math.abs(t.b - cz) > IR + 1) { if (t.m) { this.scene.remove(t.m); t.m.geometry.dispose(); } this.terr.delete(k); }
     return this.trabajos.size;
   },
+  // con el recorte por camara, una malla no sube a la grafica hasta que se mira hacia ella y el giro da un tiron:
+  // se dibuja un fotograma sin recortar nada mas entrar en la escena
+  calienta(o) { o.traverse(q => { if (q.geometry && q.frustumCulled) { q.frustumCulled = false; (this.calientes ||= []).push(q); } const m = q.userData.rot?.map; if (m) this.initTexture?.(m); }); },
+  enfria() { for (const q of this.calientes || []) q.frustumCulled = true; this.calientes = []; },
   // entrega a la escena las mallas pendientes, hasta un tope de vertices; true si ha entregado algo
   sube(tope) {
     for (const ch of this.chunks.values()) {
       if (!ch.cola) continue;
-      let n = 0; while (ch.cola.length && n < tope) { const o = ch.cola.pop(); ch.group.add(o); o.traverse(q => { if (q.geometry && !q.isInstancedMesh) n += q.geometry.attributes.position?.count || 0; else n += 300; }); }
+      let n = 0; while (ch.cola.length && n < tope) { const o = ch.cola.pop(); ch.group.add(o); this.calienta(o); o.traverse(q => { if (q.geometry && !q.isInstancedMesh) n += q.geometry.attributes.position?.count || 0; else n += 300; }); }
       if (!ch.cola.length) { ch.cola = null; if (ch.viejo) { this.drop(ch.viejo); ch.viejo = null; } }
       if (tope !== Infinity) return true;
     }
@@ -193,7 +198,7 @@ export const CARGA = {
       const old = this.chunks.get(t.k), ch = r.value;
       // enviar un bloque entero a la grafica de golpe da un tiron: sus mallas entran unas pocas por fotograma,
       // y mientras tanto se sigue viendo el bloque anterior
-      if (ms !== Infinity) { ch.cola = [...ch.group.children]; ch.group.remove(...ch.cola); ch.viejo = old; } else if (old) this.drop(old);
+      if (ms !== Infinity) { ch.cola = [...ch.group.children]; ch.group.remove(...ch.cola); ch.viejo = old; } else { if (old) this.drop(old); this.calienta(ch.group); }
       this.chunks.set(t.k, ch); vivos.delete(t.k);
       if (ms !== Infinity) break;
     }
@@ -221,7 +226,7 @@ export const CARGA = {
   // los aparcados se dibujan simples; los 5 mas cercanos completos y hasta 44 a medio detalle, una sola malla por tipo
   detailParked(x, z) {
     if ((this.dpT = (this.dpT || 0) + 1) % 12) return;
-    const rad = this.R <= 1 ? 40 : 62, maxMid = this.R <= 1 ? 14 : 44, maxHi = this.R <= 1 ? 2 : 5;
+    const rad = this.R <= 1 ? 40 : 62, maxMid = this.R <= 1 ? 14 : 44, maxHi = this.R <= 1 ? 0 : 5;
     const l = []; for (const c of this.near(x, z)) for (const p of c.parked) { const d = Math.hypot(p.x - x, p.z - z); if (d < rad) l.push([d, p]); }
     l.sort((a, b) => a[0] - b[0]); const now = new Map(), was = this.dp || (this.dp = new Set());
     l.slice(0, maxMid).forEach(([d, p], i) => now.set(p, i < maxHi && d < 14 ? 0 : 1));

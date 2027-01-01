@@ -115,7 +115,7 @@ export const MATERIALES = {
       s.uniforms.facTex = { value: T }; s.uniforms.facNorm = { value: TN }; s.uniforms.ntex = { value: this.nt || (this.nt = TX.noiseTex()) }; s.uniforms.night = this.uNight; s.uniforms.sunD = this.uSun; s.uniforms.uUltra = U; s.uniforms.hue = { value: TX.HUECOS.r }; s.uniforms.hon = { value: TX.HUECOS.d };
       s.vertexShader = 'attribute vec2 fuv; attribute vec3 tint; attribute vec3 lay; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF=fuv; vT=tint; vL=lay; vWp=position; vNw=normal;');
       s.fragmentShader = `uniform highp sampler2DArray facTex, facNorm; uniform sampler2D ntex; uniform float night, uUltra; uniform vec3 sunD; uniform vec4 hue[${TX.NL * 2}]; uniform float hon[${TX.NL}]; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n` + s.fragmentShader.replace('#include <map_fragment>', 'float _fGl=0., _fRough=0.5;\n#include <map_fragment>').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec2 cell=floor(vF), fu=vF-cell; float mt=floor(vL.z/100.0+0.001), sd=vL.z-mt*100.0; float h=fract(sin(dot(cell+vec2(sd,sd*1.7),vec2(12.9898,78.233)))*43758.5453);
+        vec2 cell=floor(vF), fu=vF-cell; float imp=floor(vL.z/1000.0+0.0001), lz=vL.z-imp*1000.0; float mt=floor(lz/100.0+0.001), sd=lz-mt*100.0; float h=fract(sin(dot(cell+vec2(sd,sd*1.7),vec2(12.9898,78.233)))*43758.5453);
         float ly = floor((cell.y<0.5 ? vL.x : vL.y)+0.5), hd = fract(h*17.3);
         if(ly==24.&&hd>0.72) ly=hd>0.9?22.:25.; else if(ly==25.&&hd>0.5) ly=24.; else if(ly==27.&&hd>0.7) ly=hd>.86?2.:4.; else if(ly==4.&&hd>0.75) ly=27.; else if(ly==0.&&hd>0.86) ly=22.; else if(ly==30.&&hd>0.16) ly=hd>0.9?13.:12.;
         int il=int(ly); vec2 gx=dFdx(vF), gy=dFdy(vF), fnUv=vF;
@@ -169,6 +169,24 @@ export const MATERIALES = {
           vec3 _vn = mat3(viewMatrix) * _fwN;
           float _vnl = length(_vn); if(_vnl > 1e-4) normal = _vn / _vnl;
         }
+        if(imp>0.5){ // terraza fingida: forjado, barandilla delantera (con paralaje), paños y sombra del forjado de arriba
+          float k=imp-1., est=mod(k,4.), cada1=mod(floor(k/4.),2.), claro=mod(floor(k/8.),2.), balc=floor(k/16.);
+          vec3 Vi=normalize(vWp-cameraPosition); float par=clamp(Vi.y/max(-dot(Vi,N),.25)*mix(.36,.18,balc),-.28,.28);
+          float yr=fract(vF.y+par+.065), ay=fwidth(vF.y)+.002, fy=fract(vF.y);
+          float ancho=mix(1.,step(abs(fu.x-.5),.24),balc);
+          float forj=(1.-smoothstep(.07-ay,.07+ay,yr))*ancho, bar=smoothstep(.07-ay,.07+ay,yr)*(1.-smoothstep(.39-ay,.39+ay,yr))*ancho;
+          vec3 crema=vec3(.80,.77,.69), cb=mt>.5&&mt<1.5?crema:vT;
+          c*=1.-(1.-balc)*(.42*smoothstep(.45,.98,fy)+.10*step(.39,yr));
+          float xb=vF.x*12., ax=clamp(fwidth(xb),0.,1.);
+          float rejas=mix(step(.72,fract(xb)),.28,smoothstep(.25,.8,ax)), pasa=1.-smoothstep(.35-ay,.35+ay,yr);
+          vec3 hierro=est<.5?vec3(.02,.022,.025):vec3(.75,.76,.73);
+          vec3 baranda= est>2.5 ? cb : est>1.5 ? mix(mix(c,vec3(.30,.44,.50),.45),vec3(.55,.58,.60),1.-pasa) : mix(c,hierro,max(rejas,1.-pasa));
+          c=mix(c,baranda,bar);
+          c=mix(c, claro>.5?crema:cb, forj);
+          float x2=vF.x/mix(2.,1.,cada1), sep=1.-smoothstep(.016,.016+fwidth(x2),abs(fract(x2+.5)-.5));
+          c=mix(c, cb*.9, sep*(1.-balc)*smoothstep(.07,.09,yr));
+          vec3 ni=mat3(viewMatrix)*(N+vec3(0.,forj*.9-smoothstep(.7,1.,fy)*.5*(1.-balc),0.)); normal=normalize(ni);
+        }
         diffuseColor.rgb = c;
         float isShop = cell.y<0.5 && ((ly>13.5&&ly<21.5)||ly==31.) ? 1. : 0.;
         float lit = cell.y<0.5 ? (isShop>0.5||ly==5.?1.:0.) : step(fract(h*13.7),0.36);
@@ -185,7 +203,7 @@ export const MATERIALES = {
         }
 #endif`);
     };
-    m.customProgramCacheKey = () => 'fachada-v3';
+    m.customProgramCacheKey = () => 'fachada-v5';
     return m;
   },
   terrainMat() {

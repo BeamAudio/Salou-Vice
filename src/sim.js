@@ -529,9 +529,9 @@ export class Sim {
   }
   drawPeople(peers, firstPerson, cam) { // quien queda pegado a la camara no se dibuja: se le veria por dentro
     const C = this.crowd, p = this.p; C.begin(p.x, p.z); const andando = this.andares(); this.radares?.gente(C); this.canis?.gente(C);
-    for (const c of this.traffic) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); c.mesh.geometry = c.geoRota && c.mesh.geometry === c.geoRota && d < 90 ? c.geoRota : carGeo(c.type, c.color, d < 15 * (this.lodK || 1) ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2); }
+    for (const c of this.traffic) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); c.mesh.geometry = c.geoRota && c.mesh.geometry === c.geoRota && d < 90 ? c.geoRota : carGeo(c.type, c.color, this.bajo ? (d < 40 ? 1 : 2) : d < 15 * (this.lodK || 1) ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2); }
     for (const c of this.traffic) c.mesh.castShadow = Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 60;
-    for (const c of this.loose) if (c.kind === 'car' && !(c.geoRota && c.mesh.geometry === c.geoRota)) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); c.mesh.geometry = carGeo(c.type, c.color, d < 15 ? 0 : d < 75 ? 1 : 2); }
+    for (const c of this.loose) if (c.kind === 'car' && !(c.geoRota && c.mesh.geometry === c.geoRota)) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); c.mesh.geometry = carGeo(c.type, c.color, this.bajo ? (d < 40 ? 1 : 2) : d < 15 ? 0 : d < 75 ? 1 : 2); }
     // quien va en moto, vespa o patinete se ve encima
     if (p.veh && !firstPerson && esMoto(p.veh.type)) C.add(p.x, p.y, p.z, p.h, 0, 0, p.look, 0, p.veh.type, 0, 0, p.roll);
     for (const c of this.traffic) if (esMoto(c.type) && Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 160) C.add(c.x, c.mesh.position.y, c.z, c.h, 0, 0, c.look, 0, c.type, 0, 0, c.mesh.rotation.z);

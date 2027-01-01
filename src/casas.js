@@ -56,6 +56,7 @@ function estilo(M, q) {
   const cx = M.bc[2 * q], cz = M.bc[2 * q + 1], st = B.a[q], nf = st === 4 || st === 6 ? Math.max(1, Math.round(h / 4.5)) : Math.max(1, Math.round((h - .3) / 3.05));
   EST.set(q, e = { area: a, h, nf, fh: h / nf, gs: Math.round(a / 9) * 3.71 + Math.floor(cx / 70) * 13.13 + Math.floor(cz / 70) * 7.77 }); return e;
 }
+const PISOS_CON_TERRAZA = 1, IMPOSTOR = 1000; // IMPOSTOR * estilo se suma a lay.z; lo lee facadeMat
 export function casa(W, G, i, near, put) {
   const M = W.M, B = M.bld, o = B.off[i], n = B.off[i + 1] - o; if (M.hito.has(i)) return;
   const h = B.b[i] / 4, pts = []; let st = B.a[i], lo = 1e9, hi = -1e9, area = 0, per = 0;
@@ -135,7 +136,13 @@ export function casa(W, G, i, near, put) {
       if (fx && len >= 4) P = fx.P;
       const cy = P.length > 1 ? Array.from({ length: bays }, (_, q) => P[q * P.length / bays | 0]) : new Array(bays).fill(P || 'W'); if (P.length > 1 && bays > P.length * 1.6) for (let q = 0; q < bays; q++) cy[q] = P[q % P.length];
       for (let q = 0; q < bays; q++) { if (runs.length && runs[runs.length - 1].t === cy[q]) runs[runs.length - 1].b = q + 1; else runs.push({ t: cy[q], a: q, b: q + 1 }); }
-      for (const R of runs) { const l = { T: LT, W: LW, F: LF, S: 13, P: 12, M: 8, G: 11 }[R.t]; quad(R.a * bw, R.b * bw, y1, roofY, R.a, R.b, 1, nf, [l, l, sd0 + ms], tint); }
+      for (const R of runs) { const l = { T: LT, W: LW, F: LF, S: 13, P: 12, M: 8, G: 11 }[R.t]; // las terrazas con volumen solo estan en el primer piso: por encima (y en los bloques lejanos) las finge el sombreador
+        const imp = front && (R.t === 'T' || R.t === 'F'), v1 = !imp ? nf : near ? Math.min(nf, 1 + PISOS_CON_TERRAZA) : 1, ym = y1 + (roofY - y1) * (v1 - 1) / (nf - 1);
+        if (v1 > 1) quad(R.a * bw, R.b * bw, y1, ym, R.a, R.b, 1, v1, [l, l, sd0 + ms], tint);
+        // el codigo le dice que fingir, igual que lo de abajo: barandilla (rk, o 3 = muro), paño por vano o por dos,
+        // forjado claro o del color del edificio, y balconcillo
+        const est = 1 + (muro ? 3 : rk) + (st === 2 ? 4 : 0) + (st === 2 || g3 < .5 ? 0 : 8) + (R.t === 'F' ? 16 : 0);
+        if (v1 < nf) quad(R.a * bw, R.b * bw, ym, roofY, R.a, R.b, v1, nf, [l, l, sd0 + ms + IMPOSTOR * est], tint); }
     }
     if (!near) continue;
     // ================= detalle con volumen
@@ -157,13 +164,13 @@ export function casa(W, G, i, near, put) {
     };
     const dep = st === 2 ? 1.35 : st === 0 ? 1.1 : 1.15;
     for (const R of runs) {
-      if (R.t === 'T') for (let f = 1; f < Math.min(nf, low ? 8 : 14); f++) {
+      if (R.t === 'T') for (let f = 1; f < Math.min(nf, 1 + PISOS_CON_TERRAZA); f++) {
         const s0 = R.a * bw + (R.a ? .02 : .12), s1 = R.b * bw - (R.b === bays ? .12 : .02), y = base + f * fh + .05; bx(s0, s1, y - .2, y, 0, dep, st === 2 || g3 < .5 ? Cb : CAP);
         if (muro) { bx(s0, s1, y, y + .92, dep - .1, dep, Cb); bx(s0, s0 + .1, y, y + .92, 0, dep - .1, Cb); bx(s1 - .1, s1, y, y + .92, 0, dep - .1, Cb); } else rail(s0 + .03, s1 - .03, y, dep - .05);
         const un = st === 2 ? 1 : 2; for (let q = R.a + un; q < R.b; q += un) bx(q * bw - .05, q * bw + .05, y, y + (st === 2 && g1 < .6 ? 1.9 : fh - .2), 0, dep - .08, Cb);
         if (!low && st !== 2 && f < 7) for (let q = R.a; q < R.b; q += un) { const v = hash(i * 1.9 + f * 7.3 + q * 3.1 + k); if (v > (com ? .14 : .3 + g1 * .25)) continue; const w1 = Math.min(R.b, q + un) * bw - .1, c1 = pick(com ? TCOM : TOLDO, g2), dy = v < .1 ? 1.35 : .75, P = (s, d, yy, c_) => G.col.v(a.x + ux * s + nx * d, yy, a.y + uz * s + nz * d, nx * .5, .8, nz * .5, c_), s_ = q * bw + .12, top = y + fh - .28; G.col.quad(P(s_, dep - .3, top, c1), P(w1, dep - .3, top, c1), P(w1, dep + .55, top - dy, c1), P(s_, dep + .55, top - dy, c1)); G.col.quad(P(s_, dep + .55, top - dy, c1), P(w1, dep + .55, top - dy, c1), P(w1, dep + .55, top - dy - .2, mul(c1, .85)), P(s_, dep + .55, top - dy - .2, mul(c1, .85))); }
       }
-      else if (R.t === 'F') for (let f = 1; f < Math.min(nf, 6); f++) for (let q = R.a; q < R.b; q++) { const c_ = (q + .5) * bw, y = base + f * fh + .04; bx(c_ - .78, c_ + .78, y - .12, y, 0, .6, CAP); rail(c_ - .74, c_ + .74, y, .55, 0); }
+      else if (R.t === 'F') for (let f = 1; f < Math.min(nf, 1 + PISOS_CON_TERRAZA); f++) for (let q = R.a; q < R.b; q++) { const c_ = (q + .5) * bw, y = base + f * fh + .04; bx(c_ - .78, c_ + .78, y - .12, y, 0, .6, CAP); rail(c_ - .74, c_ + .74, y, .55, 0); }
       else if (hiTrim && R.t === 'W' && st < 4 && (LW === 24 || LW === 25 || LW === 0 || LW === 22 || LW === 23 || LW === 28)) for (let f = 1; f < Math.min(nf, 4); f++) for (let q = R.a; q < R.b; q++) for (const [x, w] of (LW === 24 || LW === 28) ? [[.35, 1.05], [1.8, 1.05]] : [[.3, 1.6]]) {
         const u0 = (q + x / 3.2) * bw - .06, u1 = (q + (x + w) / 3.2) * bw + .06;
         bx(u0, u1, base + (f + .26) * fh, base + (f + .295) * fh, 0, .12, CAP);
