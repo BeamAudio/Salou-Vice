@@ -118,6 +118,8 @@ for (const [k, t] of [['sombras', 'Sombras 4K'], ['oclusion', 'Oclusión ambient
   const bt = document.createElement('button'), pinta = () => bt.textContent = t + ': ' + (gfx[k] ? 'sí' : 'no'); pinta();
   bt.onclick = () => { gfx[k] = !gfx[k]; store.set('sv_gfx', JSON.stringify(gfx)); pinta(); setQuality(quality); }; $('gfx').append(bt);
 }
+// hasta donde dibuja la camara. Volando hace falta ver toda la comarca con cualquier calidad
+function alcance(volando) { const f = volando ? 9000 : quality === 0 ? 3000 : 6000; if (camera.far !== f) { camera.far = f; camera.updateProjectionMatrix(); } }
 function setQuality(q, manual) {
   if (touch) q = Math.min(q, 2);
   quality = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { store.set('sv_q2', q); resol.reinicia(); store.set('sv_esc', 0); }
@@ -133,7 +135,7 @@ function setQuality(q, manual) {
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
   { const an = q === 0 ? 1 : Math.min(q > 1 ? 16 : 4, renderer.capabilities.getMaxAnisotropy()); for (const t of [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN]) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; } }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
-  camera.far = q === 0 ? 1200 : 6000; camera.updateProjectionMatrix();
+  alcance(false);
   $('qual').textContent = 'Gráficos: ' + ['bajos', 'medios', 'altos'][b];
   ponEscala();
 }
@@ -577,7 +579,7 @@ function quadro(now) {
   cronometro.avanza(dt, (h, t) => nucleo.paso(h, t));
   med.marca('sim', tSim);
   T = cronometro.tiempo; // el tiempo de juego es el de la simulacion: visual y logica usan el mismo
-  W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60); // presupuesto de milisegundos por fotograma
+  W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60, p.mode === 'plane' && p.y > 25); // presupuesto de milisegundos por fotograma
   const peers = updateRemote(dt);
   if (juego.dentro) { // dentro de casa o de una discoteca se dibuja esa sala y no la calle
     const sala = juego.pinta(dt, T, inp, peers);
@@ -594,7 +596,8 @@ function quadro(now) {
   env.set(HOURS[tod][1] ?? autoHour()); W.setNight(env.night); for (let i = 0; i < 2; i++) W.m.car[i].envMapIntensity = W.m.cabina[i].envMapIntensity = (i ? 1.6 : 1.15) * (1 - env.night * .8); W.m.boat.envMapIntensity = 1 - env.night * .8;
   const high = Math.max(0, camera.position.y - 40);
   W.alto = camera.position.y - M.H(camera.position.x, camera.position.z);
-  scene.fog.far = (W.aire ? 13 : W.R + (quality === 0 ? 1.8 : 3.2)) * 256 + high * 5; scene.fog.near = scene.fog.far * .22; // hasta donde llega la ciudad lejana
+  const volando = p.mode === 'plane' && p.y > 25; alcance(volando);
+    scene.fog.far = (W.aire || volando ? 13 : W.R + 3.2) * 256 + high * 5; scene.fog.near = scene.fog.far * .22; // hasta donde llega la ciudad lejana
   (tiempo ||= creaTiempo(scene, M)).paso(env, dt, ac, camera); scene.fog.far *= 1 - .78 * tiempo.lluvia; scene.fog.near *= 1 - .93 * tiempo.lluvia;
   W.imp.luz.value.setScalar((1 - .35 * tiempo.nubes) * Math.max(.14, 1 - env.night * .86));
   // fuera de ultra, las sombras se recalculan un fotograma si y otro no

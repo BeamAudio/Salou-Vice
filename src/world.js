@@ -15,7 +15,8 @@ import { Cercas } from './world/cercas.js';
 import { aguaParque } from './ocio/parque.js';
 import { enKarting } from './ocio/karting.js';
 import { pavimento, FACH } from './ejes.js';
-import { detalleCalle, seto, farola, pista } from './calle.js';
+import { detalleCalle, seto, farola, pista, dentro } from './calle.js';
+import { adornaCalle, adornaZona, creaSitios } from './world/adorno.js';
 import { GB, flat, inPoly, _tc, col, ROJO, LUZ, SOMBRA, RANGO, BORDA, TIERRA } from './mundo/base.js';
 import { MATERIALES } from './mundo/materiales.js';
 import { CALLES } from './mundo/calles.js';
@@ -294,14 +295,21 @@ export class World {
         else if (near && T !== 3) { solids.push([x, z, .3]); if (duro && T !== 2) { const gy = this.groundY(x, z), a = e ? Math.atan2(e.dx, e.dz) : 0, ca = Math.cos(a), sa = Math.sin(a), Q = (w, h) => [[-w, -w], [w, -w], [w, w], [-w, w]].map(([u, v]) => [x + u * ca + v * sa, gy + h, z - u * sa + v * ca]); if (gy - y < .3) { if (this.R <= 1) { flat(G.col, Q(.62, .012), () => [BORDA]); flat(G.sue, Q(.52, .02), () => [[0], TIERRA]); } else { const o = Q(.64, .062), b = Q(.64, 0), n = Q(.52, .062), d_ = Q(.52, .02), cT = BORDA, cS = BORDA.map(v => v * .8), V = (p, nx, ny, nz, c) => G.col.v(p[0], p[1], p[2], nx, ny, nz, c); for (let k = 0; k < 4; k++) { const k1 = (k + 1) & 3, u0 = o[k], u1 = o[k1], v0 = n[k], v1 = n[k1], w0 = b[k], w1 = b[k1], dx = u1[0] - u0[0], dz = u1[2] - u0[2], l = Math.hypot(dx, dz) || 1, snx = dz / l, snz = -dx / l; G.col.quad(V(u0, 0, 1, 0, cT), V(v0, 0, 1, 0, cT), V(v1, 0, 1, 0, cT), V(u1, 0, 1, 0, cT)); G.col.quad(V(w0, snx, .2, snz, cS), V(u0, snx, .2, snz, cS), V(u1, snx, .2, snz, cS), V(w1, snx, .2, snz, cS)); G.col.quad(V(v0, -snx, .2, -snz, cS), V(d_[k], -snx, .2, -snz, cS), V(d_[k1], -snx, .2, -snz, cS), V(v1, -snx, .2, -snz, cS)); } flat(G.sue, d_, () => [[0], TIERRA]); } } } }
       }
     }
+    // ---- calles vestidas: arboles, mobiliario y verde donde el mapa no pone nada
+    {
+      const ya = G.evita.slice(); for (const t in inst) for (const v of inst[t]) ya.push([v[0], v[2], .8]);
+      const sitios = creaSitios(ya), pon = (t, x, z, ry, s) => put(t, x, this.groundY(x, z), z, ry, s), solido = (x, z, r) => solids.push([x, z, r]);
+      for (const pc of M.cE.get(k) || []) { adornaCalle(M, pc, near, e => this.parkW(e), c => this.sidewalkW(c), sitios, pon, solido); if (this.toca()) yield; }
+      for (const A of M.cA.get(k) || []) { adornaZona(M, A, near, sitios, pon, solido, dentro); if (this.toca()) yield; }
+    }
     // ---- monte y campo sin detalle en la foto, y sombrillas de playa
-    const step = near ? 7 : 12;
+    const step = near ? 5 : 10;
     for (let a = 0; a < 256; a += step) for (let b = 0; b < 256; b += step) {
       if (this.toca()) yield;
-      const r = hash((X + a) * 7.31 + (Z + b) * 3.17), x = X + a + r * step, z = Z + b + hash(r * 91) * step, c = M.C(x, z), r2 = hash(r * 57.3); if (c > 5 && c !== 10 && c !== 12) continue; if (c !== 1 && M.urban(x, z) || this.paso(x, z)) continue;
+      const r = hash((X + a) * 7.31 + (Z + b) * 3.17), x = X + a + r * step, z = Z + b + hash(r * 91) * step, c = M.C(x, z), r2 = hash(r * 57.3); if (c > 5 && c !== 10 && c !== 12) continue; if (c !== 1 && c !== 2 && c !== 3 && c !== 10 && c !== 12 && M.urban(x, z) || this.paso(x, z)) continue;
       let t = null, pr = 0;
-      if (c === 3) { t = 'pine'; pr = .4; } else if (c === 12) { t = 'bush'; pr = .35; } else if (c === 5) { t = 'olivo'; pr = .4; } else if (c === 2) { t = r2 < .1 ? 'pine' : 'bush'; pr = .12; }
-      else if (c === 1 && near) { if (!M.playa(x, z) || this.enPista(x, z)) continue; t = 'umbrella'; pr = .2; } else if (c === 10) { t = 'pine'; pr = .05; } else if (c === 4 || c === 0) { t = 'bush'; pr = .03; }
+      if (c === 3) { t = r2 < .42 ? 'pine' : 'bush'; pr = .65; } else if (c === 12) { t = r2 < .45 ? 'bush' : 'flor'; pr = .65; } else if (c === 5) { t = r2 < .45 ? 'olivo' : 'bush'; pr = .6; } else if (c === 2) { t = r2 < .1 ? 'pine' : r2 < .18 ? 'tree' : r2 < .3 ? 'bush' : 'flor'; pr = .42; }
+      else if (c === 1 && near) { if (!M.playa(x, z) || this.enPista(x, z)) continue; t = 'umbrella'; pr = .2; } else if (c === 10) { t = r2 < .08 ? 'pine' : 'bush'; pr = .18; } else if (c === 4 || c === 0) { t = r2 < .03 ? 'pine' : r2 < .08 ? 'bush' : 'flor'; pr = .16; }
       if (!t || r2 > pr) continue; const y = M.H(x, z); if (y < .3 || M.nearRoad(x, z, 6.5) || M.inBuilding(x, z) >= 0) continue;
       put(t, x, y, z, r * 40, t === 'umbrella' ? 1 : .7 + hash(r2 * 77) * .55);
     }
