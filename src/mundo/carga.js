@@ -164,6 +164,10 @@ export const CARGA = {
     // los coches aparcados de bloques lejanos no se dibujan: a esa distancia son un punto y cuestan cientos de miles de triangulos
     const lejosC = [80, 100, 170, 260][this.R - 1] || 100;
     for (const c of this.chunks.values()) { const dx = Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), dz = Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128), ver = Math.hypot(dx, dz) < lejosC; for (const o of c.group.children) if (o.userData.aparcados) o.visible = ver; } const f = [.45, .62, .95][this.R - 1] || .8;
+    // las mallas de un bloque son de 256 m y no se recortan solas: solo proyectan sombra las que alcanzan la sombra viva, y las barandillas lejanas no se pintan
+    const lejosB = [130, 170, 300, 600][this.R - 1] || 170, cerca = this.sombraR || 60;
+    for (const c of this.chunks.values()) { const d = Math.hypot(Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128));
+      for (const o of c.group.children) { if (o.userData.fino) o.visible = d < lejosB; if (o.isMesh && !o.isInstancedMesh) { o.userData.som ??= o.castShadow; o.castShadow = o.userData.som && d < cerca; } } }
     for (const c of this.chunks.values()) for (const l of c.lods) { const d = Math.hypot(l.x - x, l.z - z) - l.r, n = d < l.d * f * this.lodK; const tres = n && (!l.mid || d < 20 * f * this.lodK); l.hi.visible = tres; if (l.mid) l.mid.visible = n && !tres; if (l.lo) { const lejos = !!l.far && d > 100 * f * this.lodK; l.lo.visible = !n && !lejos && d < l.max; if (l.far) l.far.visible = lejos && d < l.max; } }
   },
   near(x, z) {

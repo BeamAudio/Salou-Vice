@@ -119,7 +119,7 @@ function setQuality(q, manual) {
   const caja = ultra ? 80 : q === 2 ? 48 : 34, /* la sombra viva solo cerca: de lejos ya la pone la luz horneada */ sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1536 : 2048, 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .08 : q > 0 ? .11 : .3; sun.shadow.radius = ultra ? 2.4 : 1.5; /* pegada a los pies y a las ruedas */
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
+  W.sombraR = caja * 1.8; W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
   { const an = Math.min(q > 0 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); /* el filtrado apenas cuesta y en bajo es lo que mas se nota */ for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;

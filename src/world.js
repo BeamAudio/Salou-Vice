@@ -266,7 +266,7 @@ export class World {
     // ---- mallas
     const add = (m) => m && group.add(m);
     const roof = G.roof.mesh(this.m.roof); add(G.fac.mesh(this.m.fac, { c: near })); add(roof); add(G.tile.mesh(this.m.tile, { c: near })); add(G.sue.mesh(this.m.sue)); add(G.pint.mesh(this.m.pint)); add(G.agua.mesh(this.m.agua));
-    add(G.col.mesh(this.m.col, { c: near })); add(G.rail.mesh(this.m.rail, { r: false })); add(G.obra.mesh(this.m.obra, { c: near })); add(G.talud.mesh(this.m.talud)); add(G.asph.mesh(this.m.asph));
+    add(G.col.mesh(this.m.col, { c: near })); { const rl = G.rail.mesh(this.m.rail, { r: false }); if (rl) { rl.userData.fino = true; add(rl); } } add(G.obra.mesh(this.m.obra, { c: near })); add(G.talud.mesh(this.m.talud)); add(G.asph.mesh(this.m.asph));
     add(G.pave.mesh(this.m.pave)); add(G.prom.mesh(this.m.prom)); add(G.dirt.mesh(this.m.dirt)); add(G.mark.mesh(this.m.mark)); add(G.losa.mesh(this.m.losa)); add(G.rosa.mesh(this.m.rosa));
     if (G.rot.length) { // rotulos con el nombre real de cada local
       const { T, uv } = TX.rotulos(G.rot, window.SV_TEX > 300 ? 72 : 52), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });

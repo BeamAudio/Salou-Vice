@@ -26,7 +26,8 @@ export function rodilla(cadera, tobillo, delante) {
 
 export function creaAndante() {
   let pies = null, vAntes = 0, hAntes = 0, inclina = 0, ladeo = 0, partes = null, centro = { x: 0, y: 0, z: 0 };
-  const cuerpos = {};
+  const cuerpos = {}, brazos = [0, 0];
+  let reloj = Math.random() * 40;
   function actualiza(dt, { x, z, h, v = 0 }, suelo) {
     const f = { x: Math.sin(h), y: 0, z: Math.cos(h) }, lado = { x: Math.cos(h), y: 0, z: -Math.sin(h) };
     const casa = l => ({ x: x + lado.x * l, z: z + lado.z * l });
@@ -65,25 +66,37 @@ export function creaAndante() {
       cadera = Math.min(cadera, pies[i].y + TOBILLO + Math.sqrt(Math.max(.09, alcance * alcance - d * d)));
     }
     cadera = Math.max(minimo, cadera);
-    const yaw = qy(h), tronco = mulq(yaw, mulq(ang('x', inclina), ang('z', ladeo)));
-    const pelvis = { x, y: cadera + .06, z };
+    // lo que hace que no parezca un robot: el peso cae sobre la pierna que apoya, la cadera sube al pasar la otra y gira con el
+    // paso, el pecho gira al contrario y, parado, respira y cambia de pierna
+    reloj += dt;
+    const quieto = Math.max(0, 1 - v * 2.5), anda = Math.min(1, v / 1.2);
+    const vuelo = i => pies[i].t < 1 ? Math.sin(Math.PI * pies[i].t) : 0;
+    const peso = (vuelo(1) - vuelo(0)) * .03 * anda + Math.sin(reloj * .45) * .022 * quieto;
+    const bote = Math.max(vuelo(0), vuelo(1)) * .022 * anda;
+    const zan = LADOS.map(([, l], i) => { const c = casa(l); return (pies[i].x - c.x) * f.x + (pies[i].z - c.z) * f.z; });
+    const torsion = Math.max(-.16, Math.min(.16, (zan[0] - zan[1]) * .16));
+    const yaw = qy(h), cintura = qy(h - torsion), tronco = mulq(qy(h + torsion * 1.2), mulq(ang('x', inclina), ang('z', ladeo - peso * 1.4)));
+    const pelvis = { x: x + lado.x * peso, y: cadera + .06 + bote, z: z + lado.z * peso };
     const sobre = (o, q, p) => suma(o, rota(q, { x: p[0], y: p[1], z: p[2] }));
     const pon = (n, p, q) => { const c = cuerpos[n] || (cuerpos[n] = { p, q, translation() { return this.p; }, rotation() { return this.q; } }); c.p = p; c.q = q; };
-    pon('pelvis', pelvis, yaw);
-    const pecho = sobre(pelvis, tronco, [0, .34, 0]);
+    pon('pelvis', pelvis, cintura);
+    const pecho = sobre(pelvis, tronco, [0, .34 + Math.sin(reloj * 1.7) * .007 * quieto, 0]);
     pon('pecho', pecho, tronco);
-    pon('cabeza', sobre(pecho, tronco, [0, .37, 0]), mulq(yaw, ang('x', inclina * .3)));
+    pon('cabeza', sobre(pecho, tronco, [0, .37, 0]), mulq(qy(h + torsion * .2 + Math.sin(reloj * .23) * .22 * quieto), ang('x', inclina * .3)));
     LADOS.forEach(([n, l], i) => {
       const c = casa(l), hombro = sobre(pecho, tronco, [l > 0 ? .23 : -.23, .14, 0]);
-      const H = { x: c.x, y: cadera, z: c.z }, A = { x: pies[i].x, y: pies[i].y + TOBILLO, z: pies[i].z }, K = rodilla(H, A, f);
+      const H = { x: c.x + lado.x * peso, y: cadera + bote, z: c.z + lado.z * peso }, A = { x: pies[i].x, y: pies[i].y + TOBILLO, z: pies[i].z }, K = rodilla(H, A, f);
       pon('muslo' + n, medio(H, K), mulq(desdeAbajo(unit(resta(K, H))), yaw));
       pon('pierna' + n, medio(K, A), mulq(desdeAbajo(unit(resta(A, K))), yaw));
-      pon('pie' + n, suma(A, { x: 0, y: .2, z: 0 }), yaw); // la planta queda paralela al suelo
-      // el brazo va al contrario que el pie de su lado
-      const adelante = (pies[i].x - c.x) * f.x + (pies[i].z - c.z) * f.z;
-      const brazo = mulq(tronco, ang('x', Math.max(-.9, Math.min(.9, adelante * 1.1)))), codo = sobre(hombro, brazo, [0, -.31, 0]);
+      // despega de puntera y cae de talon; apoyado, la planta queda paralela al suelo
+      const punta = pies[i].t < 1 ? Math.sin(2 * Math.PI * pies[i].t) * .42 * anda : 0, qp = mulq(yaw, ang('x', punta));
+      pon('pie' + n, suma(A, rota(qp, { x: 0, y: .2, z: 0 })), qp);
+      // el brazo va al contrario que el pie de su lado, con algo de retraso, separado del cuerpo, y el codo se dobla al ir hacia delante
+      const meta = Math.max(-.75, Math.min(.75, zan[i] * .95)) + Math.sin(reloj * 1.7 + i * 2.6) * .025 * quieto;
+      brazos[i] += (meta - brazos[i]) * Math.min(1, dt * 9);
+      const brazo = mulq(tronco, mulq(ang('z', l > 0 ? .1 : -.1), ang('x', brazos[i]))), codo = sobre(hombro, brazo, [0, -.31, 0]);
       pon('brazo' + n, medio(hombro, codo), brazo);
-      const ante = mulq(brazo, ang('x', -(.18 + Math.min(1.1, Math.max(0, v - 1.8) * .5))));
+      const ante = mulq(brazo, ang('x', -(.22 + Math.max(0, -brazos[i]) * .6 + Math.min(1.1, Math.max(0, v - 1.8) * .5))));
       pon('ante' + n, sobre(codo, ante, [0, -.15, 0]), ante);
     });
     centro = pelvis; partes = cuerpos;
