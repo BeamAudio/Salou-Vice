@@ -126,7 +126,10 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   // cerca del jugador la patrulla es un cuerpo fisico que persigue lo que decide su conductor (c.x, c.z, c.h, c.v)
   function cuerpoPatrulla(c, d) {
     const F = sim.fis; if (!F) return false;
-    if (!c.fis) { if (d > F.CERCA || F.libres().coches < 1) return false; c.fis = F.coche('suv', c.x, c.z, c.h, c.v); }
+    if (!c.fis) { if (d > F.CERCA) return false;
+      // la policia va primero: si no quedan cuerpos libres, se le quita a un coche del trafico
+      if (F.libres().coches < 1) { const t = sim.traffic.find(o => o.fis && !o.averiado); if (!t) return false; F.quitaCoche(t.fis); t.fis = null; }
+      c.fis = F.coche('suv', c.x, c.z, c.h, c.v); }
     let e = c.fis.estado();
     const lejos = Math.hypot(c.x - e.x, c.z - e.z);
     if (lejos > 25) { F.quitaCoche(c.fis); c.fis = null; return false; } // recolocada por el despachador
@@ -155,6 +158,11 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       else if (a.ronda) { const r = a.ronda; if (agentes.find(o => o.ronda === r) === a) { r.s += r.dir * 1.1 * dt; if (r.s > r.e.len || r.s < 0) { r.dir = -r.dir; r.s = Math.max(0, Math.min(r.e.len, r.s)); } } const q = M.at(r.e, r.s); tx = q.x + q.mx * r.e.hw * .5; tz = q.z + q.mz * r.e.hw * .5; v = Math.min(1.5, Math.hypot(tx - a.x, tz - a.z)); }
       if (a.coche && d > 120) { a.coche.bajados--; agentes.splice(i, 1); continue; }
       if (tx !== null && v > .15) { a.h += angDiff(Math.atan2(tx - a.x, tz - a.z), a.h) * Math.min(1, dt * 8); a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = v; } else a.v = 0;
+      // si le das con el coche sale despedido de verdad (cuerpo de muneco), y eso es muy grave
+      if (p.mode === 'car' && Math.abs(p.v) > 4 && d < 2.6 && sim.toca_?.(a, p)) {
+        const v = p.v; agentes.splice(i, 1); sim.peds.push({ x: a.x, z: a.z, h: a.h, look: a.look, phase: a.phase, v: 0, fijo: true, beach: true, sit: false, down: true, gone: 0, golpe: { x: Math.sin(p.h) * v, z: Math.cos(p.h) * v } });
+        sim.atropellos = (sim.atropellos || 0) + 1; continue;
+      }
       // los agentes rodean los coches, no los atraviesan
       for (const c of coches) if (c.mesh) saca(a, c);
       if (p.mode === 'car') saca(a, p);

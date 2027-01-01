@@ -50,9 +50,9 @@ const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('v
 aceleraMapa(M);
 aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
 { // junto a los puentes no se toca (su tablero se calcula con el terreno) ni junto a la via, que ya tiene su rasante
-  const via = cercaDe(PUEBLO.tram.p.map(n => n / 10), 30), puente = new Set();
-  for (const [, ...q] of PUEBLO.puentes) for (let i = 2; i < q.length; i += 2) for (let t = 0; t <= 1; t += 16 / Math.max(16, Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]))) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) puente.add(Math.floor((q[i - 2] + (q[i] - q[i - 2]) * t) / 32 + a) + ',' + Math.floor((q[i - 1] + (q[i + 1] - q[i - 1]) * t) / 32 + b));
-  aplanaCalles(M, (x, z) => via(x, z) || puente.has(Math.floor(x / 32) + ',' + Math.floor(z / 32))); } // y la de las calles
+  const via = cercaDe(PUEBLO.tram.p.map(n => n / 10), 22), puente = new Set();
+  for (const [, ...q] of PUEBLO.puentes) for (let i = 2; i < q.length; i += 2) for (let t = 0; t <= 1; t += 8 / Math.max(8, Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]))) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) puente.add(Math.floor((q[i - 2] + (q[i] - q[i - 2]) * t) / 16 + a) + ',' + Math.floor((q[i - 1] + (q[i + 1] - q[i - 1]) * t) / 16 + b));
+  aplanaCalles(M, (x, z) => via(x, z) || puente.has(Math.floor(x / 16) + ',' + Math.floor(z / 16))); } // y la de las calles
 M.enVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 6);
 M.sinVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 4.2); // aqui no crece nada ni se pone mobiliario
 despejaVia(M, PUEBLO.tram.p.map(n => n / 10));
@@ -72,7 +72,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25, 6000);
 const env = createSky(scene, renderer), post = createPost(renderer);
 let charcos = null, farolas = null, radares = null, canis = null;
-const voces = creaVoces({ activas: () => store.get('sv_voces') !== '0' });
+const voces = creaVoces({ activas: () => store.get('sv_voces') !== '0', ac: () => ac });
 const sun = env.sun, sunDir = env.sunDir;
 window.SV_TEX = [MINIMO ? 384 : 512, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
 
@@ -160,7 +160,7 @@ const up = e => { if (e.pointerId === jid) { jid = null; jx = jy = 0; stick.clas
 addEventListener('pointerup', up); addEventListener('pointercancel', up);
 function hold(id, fn) {
   const el = $(id), set = v => { fn(v); el.classList.toggle('down', v); };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); set(true); });
+  el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture?.(e.pointerId); } catch {} set(true); });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => set(false));
 }
 const btn = {};
@@ -202,7 +202,7 @@ addEventListener('keydown', e => {
   if (/^Digit[1-4]$/.test(e.code) && $('panel').classList.contains('hide')) { armas.elige(ORDEN[+e.code[5] - 1]); armas.cierra(); }
   if (e.code === 'KeyR' && !e.repeat && sim.enderezar()) toast('Coche enderezado');
   if (e.code === 'Tab') { e.preventDefault(); toggleMap(); }
-  if (e.code === 'Escape') { $('menu').classList.add('hide'); if (!$('panel').classList.contains('hide')) $('pc').click(); }
+  if (e.code === 'Escape' && !e.repeat) escape();
   if (e.code === 'F1') { e.preventDefault(); store.set('sv_teclas', store.get('sv_teclas') === '0' ? '1' : '0'); }
   if (e.code.startsWith('Alt')) e.preventDefault();
   if (e.code === 'KeyM') toggleMap();
@@ -227,6 +227,16 @@ if (!touch) document.body.classList.add('pc');
 addEventListener('wheel', e => { if (!playing || !$('panel').classList.contains('hide') || !$('menu').classList.contains('hide') || e.target !== renderer.domElement) return; zoom = Math.max(.6, Math.min(2.4, zoom * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; raton = false; }); // al cambiar de ventana no se queda una tecla pulsada
 const lienzoJuego = renderer.domElement;
+// Escape cierra lo que haya abierto y, si no hay nada, abre o cierra el menu
+const abierto = id => !$(id).classList.contains('hide');
+function escape() {
+  if (!playing) return;
+  if (abierto('panel')) return $('pc').click();
+  if (abierto('bigmap')) return toggleMap();
+  $('menu').classList.toggle('hide'); if (abierto('menu')) document.exitPointerLock?.();
+}
+// con el raton capturado el navegador se queda la tecla Escape: si se pierde la captura sin haber abierto nada, es eso
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing && !document.hidden && document.hasFocus() && !abierto('panel') && !abierto('bigmap')) $('menu').classList.remove('hide'); });
 lienzoJuego.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || !playing) return; if (document.pointerLockElement !== lienzoJuego) { const pide = o => lienzoJuego.requestPointerLock?.(o); try { pide({ unadjustedMovement: true })?.catch?.(() => pide()?.catch?.(() => {})); } catch { pide(); } } else if (e.button === 0) { if (armas.abierta) armas.suelta(); else raton = true; } });
 addEventListener('pointerup', e => { if (e.pointerType === 'mouse') raton = false; });
 addEventListener('mousemove', e => { if (document.pointerLockElement !== lienzoJuego) return; if (armas.abierta) return armas.raton(e.movementX, e.movementY); camYaw -= e.movementX * .0028; camPitch = Math.max(-.5, Math.min(1.3, camPitch + e.movementY * .0022)); lastDrag = performance.now(); });
@@ -387,7 +397,9 @@ function minimap(peers) {
   for (const q of peers) { mg.fillStyle = '#d62d4f'; mg.beginPath(); mg.arc(q.x, q.z, 5 / k, 0, 7); mg.fill(); }
   // policia: coches (cuadrado que parpadea azul) y agentes a pie; y los radares avisados
   { const azul = performance.now() % 600 < 300 ? '#1d4fd8' : '#39a0ff'; mg.strokeStyle = '#fff'; mg.lineWidth = 1.5 / k;
-    for (const c of juego.patrullas || []) { if (Math.abs(c.x - p.x) > R * 1.5 || Math.abs(c.z - p.z) > R * 1.5) continue; mg.fillStyle = azul; mg.fillRect(c.x - 5 / k, c.z - 5 / k, 10 / k, 10 / k); mg.strokeRect(c.x - 5 / k, c.z - 5 / k, 10 / k, 10 / k); }
+    // las patrullas a menos de 900 m se ven siempre: las de fuera del radar, en su borde y mas pequenas
+    for (const c of juego.patrullas || []) { let dx = c.x - p.x, dz = c.z - p.z; const d = Math.hypot(dx, dz); if (d > 900) continue; const fuera = d > R * .88, l = fuera ? 5 / k : 7 / k; if (fuera) { dx *= R * .88 / d; dz *= R * .88 / d; }
+      mg.fillStyle = azul; mg.lineWidth = 2 / k; mg.fillRect(p.x + dx - l, p.z + dz - l, 2 * l, 2 * l); mg.strokeRect(p.x + dx - l, p.z + dz - l, 2 * l, 2 * l); }
     for (const a of juego.agentes || []) { mg.fillStyle = '#1d4fd8'; mg.beginPath(); mg.arc(a.x, a.z, 3.5 / k, 0, 7); mg.fill(); mg.stroke(); }
     for (const r of radares?.avisados() || []) { if (Math.abs(r.x - p.x) > R * 1.5 || Math.abs(r.z - p.z) > R * 1.5) continue; mg.fillStyle = '#e8342b'; mg.beginPath(); mg.arc(r.x, r.z, 7 / k, 0, 7); mg.fill(); mg.stroke(); mg.fillStyle = '#fff'; mg.fillRect(r.x - 3.5 / k, r.z - 2 / k, 7 / k, 4.5 / k); mg.fillStyle = '#111'; mg.beginPath(); mg.arc(r.x, r.z + .2 / k, 1.6 / k, 0, 7); mg.fill(); } }
   mg.restore();
@@ -404,9 +416,9 @@ const salta = (x, z) => {
   if (juego.dentro) return toast('Sal del local primero'), false;
   if (p.down) return false;
   if (juego.estrellas > 0) return toast('Con la policía detrás no puedes teletransportarte'), false;
-  sim.teleport(x, z); W.update(p.x, p.z, 9); toast('Has llegado'); // teleport ya baja del vehiculo y busca la calle
+  sim.teleport(x, z, true); W.update(p.x, p.z, 9); toast('Has llegado'); // busca la calle; si vas en coche, te lo llevas
 };
-const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => { juego.mapaMundo(g, m); for (const r of radares?.avisados() || []) { g.fillStyle = '#e8342b'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.beginPath(); g.arc(r.x, r.z, 7 / m, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(r.x - 3.5 / m, r.z - 2.2 / m, 7 / m, 4.4 / m); } }, iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
+const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => { juego.mapaMundo(g, m); for (const c of juego.patrullas || []) { g.fillStyle = '#1d4fd8'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.fillRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); g.strokeRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); } for (const r of radares?.avisados() || []) { g.fillStyle = '#e8342b'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.beginPath(); g.arc(r.x, r.z, 7 / m, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(r.x - 3.5 / m, r.z - 2.2 / m, 7 / m, 4.4 / m); } }, iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
 const toggleMap = () => mapa.abre();
 $('gpsX').addEventListener('click', () => { gps.quita(); $('gps').classList.add('hide'); });
 let guiaT = 0;

@@ -13,7 +13,7 @@ vec2 sSueltos(vec2 p, float escala, float densidad, float largo){ vec2 q=p*escal
 `;
 
 // pavimento de acera: cuatro despieces distintos segun la manzana, cada pieza con su tono, juntas, manchas y chicles
-const ACERA = `{ vec2 p=vW.xz; float zona=sH(floor(p/96.));
+const ACERA = `if(distance(cameraPosition,vW)<34.){ vec2 p=vW.xz; float zona=sH(floor(p/96.));
   vec2 q; vec3 t1,t2;
   if(zona<.28){ q=p/.4; t1=vec3(1.06,1.03,.98); t2=vec3(.90,.88,.86); }
   else if(zona<.52){ q=p/vec2(.24,.12); q.x+=.5*step(1.,mod(q.y,2.)); t1=vec3(1.18,.86,.70); t2=vec3(.98,.70,.58); }
@@ -25,15 +25,15 @@ const ACERA = `{ vec2 p=vW.xz; float zona=sH(floor(p/96.));
   vec2 ch=sSueltos(p,3.1,.035,1.); diffuseColor.rgb*=1.-.45*ch.x;
   diffuseColor.rgb*=1.-.16*smoothstep(.62,.9,sN(p*.55)+.25*sN(p*3.))*v; }`;
 // paseo: mosaico de ondas en crema, terracota y azul, hecho de teselas
-const PASEO = `{ vec2 p=vW.xz; vec2 q=p/.12; float v=sVis(q);
+const PASEO = `if(distance(cameraPosition,vW)<34.){ vec2 p=vW.xz; vec2 q=p/.12; float v=sVis(q);
   float onda=(p.x*.35+p.y*.94)*1.25+sin((p.x*.94-p.y*.35)*.9)*1.35, b=fract(onda/3.), w=fwidth(onda/3.)+.002;
   vec3 c=mix(vec3(1.08,1.02,.90),vec3(1.16,.72,.54),smoothstep(.34-w,.34+w,b)); c=mix(c,vec3(.70,.86,1.04),smoothstep(.67-w,.67+w,b)); c=mix(c,vec3(1.08,1.02,.90),smoothstep(1.-w,1.,b));
   diffuseColor.rgb*=mix(vec3(1.),c,1.-smoothstep(.3,.8,w)); diffuseColor.rgb*=mix(1.,mix(.72,1.,sJunta(q,.07))*(.9+.2*sH(floor(q))),v); }`;
-const TIERRA = `{ vec2 p=vW.xz; diffuseColor.rgb*=1.+(sN(p*1.7)-.5)*.3+(sN(p*23.)-.5)*.3*sVis(p*23.);
+const TIERRA = `if(distance(cameraPosition,vW)<34.){ vec2 p=vW.xz; diffuseColor.rgb*=1.+(sN(p*1.7)-.5)*.3+(sN(p*23.)-.5)*.3*sVis(p*23.);
   vec2 a=sSueltos(p,9.,.5,1.5), b=sSueltos(p+7.3,3.4,.18,1.3);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*(a.y<.5?.55:1.6),a.x); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.27,.23)*(.6+b.y),b.x); }`;
 // asfalto: arido a la vista, manchas de aceite y tapas de registro
-const GRANO = `{ vec2 p=vW.xz; vec2 a=sSueltos(p,26.,.55,1.2), b=sSueltos(p+3.1,11.,.16,1.);
+const GRANO = `if(distance(cameraPosition,vW)<34.){ vec2 p=vW.xz; vec2 a=sSueltos(p,26.,.55,1.2), b=sSueltos(p+3.1,11.,.16,1.);
   diffuseColor.rgb*=1.+a.x*(a.y-.45)*.9+b.x*(b.y-.4)*.7; diffuseColor.rgb*=1.-.22*smoothstep(.72,.95,sN(p*.9)*.7+sN(p*4.)*.3);
   vec2 c=floor(p/14.), d=p-(c+.3+.4*vec2(sH(c),sH(c+5.)))*14.; float r=length(d), w=fwidth(r)+.002;
   if(sH(c+11.)<.22){ float tapa=1.-smoothstep(.33-w,.33+w,r), aro=tapa*smoothstep(.27-w,.27+w,r); float estria=step(.5,fract(d.x*14.))*step(.5,fract(d.y*14.));
@@ -43,7 +43,7 @@ export const PATRON = { pave: ACERA, prom: PASEO, dirt: TIERRA, asph: GRANO };
 
 // detalle de cerca para el terreno segun lo que sea (pesos cw[]: 0 tierra, 1 arena, 2 cesped, 3 losa, 4 bosque, 5 grava)
 export const TERRENO_DET = `
-        { vec2 p=vW.xz; float cerca=1.-smoothstep(18.,45.,distance(cameraPosition,vW));
+        { vec2 p=vW.xz; float cerca=1.-smoothstep(16.,34.,distance(cameraPosition,vW));
           if(cerca>0.){
             b*=1.+(sN(p*17.)-.5)*.28*sVis(p*17.)*cerca;
             if(cw[0]>.02){ vec2 a=sSueltos(p,7.,.45,1.5), c=sSueltos(p+5.7,2.3,.16,1.2); b=mix(b,b*(a.y<.5?.55:1.55),a.x*cw[0]*cerca); b=mix(b,vec3(.33,.30,.25)*(.6+c.y),c.x*cw[0]*cerca); }

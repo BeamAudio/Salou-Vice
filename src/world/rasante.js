@@ -1,8 +1,8 @@
 // Rasante de las calles: el LiDAR trae bultos y hoyos (coches, muros, terraplenes) que dejan la calzada ondulada. Se suaviza
 // la altura a lo largo de la propia red de calles y se explana el terreno a su paso. Se llama antes de construir nada.
-const PASO = 8, VUELTAS = 40, LLANO = 12, TALUD = 28, TOPE = 2.5;
+const PASO = 8;
 
-export function aplanaCalles(M, excluir = () => false) {
+export function aplanaCalles(M, excluir = () => false, { vueltas: VUELTAS = 150, llano: LLANO = 20, talud: TALUD = 40, tope: TOPE = 5, ata = .004, pases = 3 } = {}) {
   // muestras a lo largo de cada calle; los cruces comparten muestra
   const X = [], Z = [], h0 = [], vec = [], cruce = new Map();
   const nueva = (x, z) => { X.push(x); Z.push(z); h0.push(M.H(x, z)); vec.push([]); return X.length - 1; };
@@ -24,7 +24,7 @@ export function aplanaCalles(M, excluir = () => false) {
     for (let i = 0; i < h.length; i++) {
       const l = vec[i]; if (!l.length) { sig[i] = h[i]; continue; }
       let s = 0; for (const j of l) s += h[j];
-      const y = (h[i] + s / l.length) / 2 * .98 + h0[i] * .02; // atada al terreno para que no se vaya
+      const y = (h[i] + s / l.length) / 2 * (1 - ata) + h0[i] * ata; // atada al terreno para que no se vaya
       sig[i] = Math.max(h0[i] - TOPE, Math.min(h0[i] + TOPE, y));
     }
     [h, sig] = [sig, h];
@@ -45,9 +45,16 @@ export function aplanaCalles(M, excluir = () => false) {
   for (const [k, [s, w, d, bajo, alto]] of suma) {
     const a = k % gw, b = k / gw | 0, x = X0 + a * G, z = Z0 + b * G;
     // donde se cruzan calles a distinta altura (pasos elevados o inferiores), la orilla y el tranvia no se toca
-    if (alto - bajo > 3 || M.hg[k] < .6 || excluir(x, z)) continue;
+    if (alto - bajo > 5 || M.hg[k] < .6 || excluir(x, z)) continue;
     const peso = d <= LLANO ? 1 : (TALUD - d) / (TALUD - LLANO);
     delta[k] = Math.max(-TOPE, Math.min(TOPE, s / w - M.hg[k])) * peso; M.hg[k] += delta[k]; n++;
+  }
+  // y un repaso sobre la propia malla: cada nodo tocado se iguala con sus vecinos tocados
+  for (let v = 0; v < pases; v++) {
+    const nuevo = [];
+    for (const [k] of suma) { if (!delta[k]) continue; const a = k % gw, b = k / gw | 0; if (a < 1 || b < 1 || a > gw - 2 || b > gh - 2) continue;
+      let s = M.hg[k] * 4, w = 4; for (const j of [k - 1, k + 1, k - gw, k + gw]) if (suma.has(j)) { s += M.hg[j]; w++; } nuevo.push([k, s / w - M.hg[k]]); }
+    for (const [k, d] of nuevo) { delta[k] += d; M.hg[k] += d; }
   }
   const antes = M.H;
   M.H = (x, z) => {

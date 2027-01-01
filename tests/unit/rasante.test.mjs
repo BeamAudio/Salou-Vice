@@ -21,7 +21,7 @@ test('las calles quedan bastante mas lisas que el terreno de partida, sin mover 
   assert.ok(aplanaCalles(M) > 1000);
   const ahora = baches(M);
   console.log('# baches', JSON.stringify({ antes, ahora }));
-  assert.ok(ahora.medio < antes.medio * .7, 'la media baja');
-  assert.ok(ahora.p99 < antes.p99 * .75, 'los peores bajan');
-  for (const e of M.E.slice(0, 3000)) if (e.cls < 10) assert.ok(Math.abs(M.H(e.p[0], e.p[1]) - H0(e.p[0], e.p[1])) < 2.6);
+  assert.ok(ahora.medio < antes.medio * .35, 'la media baja');
+  assert.ok(ahora.p99 < antes.p99 * .5, 'los peores bajan');
+  for (const e of M.E.slice(0, 3000)) if (e.cls < 10) assert.ok(Math.abs(M.H(e.p[0], e.p[1]) - H0(e.p[0], e.p[1])) < 5.1);
 });

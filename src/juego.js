@@ -63,6 +63,7 @@ export function creaJuego(x) {
 
   // ------------------------------------------------------------ ventanas
   function panel(titulo, sub, filas) {
+    document.exitPointerLock?.();
     $('pt').textContent = titulo; $('ps').textContent = sub || ''; const l = $('pl'); l.textContent = '';
     for (const f of filas.filter(Boolean)) {
       const fila = document.createElement('div'); fila.className = 'fila';

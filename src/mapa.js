@@ -52,5 +52,5 @@ export function creaMapa({ M, W, p, gps, net, PLACES, alIr, mundo, iconos, salta
   $('bmClose').onclick = () => cierra(); $('bmGo').onclick = () => { cierra(); alIr(); }; $('bmDel').onclick = () => { gps.quita(); info(); pide(); };
   for (const q of PLACES) { const b = document.createElement('button'); b.textContent = q[0]; b.onclick = () => { elige(q[1], q[2], q[0]); encuadra(); pide(); }; $('places').append(b); }
   function cierra() { $('bigmap').classList.add('hide'); }
-  return { abre() { if (abierto()) return cierra(); $('bigmap').classList.remove('hide'); mide(); encuadra(); info(); dibuja(); }, cierra, dibuja: pide, elige, v };
+  return { abre() { if (abierto()) return cierra(); document.exitPointerLock?.(); $('bigmap').classList.remove('hide'); mide(); encuadra(); info(); dibuja(); }, cierra, dibuja: pide, elige, v };
 }

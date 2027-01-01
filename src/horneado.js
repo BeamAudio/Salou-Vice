@@ -31,18 +31,25 @@ THREE.ShaderChunk.aomap_fragment += `
     reflectedLight.directDiffuse *= 1.0 - uMojado*(.12+.18*cielo); reflectedLight.indirectDiffuse *= 1.0 - uMojado*(.12+.18*cielo);
     if(cielo>0.){
       vec2 cq = (mP.xz-uCharcoO.xy)/uCharcoO.z; float sitio = uCharcoO.w*texture2D(uCharco,cq).r*step(0.,min(cq.x,cq.y))*step(max(cq.x,cq.y),1.);
-      float charco = smoothstep(.30,.55,sitio*(.55+.9*mjN(mP.xz*.9)))*uMojado*cielo, lejos = 1.0-smoothstep(12.,38.,length(vViewPosition));
-      vec2 onda = charco>0. && lejos>0. ? mjOnda(mP.xz)*lejos : vec2(0.);
-      vec3 V = normalize(mP-cameraPosition), Nw = normalize(vec3(onda.x*.22,1.,onda.y*.22)), rf = reflect(V,Nw);
+      // la forma del charco: orilla irregular a dos escalas, cerco de humedad alrededor y lamina de agua de borde nitido
+      float forma = sitio*(.45+.7*mjN(mP.xz*.8)+.4*mjN(mP.xz*2.9)) * uMojado*cielo, aa = fwidth(forma)+.004;
+      float cerco = smoothstep(.16,.34,forma), charco = smoothstep(.36-aa,.40+aa,forma), lejos = 1.0-smoothstep(12.,38.,length(vViewPosition));
+      vec2 onda = charco>0. && lejos>0. && uMojado>.8 ? mjOnda(mP.xz)*lejos*.6 : vec2(0.);
+      vec3 V = normalize(mP-cameraPosition), Nw = normalize(vec3(onda.x*.2,1.,onda.y*.2)), rf = reflect(V,Nw);
       float fr = .03+.97*pow(1.0-max(dot(-V,Nw),0.),4.);
-      // lo que se refleja: el cielo arriba y, a ras de horizonte, la silueta oscura de las fachadas
 #ifdef USE_FOG
       vec3 cieloR = fogColor;
 #else
       vec3 cieloR = vec3(.45,.5,.58);
 #endif
-      vec3 ref = cieloR*mix(.45, 1.25, smoothstep(.04,.45,rf.y))*(.85+.3*mjN(rf.xz/max(rf.y,.15)*2.));
-      float k = fr*(.07*uMojado*cielo + .65*charco);
+      // el asfalto del cerco y del fondo se oscurece; el agua devuelve cielo (mas azul arriba), tejados a ras y las farolas
+      float oscuro = 1.0 - .30*cerco - .30*charco; reflectedLight.directDiffuse *= oscuro; reflectedLight.indirectDiffuse *= oscuro;
+      float alto = clamp(rf.y,0.,1.), linea = .10+.22*mjN(vec2(atan(rf.z,rf.x)*9.,3.));
+      vec3 cielito = cieloR*mix(vec3(1.15), vec3(.62,.78,1.18), smoothstep(.1,.8,alto));
+      vec3 ref = mix(cieloR*vec3(.34,.31,.29), cielito, smoothstep(linea-.02,linea+.02,alto));
+      if(uFarolasO.w>0. && charco>0.){ vec2 gq = (mP.xz + rf.xz/max(rf.y,.18)*4.5 - uFarolasO.xy)/uFarolasO.z; float g = texture2D(uFarolas,gq).r;
+        ref += vec3(1.0,.72,.38)*g*g*uFarolasO.w*3.0; }
+      float k = fr*.06*uMojado*cielo + charco*clamp(.16+fr*1.1,0.,.92);
       reflectedLight.directDiffuse *= 1.0-k; reflectedLight.indirectDiffuse *= 1.0-k;
       totalEmissiveRadiance += ref*(k + charco*(abs(onda.x)+abs(onda.y))*.10);
     }

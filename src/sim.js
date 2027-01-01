@@ -397,13 +397,13 @@ export class Sim {
     const M = meta(v.type); v.mesh.geometry = geoVeh(v.type, v.color, 0, undefined, false); v.giro = 0;
     v.sueltas = ejes(v.type).map(([x, z, esp, del]) => { const w = new THREE.Mesh(pieza('r_' + v.type), this.W.m.car); w.position.set(x, M.r, z); w.scale.x = esp ? -1 : 1; w.rotation.order = 'YXZ'; w.castShadow = true; w.userData.del = del && !esMoto(v.type); v.mesh.add(w); return w; });
   }
-  teleport(x, z) {
-    if (this.p.veh) this.exit(true);
+  teleport(x, z, conCoche) {
+    const lleva = conCoche && this.p.veh && this.p.mode === 'car'; if (this.p.veh && !lleva) this.exit(true);
     const r = this.M.nearRoad(x, z, 250, e => e.cls >= 2 && e.cls <= 7 || e.cls === 11);
     const p = this.p;
-    if (r) { const o = r.e.cls === 11 ? 0 : r.e.hw + (r.e.eje ? 2.5 : 1); p.x = r.x - r.dz * o; p.z = r.z + r.dx * o; p.h = Math.atan2(r.dx, r.dz); if (this.M.inBuilding(p.x, p.z) >= 0) { p.x = r.x; p.z = r.z; } }
+    if (r) { const o = r.e.cls === 11 ? 0 : lleva ? r.e.hw * .45 : r.e.hw + (r.e.eje ? 2.5 : 1); p.x = r.x - r.dz * o; p.z = r.z + r.dx * o; p.h = Math.atan2(r.dx, r.dz); if (this.M.inBuilding(p.x, p.z) >= 0) { p.x = r.x; p.z = r.z; } }
     else { p.x = x; p.z = z; }
-    p.y = this.W.groundY(p.x, p.z); p.vy = 0; this.started = false;
+    p.y = this.W.groundY(p.x, p.z); p.vy = 0; this.started = false; if (lleva) { p.vx = p.vz = p.v = 0; p.veh.mesh.position.set(p.x, p.y, p.z); }
     for (const c of this.traffic) c.dead = true; this.peds.length = 0;
     this.cocheCerca();
   }

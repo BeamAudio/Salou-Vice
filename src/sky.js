@@ -31,29 +31,33 @@ export function createSky(scene, renderer) {
   // textura pequena (azimut x altura) que se rehace por franjas: cuesta muy poco y se ve con volumen
   // se pinta por franjas en una tercera textura con el MISMO instante para todas, y el cielo funde de la anterior a la ultima:
   // asi no hay costuras ni saltos, que era lo que se veia moverse mal
-  const NW = 768, NH = 256, NF = 24, nubes = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(NW, NH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
-  const uCicloT = { value: 0 };
-  const nubesMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { sun: U.sun, sunCol: U.sunCol, hor: U.hor, zen: U.zen, night: U.night, t: uCicloT, uNubes: CLIMA.uNubes, uViento: CLIMA.uViento },
+  const NW = 640, NH = 224, NF = 24, nubes = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(NW, NH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
+  const uCicloT = { value: 0 }, uDeriva = { value: new THREE.Vector2(13, 7) }; let tAntes = 0;
+  const deriva = t => { const dt = Math.max(0, Math.min(2, t - tAntes)), v = CLIMA.uViento.value, vel = .006 + Math.min(1, v.x) * .012; tAntes = t; uDeriva.value.x += v.y * vel * dt; uDeriva.value.y += v.z * vel * dt; };
+  const nubesMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { sun: U.sun, sunCol: U.sunCol, hor: U.hor, zen: U.zen, night: U.night, t: uCicloT, uDeriva, uNubes: CLIMA.uNubes },
     vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
-    fragmentShader: `uniform vec3 sun,sunCol,hor,zen,uViento; uniform float night,t,uNubes; varying vec2 u;
+    fragmentShader: `uniform vec3 sun,sunCol,hor,zen; uniform float night,t,uNubes; uniform vec2 uDeriva; varying vec2 u;
     float h(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
     float n(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
     float forma(vec3 p, int o){ float s=0., a=.55; for(int i=0;i<5;i++){ if(i>=o) break; float v=n(p); s+=a*(i>1?1.-abs(v*2.-1.):v); p=p*2.31+vec3(3.1,1.7,5.3); a*=.5; } return s; }
     // densidad en un punto de la capa: base plana, cima redondeada
-    float dens(vec3 p, int o){ float alt=clamp((p.y-1.)/.62,0.,1.); vec3 q=p*vec3(1.15,1.5,1.15)+vec3(uViento.y,0.,uViento.z)*t*(.004+uViento.x*.02);
-      float gr=n(q*.42+7.), f=forma(q,o); float corte=.90-.52*uNubes-.28*(gr-.5);
-      return clamp((f-corte)*4.5,0.,1.)*smoothstep(0.,.12,alt)*smoothstep(1.,.35,alt-(gr-.5)*.5); }
+    float dens(vec3 p, int o){ float alt=clamp((p.y-1.)/.62,0.,1.); vec2 xz=p.xz+uDeriva;
+      float mapa=n(vec3(xz*.55,t*.004))*.68+n(vec3(xz*1.35+9.,t*.006))*.32; float hay=smoothstep(.80-.55*uNubes,.98-.5*uNubes,mapa);
+      if(hay<=0.) return 0.;
+      float cima=.25+.75*hay; float perfil=smoothstep(0.,.09,alt)*smoothstep(cima,cima*.45,alt);
+      float bultos=forma(vec3(xz.x,p.y+t*.0025,xz.y)*vec3(3.1,3.6,3.1),o);
+      return clamp((hay*perfil*1.7-(1.-bultos)*.85)*2.4,0.,1.); }
     void main(){
       float az=(u.x-.5)*6.2831853, y=max(u.y*u.y,.012); vec3 d=normalize(vec3(cos(az)*sqrt(1.-y*y), y, sin(az)*sqrt(1.-y*y)));
-      float t0=1./d.y, t1=min(1.62/d.y, t0+3.5), paso=(t1-t0)/22., s=t0+paso*h(vec3(gl_FragCoord.xy,1.));
+      float t0=1./d.y, t1=min(1.62/d.y, t0+3.5), paso=(t1-t0)/24., s=t0+paso*(.25+.5*h(vec3(gl_FragCoord.xy,1.)));
       vec3 luz=normalize(vec3(sun.x, max(sun.y,.12), sun.z)); float cara=pow(max(dot(d,sun),0.),6.);
       vec3 alta=sunCol*.55+vec3(.62,.64,.68), baja=mix(zen,hor,.55)*.62+vec3(.06,.07,.10);
       vec3 col=vec3(0.); float a=0.;
-      for(int i=0;i<22;i++){ vec3 p=d*s; float r=dens(p,5);
+      for(int i=0;i<24;i++){ vec3 p=d*s; float r=dens(p,5);
         if(r>.01){ float tapa=0.; for(int k=1;k<=3;k++) tapa+=dens(p+luz*.09*float(k*k)*.6,3); float L=exp(-tapa*1.7), alt=clamp((p.y-1.)/.62,0.,1.);
           vec3 c=mix(baja*(.75+.5*alt), alta, L) + sunCol*cara*exp(-tapa*.6)*.9;
           c=mix(c, vec3(.30,.33,.39), smoothstep(.55,1.,uNubes)*.75)*(1.-night*.85);
-          float q=1.-exp(-r*paso*9.); col+=c*q*(1.-a); a+=q*(1.-a); if(a>.97) break; }
+          float q=1.-exp(-r*paso*11.); col+=c*q*(1.-a); a+=q*(1.-a); if(a>.97) break; }
         s+=paso; }
       // lejos, las nubes se funden con la calima del horizonte
       float lejos=exp(-y*13.); col=mix(col, hor*a, lejos*.8); a*=1.-lejos*.25;
@@ -66,9 +70,10 @@ export function createSky(scene, renderer) {
   }
   function pintaNubes() {
     const antes = renderer.getRenderTarget(), tono = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
-    if (!hechas) { uCicloT.value = U.t.value; for (const rt of nubes) franjaEn(rt, -1); hechas = true; uCicloT.value = U.t.value; }
-    else {
-      if (franja === 0) uCicloT.value = U.t.value; // todas las franjas de una vuelta, del mismo instante
+    // sin pintado inicial de golpe (era un paron): las nubes van apareciendo franja a franja
+    if (!hechas) { tAntes = U.t.value; for (const rt of nubes) { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); } hechas = true; }
+    {
+      if (franja === 0) { uCicloT.value = U.t.value; deriva(U.t.value); } // todas las franjas de una vuelta, del mismo instante
       franjaEn(nubes[(ciclo + 2) % 3], franja);
       if (++franja >= NF) { franja = 0; ciclo = (ciclo + 1) % 3; }
     }
