@@ -14,7 +14,6 @@ import { creaCharcos } from './charcos.js';
 import { creaFarolas } from './farolas.js';
 import { creaRadares } from './radares.js';
 import { creaCanis } from './canis.js';
-import { creaVoces } from './voces.js';
 import { precalienta } from './precalienta.js';
 import { creaResolucion, topePixeles, graficaModesta } from './core/resolucion.js';
 import * as THREE from 'three';
@@ -72,7 +71,6 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25, 6000);
 const env = createSky(scene, renderer), post = createPost(renderer);
 let charcos = null, farolas = null, radares = null, canis = null;
-const voces = creaVoces({ activas: () => store.get('sv_voces') !== '0', ac: () => ac });
 const sun = env.sun, sunDir = env.sunDir;
 window.SV_TEX = [MINIMO ? 384 : 512, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
 
@@ -183,8 +181,6 @@ const HOURS = [['automática', null], ['mediodía', 13], ['atardecer', 19.1], ['
 let tod = +(store.get('sv_tod') || 0);
 const setTod = i => { tod = i; store.set('sv_tod', i); $('tod').textContent = 'Hora: ' + HOURS[i][0]; };
 $('clima').addEventListener('click', () => { const t = (tiempo ||= creaTiempo(scene, M)); t.modo = (t.modo + 1) % MODOS.length; $('clima').textContent = 'Tiempo: ' + MODOS[t.modo][0]; });
-const bVoz = document.createElement('button'); bVoz.type = 'button'; bVoz.id = 'voz'; const ponVoz = () => { bVoz.textContent = 'Voces: ' + (store.get('sv_voces') === '0' ? 'no' : 'sí'); };
-$('tod').after(bVoz); bVoz.addEventListener('click', () => { store.set('sv_voces', store.get('sv_voces') === '0' ? '1' : '0'); ponVoz(); globalThis.speechSynthesis?.cancel(); }); ponVoz();
 $('tod').addEventListener('click', () => setTod((tod + 1) % HOURS.length));
 setTod(tod % HOURS.length);
 const PHRASES = ['¡Hola!', 'Sígueme', '¡Carrera!', 'Vamos a la playa', 'Nos vemos en el puerto', '¡Ups, perdón!'];
@@ -398,7 +394,7 @@ function minimap(peers) {
   // policia: coches (cuadrado que parpadea azul) y agentes a pie; y los radares avisados
   { const azul = performance.now() % 600 < 300 ? '#1d4fd8' : '#39a0ff'; mg.strokeStyle = '#fff'; mg.lineWidth = 1.5 / k;
     // las patrullas a menos de 900 m se ven siempre: las de fuera del radar, en su borde y mas pequenas
-    for (const c of juego.patrullas || []) { let dx = c.x - p.x, dz = c.z - p.z; const d = Math.hypot(dx, dz); if (d > 900) continue; const fuera = d > R * .88, l = fuera ? 5 / k : 7 / k; if (fuera) { dx *= R * .88 / d; dz *= R * .88 / d; }
+    for (const c of juego.policiaMapa || []) { let dx = c.x - p.x, dz = c.z - p.z; const d = Math.hypot(dx, dz); if (d > 900) continue; const fuera = d > R * .88, l = fuera ? 5 / k : 7 / k; if (fuera) { dx *= R * .88 / d; dz *= R * .88 / d; }
       mg.fillStyle = azul; mg.lineWidth = 2 / k; mg.fillRect(p.x + dx - l, p.z + dz - l, 2 * l, 2 * l); mg.strokeRect(p.x + dx - l, p.z + dz - l, 2 * l, 2 * l); }
     for (const a of juego.agentes || []) { mg.fillStyle = '#1d4fd8'; mg.beginPath(); mg.arc(a.x, a.z, 3.5 / k, 0, 7); mg.fill(); mg.stroke(); }
     for (const r of radares?.avisados() || []) { if (Math.abs(r.x - p.x) > R * 1.5 || Math.abs(r.z - p.z) > R * 1.5) continue; mg.fillStyle = '#e8342b'; mg.beginPath(); mg.arc(r.x, r.z, 7 / k, 0, 7); mg.fill(); mg.stroke(); mg.fillStyle = '#fff'; mg.fillRect(r.x - 3.5 / k, r.z - 2 / k, 7 / k, 4.5 / k); mg.fillStyle = '#111'; mg.beginPath(); mg.arc(r.x, r.z + .2 / k, 1.6 / k, 0, 7); mg.fill(); } }
@@ -418,7 +414,7 @@ const salta = (x, z) => {
   if (juego.estrellas > 0) return toast('Con la policía detrás no puedes teletransportarte'), false;
   sim.teleport(x, z, true); W.update(p.x, p.z, 9); toast('Has llegado'); // busca la calle; si vas en coche, te lo llevas
 };
-const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => { juego.mapaMundo(g, m); for (const c of juego.patrullas || []) { g.fillStyle = '#1d4fd8'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.fillRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); g.strokeRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); } for (const r of radares?.avisados() || []) { g.fillStyle = '#e8342b'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.beginPath(); g.arc(r.x, r.z, 7 / m, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(r.x - 3.5 / m, r.z - 2.2 / m, 7 / m, 4.4 / m); } }, iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
+const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => { juego.mapaMundo(g, m); for (const c of juego.policiaMapa || []) { g.fillStyle = '#1d4fd8'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.fillRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); g.strokeRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); } for (const r of radares?.avisados() || []) { g.fillStyle = '#e8342b'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.beginPath(); g.arc(r.x, r.z, 7 / m, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(r.x - 3.5 / m, r.z - 2.2 / m, 7 / m, 4.4 / m); } }, iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
 const toggleMap = () => mapa.abre();
 $('gpsX').addEventListener('click', () => { gps.quita(); $('gps').classList.add('hide'); });
 let guiaT = 0;
@@ -577,7 +573,7 @@ function quadro(now) {
   let real = null; if (playing && !ride && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
   sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
   p.armado = p.mode === 'foot' && armas.actual !== 'manos'; p.arma = p.mode === 'foot' ? armas.actual : '';
-  (chatter || (chatter = createChatter(camera, $('chatter'), voces))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: tiempo?.lluvia > .3, playa: !!M.playa(p.x, p.z) });
+  (chatter || (chatter = createChatter(camera, $('chatter')))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: tiempo?.lluvia > .3, playa: !!M.playa(p.x, p.z) });
   { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
   if (p.veh && p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart') p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;
   cameraStep(dt); if (window.__foto) { const f = window.__foto; camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); if (camera.fov !== f[6]) { camera.fov = f[6]; camera.updateProjectionMatrix(); } }

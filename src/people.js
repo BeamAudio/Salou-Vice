@@ -148,7 +148,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
   place(k, b, T, inst, x, y, z, color) {
     const m = this.acc[k], D = this.data, s = this.cur + b * 12, j = T.K.joints[b];
     this.m2.set(D[s], D[s + 1], D[s + 2], D[s + 3], D[s + 4], D[s + 5], D[s + 6], D[s + 7], D[s + 8], D[s + 9], D[s + 10], D[s + 11], 0, 0, 0, 1);
-    this.m3.multiplyMatrices(inst, this.m2).multiply(this.m2.makeTranslation(x, j[1] + y, j[2] + z)); m.setMatrixAt(m.count, this.m3); m.setColorAt(m.count++, _c.set(color));
+    this.m3.multiplyMatrices(inst, this.m2).multiply(this.m2.makeTranslation((b === this.bi.R_Hand || b === this.bi.L_Hand ? j[0] : 0) + x, j[1] + y, j[2] + z)); m.setMatrixAt(m.count, this.m3); m.setColorAt(m.count++, _c.set(color));
   }
   // v en m/s; aim: apunta con el brazo derecho
   add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null, movil = false, arma = '') {
@@ -162,6 +162,11 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       if (w > 0 && r > 0) this.mix(D, o, K.anim, f(C.run, ph), w * r, first);
     }
     const i = this.bi; if (aim && !fallen) this.turn(K, D, o, [i.R_UpperArm, i.R_Forearm, i.R_Hand], i.R_UpperArm, new THREE.Euler(-1.35, .1, 0));
+    if (aim && !fallen && (arma === 'pistola' || arma === 'escopeta')) { // la otra mano acompaña: dos manos al arma
+      const s = Math.sign(K.joints[i.R_Hand][0]) || 1;
+      this.turn(K, D, o, [i.L_UpperArm, i.L_Forearm, i.L_Hand], i.L_UpperArm, new THREE.Euler(-1.2, s * (arma === 'escopeta' ? .45 : .55), 0));
+      this.turn(K, D, o, [i.L_Forearm, i.L_Hand], i.L_Forearm, new THREE.Euler(arma === 'escopeta' ? -.15 : -.3, s * .25, 0));
+    }
     if (movil && !fallen) { // codo doblado y mano a la oreja
       const E = (x, y, z) => new THREE.Euler(x, y, z);
       this.turn(K, D, o, [i.R_UpperArm, i.R_Forearm, i.R_Hand], i.R_UpperArm, E(-.5, 0, -.35));

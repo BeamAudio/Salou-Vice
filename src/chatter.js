@@ -25,14 +25,14 @@ const CHARLAS = [
   ['Tu primo vive en Vilafortuny, ¿no?', 'En Cambrils. Casi.'], ['¿Cenamos en el puerto?', 'Si invitas tú.'], ['On va à la plage ?', 'Encore ?'], ['Has visto al de las trenzas?', 'Siempre corriendo, sí.'],
 ];
 const una = l => l[Math.random() * l.length | 0];
-export function createChatter(camera, el, voces) {
+export function createChatter(camera, el) {
   const voz = document.createElement('div'); voz.className = 'say voz'; el.appendChild(voz); let quien = null, hasta = 0;
   const pool = [...Array(3)].map(() => { const d = document.createElement('div'); d.className = 'say'; d.dir = 'auto'; el.appendChild(d); return { d, ped: null, t: 0 }; });
   let wait = 1;
   const v = camera.position.clone();
   return {
     // una frase de alguien concreto (policia): globo propio sobre su cabeza
-    dice(q, texto, s = 4) { quien = q; hasta = s; voz.textContent = texto; voces?.di(texto, 4, 3, true); },
+    dice(q, texto, s = 4) { quien = q; hasta = s; voz.textContent = texto; },
     update(dt, peds, p, ground, ctx = {}) {
       wait -= dt;
       if (quien) { if ((hasta -= dt) <= 0) { quien = null; voz.style.display = 'none'; } else { v.set(quien.x, ground(quien) + 2.15, quien.z).project(camera); const si = v.z < 1 && Math.abs(v.x) < .95 && Math.abs(v.y) < .95; voz.style.display = si ? 'block' : 'none'; if (si) voz.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(-50%,-100%)`; } }
@@ -50,7 +50,7 @@ export function createChatter(camera, el, voces) {
         b.x = (v.x + 1) / 2 * innerWidth; b.y = (1 - v.y) / 2 * innerHeight; // sin globos cortados ni encima de otros
         const seen = v.z < 1 && Math.abs(v.x) < .8 && Math.abs(v.y) < .95 && !pool.some(o => o !== b && o.ped && o.d.style.display === 'block' && Math.abs(o.x - b.x) < 190 && Math.abs(o.y - b.y) < 40);
         b.d.style.display = seen ? 'block' : 'none';
-        if (seen && b.dicho !== b.d.textContent) { b.dicho = b.d.textContent; voces?.di(b.dicho, Math.hypot(c.x - p.x, c.z - p.z), c.look || 0); }
+
         if (seen) b.d.style.transform = `translate(${b.x}px,${b.y}px) translate(-50%,-100%)`;
       }
     }
