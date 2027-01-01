@@ -14,7 +14,22 @@ function noise(g, w, h, amt) {
 }
 // fotos incrustadas (CC0: Poly Haven, ambientCG)
 const IMGS = () => IMGS.d || (IMGS.d = JSON.parse(document.getElementById('texs').textContent));
-const load = n => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.src = 'data:image/webp;base64,' + b64(IMGS()[n]); });
+// pavimentos dibujados como los de Salou: losa cuadrada clara en las aceras y baldosa ocre y crema en los paseos
+const LOSAS = { pave: { n: 8, tonos: ['#b9b2a6', '#b4ada1', '#bdb6aa', '#aea79c'], junta: '#827c73', taco: true }, prom: { n: 6, tonos: ['#c9a47e', '#d8c6a4'], junta: '#8d7a63', damero: true } };
+const dibujadas = {};
+function losas(n) {
+  if (dibujadas[n]) return dibujadas[n];
+  const S = 512, o = LOSAS[n], [c, g] = cv(S), p = S / o.n;
+  g.fillStyle = o.junta; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < o.n; i++) for (let j = 0; j < o.n; j++) {
+    g.fillStyle = o.damero ? o.tonos[(i + j) % 2] : o.tonos[rnd() * o.tonos.length | 0]; g.fillRect(i * p + 1, j * p + 1, p - 2, p - 2);
+    // panot: cuatro pastillas por losa
+    if (o.taco) for (const a of [0, 1]) for (const b of [0, 1]) { g.strokeStyle = 'rgba(90,84,76,.38)'; g.lineWidth = 2; g.strokeRect(i * p + 6 + a * (p / 2 - 5), j * p + 6 + b * (p / 2 - 5), p / 2 - 11, p / 2 - 11); }
+  }
+  noise(g, S, S, 22);
+  return dibujadas[n] = c;
+}
+const load = n => LOSAS[n] ? Promise.resolve(losas(n)) : new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.src = 'data:image/webp;base64,' + b64(IMGS()[n]); });
 export function photo(n, aniso = 8) {
   const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
   load(n).then(im => { t.image = im; t.needsUpdate = true; }); return t;

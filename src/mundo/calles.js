@@ -190,6 +190,11 @@ export const CALLES = {
       if (t < s0 || t < 3 || t > e.len - 3) continue; const v = hash(t * 1.91 + e.i * 5.3 + side), p = M.at(e, t), pk = side > 0 ? pw : 0, P = o => [p.x + p.mx * side * o, p.z + p.mz * side * o], ry = Math.atan2(p.mz * side, -p.mx * side);
       const pon = (n, o, yy, a) => { const [x, z] = P(o); const l = n === 'moto' || n === 'bici'; if (M.inBuilding(x, z) >= 0 || M.insideRoad(x, z, e, .3) || G.evita.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + (l ? 1.6 : 0))) return; put(n, x, M.H(x, z) + yy, z, a); for (const d of l ? [-1.1, 0, 1.1] : [0]) G.sol.push([x + p.dx * d, z + p.dz * d, l ? .55 : n === 'bin' || n === 'charge' ? .25 : .08]); };
       if (Math.min(t, e.len - t) < 13) { if (v < .55) for (const d of [-1.7, 0, 1.7]) { const q = M.at(e, t + d), o = hw + pk + .38, x = q.x + q.mx * side * o, z = q.z + q.mz * side * o; if (M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, .3)) { put('bollard', x, M.H(x, z) + .2, z); G.sol.push([x, z, .08]); } } }
+      // antes del cruce: a veces una valla que guia a los peatones al paso, y su senal
+      if (Math.min(t, e.len - t) >= 13 && Math.min(t, e.len - t) < 24 && e.len > 40) {
+        if (v > .62 && c < 6) for (const d of [-2, 0, 2]) { const q = M.at(e, t + d), o = hw + pk + .34, x = q.x + q.mx * side * o, z = q.z + q.mz * side * o; if (M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, .3)) { put('valla', x, M.H(x, z) + .2, z, Math.atan2(q.mx * side, q.mz * side)); for (const k of [-.7, 0, .7]) G.sol.push([x + q.dx * k, z + q.dz * k, .18]); } }
+        else if (v > .525) pon('senpaso', hw + pk + .4, .2, Math.atan2(-p.dx * side, -p.dz * side));
+      }
       else if (v < .22) pon('bin', hw + pk + .55, .2, ry - Math.PI / 2); else if (v < .29) pon('noapar', hw + pk + .45, .2, Math.atan2(-p.dx * side, -p.dz * side)); else if (v < .34 && c < 6) pon('charge', hw + pk + .6, .2, ry - Math.PI / 2); else if (v < .38 && c < 6) pon('buzon', hw + pk + .55, .2, ry - Math.PI / 2); else if (v < .425) pon('armario', hw + pk + .72, .2, ry + Math.PI / 2); else if (v < .465 && c < 6) pon('biciaparc', hw + pk + .65, .2, ry); else if (v < .51 && c < 6) pon('maceta', hw + pk + .62, .2, ry);
     }
     // placas con el nombre de la calle junto a los cruces

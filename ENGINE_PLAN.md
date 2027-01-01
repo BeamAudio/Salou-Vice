@@ -37,3 +37,15 @@ passes the same tests.
 | Frame rate on real devices is unknown | the meter is step 2 |
 | The file keeps growing | a size limit checked by the tests |
 | Public relay multiplayer cannot stop cheating | accepted unless you later run a server |
+
+## New engine preview (`src/motor/`, published at `/motor/`)
+
+Separate from the game: raw WebGPU, loose asset files, world geometry built in a worker.
+Per frame: compute culling and level-of-detail selection, two shadow cascades, HDR scene with 4x MSAA,
+screen-space contact occlusion, filmic tone mapping. Far plants are octahedral impostors baked at load.
+
+Rebuild assets: `python3 -I tools/motor/bajar.py <cache> motor/datos`, then
+`node tools/motor/hornear.mjs <cache> motor/datos` and `node tools/motor/calle.mjs motor/datos/calle.json`.
+Build the page: `npm run motor`.
+
+Not there yet: player, vehicles, traffic, people, police, transit, interiors, collisions, streaming, palms.
