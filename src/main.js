@@ -122,8 +122,8 @@ function setQuality(q, manual) {
   if (touch) q = Math.min(q, 2);
   quality = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { store.set('sv_q2', q); resol.reinicia(); store.set('sv_esc', 0); }
   sim.bajo = q === 0; // en bajos, ningun coche ajeno con el modelo completo (40.000 triangulos cada uno)
-  W.R = [1, 2, 3][b]; sim.maxCars = MINIMO ? [6, 14, 24][b] : touch ? [9, 16, 26][b] : [16, 26, 34][b]; sim.maxPeds = MINIMO ? [10, 20, 36][b] : touch ? [14, 24, 44][b] : [24, 45, 64][b];
-  if (!touch && b === 2) { sim.maxCars = 56; sim.maxPeds = 130; } // ordenador: la ciudad mas llena
+  W.R = [1, 2, 3][b]; // la vida de la calle no depende de la calidad grafica, solo del tipo de aparato
+  sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 130;
     sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
   const caja = ultra ? 72 : q === 2 ? 42 : 34, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1024 : 2048, 2048][b];

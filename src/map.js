@@ -146,10 +146,23 @@ export function loadMap(b64, X = {}) {
   };
   M.nearRoad = (x, z, max, filter) => {
     let best = null, bd = max;
-    const r = Math.ceil(max / 32), ci = Math.floor(x / 32), cj = Math.floor(z / 32);
-    for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) {
-      const l = rg.get(key(i, j)); if (!l) continue;
-      for (const s of l) { if (filter && !filter(s.e)) continue; const d = segD(x, z, s); if (d < bd) { bd = d; best = s; } }
+    // cada tramo esta apuntado en todas las celdas que toca su caja con 8 m de margen: basta mirar las celdas que alcanza
+    // el circulo de busqueda (de 1 a 4 para las consultas cortas, no 9), y primero la propia para acortar el radio pronto
+    const mira = (i, j) => {
+      const l = rg.get(key(i, j)); if (!l) return;
+      for (let n = 0; n < l.length; n++) {
+        const s = l[n], dx = s.bx - s.ax, dz = s.bz - s.az;
+        let t = ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1e-6); t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ux = x - s.ax - dx * t, uz = z - s.az - dz * t;
+        if (ux * ux + uz * uz < bd * bd && (!filter || filter(s.e))) { bd = Math.sqrt(ux * ux + uz * uz); best = s; }
+      }
+    };
+    const ci = Math.floor(x / 32), cj = Math.floor(z / 32); mira(ci, cj);
+    const i0 = Math.floor((x - bd) / 32), i1 = Math.floor((x + bd) / 32), j0 = Math.floor((z - bd) / 32), j1 = Math.floor((z + bd) / 32);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      if (i === ci && j === cj) continue;
+      const fx = Math.max(i * 32 - x, 0, x - i * 32 - 32), fz = Math.max(j * 32 - z, 0, z - j * 32 - 32);
+      if (fx * fx + fz * fz < bd * bd) mira(i, j);
     }
     if (!best) return null;
     const dx = best.bx - best.ax, dz = best.bz - best.az, l2 = dx * dx + dz * dz || 1e-6;

@@ -168,7 +168,8 @@ export function creaCiudadLejana(scene, M, U) {
     mallas,
     // cerca: los trozos con detalle que ya estan cargados; radio en trozos
     paso(cx, cz, radio, cerca, aire) {
-      const tapa = k => !aire && cerca.has(k), porVez = aire ? 6 : 2;
+      // la de lejos solo se quita cuando la de cerca ya se ve: recien construida llega vacia y sube a trozos
+      const tapa = k => { const ch = !aire && cerca.get(k); return !!ch && !(ch.cola && !ch.viejo); }, porVez = aire ? 6 : 2;
       if (aire && !base && U.uHay.value) scene.add(base = suelo());
       if (base) base.visible = aire;
       fotos(cx, cz, aire);
@@ -176,7 +177,7 @@ export function creaCiudadLejana(scene, M, U) {
       // construye antes de quitar la otra, asi no queda ningun hueco
       let hechos = 0;
       for (let d = 0; d <= radio && hechos < porVez; d++) for (let i = -d; i <= d; i++) for (let j = -d; j <= d; j += Math.abs(i) === d ? 1 : 2 * d || 1) {
-        const a = cx + i, b = cz + j, k = key(a, b), L = grupos.get(k); if (!L || tapa(k) || hechos >= porVez) continue;
+        const a = cx + i, b = cz + j, k = key(a, b), L = grupos.get(k); if (!L || hechos >= porVez) continue; // tambien bajo las de cerca (ocultas): listas para cuando aquellas se vayan
         const q = mallas.get(k), simple = d > (q && !q.simple ? 4 : 3); // con holgura, para no rehacer en la frontera
         if (q && q.simple === simple) continue;
         const m = construye(L, simple); if (q?.m) { scene.remove(q.m); q.m.geometry.dispose(); }

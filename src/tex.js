@@ -144,7 +144,9 @@ export function rotulos(l, px = 64) {
       else if (sty === 4 && t.h > 14) { g.strokeStyle = fg; g.globalAlpha = .38; g.lineWidth = 1.5; g.strokeRect(3, 3, t.w - 6, t.h - 6); g.globalAlpha = 1; }
       else if (sty === 5 && t.w > 40) { g.fillStyle = fg; g.globalAlpha = .2; g.fillRect(t.w * .06, t.h * .16, t.w * .88, 2); g.fillRect(t.w * .06, t.h * .84 - 2, t.w * .88, 2); g.globalAlpha = 1; }
       g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 3; g.shadowOffsetY = 1.5; let z = t.h * (sty === 1 || sty === 2 ? .64 : .72);
-      do { g.font = (f || '700 $px sans-serif').replace('$', z.toFixed(1)); z *= .93; } while (g.measureText(s).width > t.w * .88 && z > 5);
+      // el ancho del texto crece en proporcion al cuerpo: se mide una vez y se escala (medir en bucle costaba decimas)
+      const fuente = z => (f || '700 $px sans-serif').replace('$', z.toFixed(1)); g.font = fuente(z);
+      const ancho = g.measureText(s).width; if (ancho > t.w * .88) g.font = fuente(Math.max(5, z * t.w * .88 / ancho));
       g.fillText(s, t.w / 2, t.h * .54); g.shadowBlur = 0; g.shadowOffsetY = 0;
     }
     g.restore(); uv[t.i] = [(t.x + .5) / W, 1 - (t.y + t.h - .5) / H, (t.x + t.w - .5) / W, 1 - (t.y + .5) / H];
