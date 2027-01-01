@@ -64,43 +64,138 @@ export function generaTitularEvento(tipo, d = {}) {
   const barrio = d.barrio || 'Salou';
   switch (tipo) {
     case 'hurto':
-      return { cat: 'Sucesos', txt: `Reportado un tirón en ${calle}; un sospechoso huyó a pie`, sev: 2 };
+      return {
+        cat: 'Sucesos', foto: 'sucesos', firma: 'Redacció Salou',
+        txt: `Tirón al descuido en ${calle}; un sospechoso huye a pie entre los peatones`,
+        cuerpo: `Varios viandantes presenciaron el incidente en ${calle} y dieron aviso a los servicios de emergencia mientras el presunto autor se alejaba por las calles adyacentes.`,
+        sev: 2,
+      };
     case 'pelea':
-      return { cat: 'Sucesos', txt: `Altercado y empujones entre peatones en ${calle}`, sev: 2 };
+      return {
+        cat: 'Sucesos', foto: 'sucesos', firma: 'Redacció Salou',
+        txt: `Discusión subida de tono y empujones entre peatones en ${calle}`,
+        cuerpo: `Un encontronazo en la acera de ${calle} derivó en un forcejeo ante la mirada de comerciantes y vecinos antes de que los implicados se dispersaran.`,
+        sev: 2,
+      };
     case 'vandalismo':
-      return { cat: 'Sucesos', txt: `Daños y alboroto en el mobiliario urbano junto a ${calle}`, sev: 2 };
+      return {
+        cat: 'Sucesos', foto: 'sucesos', firma: 'Crònica Local',
+        txt: `Quejas vecinales por alboroto y daños en mobiliario junto a ${calle}`,
+        cuerpo: `Los residentes de la zona de ${calle} han trasladado su malestar al consistorio por actos incívicos registrados en la vía pública.`,
+        sev: 2,
+      };
     case 'basura':
-      return { cat: 'Civismo', txt: `Vecinos denuncian basura tirada fuera de hora en ${calle}`, sev: 1 };
+      return {
+        cat: 'Civismo', foto: 'ciudad', firma: 'Redacció Salou',
+        txt: `Vecinos denuncian residuos abandonados fuera de horario en ${calle}`,
+        cuerpo: `La asociación de vecinos de ${barrio} pide mayor respeto por los horarios de recogida y más papeleras en los tramos con mayor tránsito.`,
+        sev: 1,
+      };
     case 'ruido':
-      return { cat: 'Civismo', txt: `Avisos por ruido excesivo de madrugada en ${calle}`, sev: 1 };
+      return {
+        cat: 'Civismo', foto: 'sucesos', firma: 'Crònica Local',
+        txt: `Avisos por alboroto nocturno en el entorno de ${calle}`,
+        cuerpo: `Varios pisos cercanos a ${calle} han solicitado vigilancia por gritos y música elevada a altas horas de la madrugada.`,
+        sev: 1,
+      };
     case 'exceso_vel':
-      return { cat: 'Tráfico', txt: `Detectado un vehículo a exceso de velocidad en ${calle}`, sev: 2 };
+      return {
+        cat: 'Tráfico', foto: 'trafico', firma: 'Mobilitat',
+        txt: `Conducta temeraria: un turismo circula a gran velocidad por ${calle}`,
+        cuerpo: `Peatones y conductores alertaron del paso imprudente de un vehículo por ${calle}, reabriendo el debate sobre el calmado de tráfico en el casco urbano.`,
+        sev: 2,
+      };
     case 'semaforo_rojo':
-      return { cat: 'Tráfico', txt: `Un conductor se salta un semáforo en rojo en ${calle}`, sev: 2 };
+      return {
+        cat: 'Tráfico', foto: 'trafico', firma: 'Mobilitat',
+        txt: `Un conductor ignora un semáforo en rojo en el cruce de ${calle}`,
+        cuerpo: `La maniobra obligó a frenar a otros usuarios de la vía en ${calle} sin que afortunadamente se registraran heridos.`,
+        sev: 2,
+      };
     case 'detencion':
-      return { cat: 'Policía', txt: `La Policía Local detiene a un infractor en ${calle}`, sev: 2 };
+      return {
+        cat: 'Policía', foto: 'policia', firma: 'Successos · Costa Daurada',
+        txt: `La Policía Local detiene a un infractor en ${calle}`,
+        cuerpo: `La rápida intervención de los agentes en ${calle} permitió identificar y reducir al implicado ante la expectación de los transeúntes.`,
+        sev: 2,
+      };
     case 'multa_npc':
-      return { cat: 'Policía', txt: `Sancionado un conductor imprudente durante un control en ${calle}`, sev: 1 };
+      return {
+        cat: 'Policía', foto: 'policia', firma: 'Mobilitat',
+        txt: `Sancionado un conductor imprudente durante un control en ${calle}`,
+        cuerpo: `La patrulla dio el alto al vehículo en ${calle} y tramitó la correspondiente denuncia administrativa por conducción negligente.`,
+        sev: 1,
+      };
     case 'rescate':
-      return { cat: 'Playas', txt: `Un socorrista rescata a un bañista en apuros en ${calle}`, sev: 2 };
+      return {
+        cat: 'Playas', foto: 'playa', firma: 'Costa Daurada',
+        txt: `El equipo de socorrismo rescata a un bañista en apuros en ${calle}`,
+        cuerpo: `El bañista fue asistido en la orilla de ${calle} tras verse sorprendido por la corriente; los socorristas recuerdan respetar el color de las banderas.`,
+        sev: 2,
+      };
     case 'casa_compra':
-      return { cat: 'Inmobiliaria', txt: `Cerrada la compra de un ${d.tipoPiso || 'piso'} (${d.eur || 0} €) en ${calle}`, sev: 1 };
+      return {
+        cat: 'Inmobiliaria', foto: 'inmo', firma: 'Economia Local',
+        txt: `Cerrada la compra de un ${d.tipoPiso || 'piso'} (${d.eur || 0} €) en ${calle}`,
+        cuerpo: `Las agencias locales confirman que la compraventa residencial en el entorno de ${calle} mantiene un ritmo sostenido esta temporada.`,
+        sev: 1,
+      };
     case 'casa_venta':
-      return { cat: 'Inmobiliaria', txt: `Vendido un inmueble en ${calle} por ${d.eur || 0} €`, sev: 1 };
+      return {
+        cat: 'Inmobiliaria', foto: 'inmo', firma: 'Economia Local',
+        txt: `Vendido un inmueble en ${calle} por ${d.eur || 0} €`,
+        cuerpo: `La operación refleja la evolución reciente del metro cuadrado en Salou, impulsada tanto por residentes como por segunda residencia.`,
+        sev: 1,
+      };
     case 'mercado_sube':
-      return { cat: 'Inmobiliaria', txt: `La vivienda sube un ${d.pct || 5}% en ${barrio} ante la fuerte demanda`, sev: 1 };
+      return {
+        cat: 'Inmobiliaria', foto: 'inmo', firma: 'Economia Local',
+        txt: `La vivienda sube un ${d.pct || 5}% en ${barrio} ante la fuerte demanda`,
+        cuerpo: `Los portales y fincas de ${barrio} registran menos pisos disponibles frente al aumento de visitas en las últimas jornadas.`,
+        sev: 1,
+      };
     case 'mercado_baja':
-      return { cat: 'Inmobiliaria', txt: `Los precios bajan un ${d.pct || 5}% en ${barrio} tras el ajuste del mercado`, sev: 1 };
+      return {
+        cat: 'Inmobiliaria', foto: 'inmo', firma: 'Economia Local',
+        txt: `Los precios bajan un ${d.pct || 5}% en ${barrio} tras el ajuste del mercado`,
+        cuerpo: `Los compradores encuentran mayor margen de negociación en ${barrio} tras varias semanas de estabilización de la oferta.`,
+        sev: 1,
+      };
     case 'rasca_premio':
-      return { cat: 'Sociedad', txt: `Un estanco de ${barrio} reparte un premio de ${d.eur || 50} € en un rasca`, sev: 1 };
+      return {
+        cat: 'Sociedad', foto: 'comercio', firma: 'Vida Urbana',
+        txt: `Un estanco de ${barrio} reparte un premio de ${d.eur || 50} € en un rasca`,
+        cuerpo: `Alegría entre clientes habituales y vecinos del barrio al conocerse el boleto premiado vendido esta mañana en el mostrador.`,
+        sev: 1,
+      };
     case 'barberia':
-      return { cat: 'Sociedad', txt: `Crece la demanda de cortes degradados en las barberías de ${barrio}`, sev: 0 };
+      return {
+        cat: 'Sociedad', foto: 'comercio', firma: 'Vida Urbana',
+        txt: `Aumenta la actividad en las barberías y comercios de ${barrio}`,
+        cuerpo: `Los locales de proximidad de ${barrio} destacan la buena afluencia de vecinos y visitantes a lo largo de toda la jornada.`,
+        sev: 0,
+      };
     case 'persecucion':
-      return { cat: 'Sucesos', txt: `Operativo policial en marcha cerca de ${calle}`, sev: 3 };
+      return {
+        cat: 'Sucesos', foto: 'policia', firma: 'Successos · Costa Daurada',
+        txt: `Operativo policial desplegado en el entorno de ${calle}`,
+        cuerpo: `Varias dotaciones con rotativos activados acudieron a ${calle} tras diversos avisos ciudadanos recibidos en el 112.`,
+        sev: 3,
+      };
     case 'alcalde':
-      return { cat: 'Ayuntamiento', txt: d.txt || TITULARES_ALCALDE_EXTRA[0], sev: 1 };
+      return {
+        cat: 'Ayuntamiento', foto: 'alcalde', firma: 'Política Municipal',
+        txt: d.txt || TITULARES_ALCALDE_EXTRA[0],
+        cuerpo: `Desde la Casa Consistorial se subraya que la medida busca equilibrar la vida cotidiana de los vecinos con la actividad comercial y turística.`,
+        sev: 1,
+      };
     default:
-      return { cat: 'Local', txt: d.txt || `Novedades en ${barrio}`, sev: 0 };
+      return {
+        cat: 'Local', foto: 'ciudad', firma: 'Redacció Salou',
+        txt: d.txt || `Novedades en ${barrio}`,
+        cuerpo: `La actualidad de la jornada en ${barrio} transcurre con movimiento habitual en paseos, comercios y playas.`,
+        sev: 0,
+      };
   }
 }
 
@@ -126,28 +221,39 @@ export function creaNoticias(E, { toast = () => {}, guarda = () => {}, hora = ()
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   }
 
-  function publica(cat, txt, { sev = 1, clave = '', silencio = false, enfriar = 45 } = {}, ahoraS = 0) {
+  function publica(cat, txt, { sev = 1, clave = '', silencio = true, enfriar = 45, cuerpo = '', foto = '', firma = '' } = {}, ahoraS = 0) {
     if (clave) {
       const prev = ultimos.get(clave);
       if (prev !== undefined && ahoraS - prev < enfriar) return null;
       ultimos.set(clave, ahoraS);
     }
-    const item = { cat, txt, sev, h: formateaHora(), dia: est.dia };
+    const fotoAuto = foto || ({ Sucesos: 'sucesos', Policía: 'policia', Playas: 'playa', Inmobiliaria: 'inmo', Tráfico: 'trafico', Ayuntamiento: 'alcalde', Sociedad: 'comercio' }[cat] || 'ciudad');
+    const item = { cat, txt, cuerpo: cuerpo || '', foto: fotoAuto, firma: firma || 'Redacció Salou', sev, h: formateaHora(), dia: est.dia };
     eco.noticias.unshift(item);
     if (eco.noticias.length > MAX_NOTICIAS) eco.noticias.length = MAX_NOTICIAS;
-    if (!silencio && sev >= 2) toast(`📰 ${txt}`);
+    // nunca mostrar avisos de delitos en pantalla: las noticias se leen en el periodico o se viven en la calle
     return item;
   }
 
   // portada inicial si la partida empieza sin noticias
   if (!eco.noticias.length) {
     const o = ordActual();
-    publica('Ayuntamiento', `${est.alcalde}: «${o.titular}»`, { sev: 1, silencio: true }, 0);
-    publica('Inmobiliaria', 'El mercado inmobiliario de Salou registra cambios en los barrios de playa y centro', { sev: 0, silencio: true }, 0);
+    publica('Ayuntamiento', `${est.alcalde}: «${o.titular}»`, {
+      sev: 1, silencio: true, foto: 'alcalde', firma: 'Política Municipal',
+      cuerpo: `${o.resumen} El equipo de gobierno evaluará su impacto durante las próximas jornadas en barrios residenciales y zonas de paseo.`,
+    }, 0);
+    publica('Inmobiliaria', 'El mercado inmobiliario de Salou registra cambios en los barrios de playa y centro', {
+      sev: 0, silencio: true, foto: 'inmo', firma: 'Economia Local',
+      cuerpo: 'Los pisos junto a Passeig Jaume I, Carrer de Barcelona y Cap Salou concentran el interés de compradores locales y de temporada.',
+    }, 0);
+    publica('Playas', 'Buen ambiente en Llevant y Ponent con refuerzo en los puestos de vigilancia', {
+      sev: 0, silencio: true, foto: 'playa', firma: 'Costa Daurada',
+      cuerpo: 'Las playas urbanas y calas de Cap Salou presentan condiciones favorables para el baño durante las horas centrales del día.',
+    }, 0);
   }
 
   let rel = 0;
-  function registra(tipo, datos = {}, { silencio = false, enfriar = 40 } = {}) {
+  function registra(tipo, datos = {}, { silencio = true, enfriar = 40 } = {}) {
     const info = generaTitularEvento(tipo, datos);
     if (tipo === 'hurto' || tipo === 'pelea' || tipo === 'vandalismo' || tipo === 'exceso_vel' || tipo === 'semaforo_rojo') {
       est.crimen = Math.min(100, (est.crimen || 0) + 4);
@@ -158,7 +264,7 @@ export function creaNoticias(E, { toast = () => {}, guarda = () => {}, hora = ()
     } else if (tipo === 'rescate') {
       est.aprobacion = Math.min(92, (est.aprobacion || 58) + 2);
     }
-    return publica(info.cat, info.txt, { sev: info.sev, clave: tipo + ':' + (datos.calle || ''), silencio, enfriar }, rel);
+    return publica(info.cat, info.txt, { sev: info.sev, clave: tipo + ':' + (datos.calle || ''), silencio: true, enfriar, cuerpo: info.cuerpo, foto: info.foto, firma: info.firma }, rel);
   }
 
   function cambiaOrdenanza(nuevaId) {
@@ -167,7 +273,7 @@ export function creaNoticias(E, { toast = () => {}, guarda = () => {}, hora = ()
     est.ordenanza = o.id;
     est.aprobacion = Math.max(20, Math.min(90, Math.round(55 + (rnd() - .5) * 28 - (est.crimen || 0) * .25)));
     if (rnd() < .15) est.alcalde = NOMBRES_ALCALDE[Math.floor(rnd() * NOMBRES_ALCALDE.length)];
-    publica('Ayuntamiento', `${est.alcalde} impulsa «${o.titulo}»: ${o.titular}`, { sev: 2, silencio: false }, rel);
+    publica('Ayuntamiento', `${est.alcalde} impulsa «${o.titulo}»: ${o.titular}`, { sev: 2, silencio: true, foto: 'alcalde', firma: 'Política Municipal', cuerpo: o.resumen }, rel);
     guarda();
     return o;
   }

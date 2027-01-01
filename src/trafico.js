@@ -12,9 +12,14 @@ const TIPOS = {
   taxi: { v: 1.05, T: 1.1, a: 2.5, b: 3.2 }, reparto: { v: .9, T: 1.5, a: 1.5, b: 3 }, borracho: { v: 1.1, T: .8, a: 2.6, b: 2, zigzag: 1 },
   temerario: { v: 1.42, T: .75, a: 3.8, b: 2.6, ambar: true, saltaRojo: true },
 };
-export function conductor(tipoVehiculo, hora) {
+export function conductor(tipoVehiculo, hora, zona = null) {
   const r = rnd();
-  const n = (hora >= 1 && hora < 6) && r < .07 ? 'borracho' : r > .94 ? 'temerario' : tipoVehiculo === 'van' && r < .7 ? 'reparto' : r < .5 ? 'vecino' : r < .72 ? 'turista' : r < .88 ? 'prisas' : 'taxi';
+  const noche = hora >= 22 || hora < 6;
+  const n = (hora >= 1 && hora < 6) && r < (zona?.zona ? .10 : .06) ? 'borracho'
+    : r > (noche ? .92 : .95) ? 'temerario'
+    : tipoVehiculo === 'van' && r < .78 ? 'reparto'
+    : zona?.costa > .5 && hora >= 10 && hora < 20 && r < .34 ? 'turista'
+    : r < .48 ? 'vecino' : r < .68 ? 'turista' : r < .86 ? 'prisas' : 'taxi';
   return { quien: n, ...TIPOS[n], f: .92 + rnd() * .16 };
 }
 
@@ -101,7 +106,7 @@ export function creaTrafico(M, red) {
     }
     for (const [n, tu] of turnos) { const q = tu.filter(o => !o.dead && ((fin(o) === n && o.e.len - o.s < raya(o, n) + .5) || (o.desde && o.cruzado === n && o.s < raya(o, n) + 3))); q.length ? turnos.set(n, q) : turnos.delete(n); }
     for (const c of L) {
-      c.id || (c.id = ++serie); c.sim = sim; c.con || (c.con = conductor(c.type, sim.hora ?? 13));
+      c.id || (c.id = ++serie); c.sim = sim; c.con || (c.con = c.taxi ? { quien: 'taxi', ...TIPOS.taxi, f: .95 + rnd() * .12 } : conductor(c.type, sim.hora ?? 13, sim._ultAf));
       // averiado por un golpe: parado con las luces puestas hasta que se le pase o lo recoja la grua
       if (c.averiado > 0 || c.dano > .7) { c.averiado -= dt; c.v = 0; c.stuck = 0; continue; }
       const con = c.con, fx = Math.sin(c.h), fz = Math.cos(c.h), mio = largo(c);
@@ -153,7 +158,9 @@ export function creaTrafico(M, red) {
       if (!(c.esquiva > 0)) delante(p.x, p.z, p.mode === 'car' ? 1.8 : 2, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.2 : .5);
       // quien lleva rato parado detras de alguien quieto en la calzada toca el claxon y lo rodea, si no viene nadie
       c.esquiva = Math.max(0, (c.esquiva || 0) - dt);
-      if (c.stuck > 5 && !c.esquiva && Math.hypot(c.x - p.x, c.z - p.z) < 12 && (p.mode !== 'car' || Math.abs(p.v) < .5) && !hayCerca(c.x, c.z, 30, o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 30, L)) { c.esquiva = 6; c.stuck = 0; sim.claxon?.(c); }
+      if (c.pitoCd > 0) c.pitoCd -= dt;
+      if (c.stuck > 5 && !c.esquiva && Math.hypot(c.x - p.x, c.z - p.z) < 12 && (p.mode !== 'car' || Math.abs(p.v) < .5) && !hayCerca(c.x, c.z, 30, o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 30, L)) { c.esquiva = 6; c.stuck = 0; c.pitoCd = 7; sim.claxon?.(c); sim.mente?.pasa?.('claxon', c.x, c.z, false); }
+      if (!c.pitoCd && c.stuck > 2.6 && (con.ambar || con.quien === 'taxi') && (c.motivo === 'paso' || c.motivo === 'coche') && c.type !== 'bici' && c.type !== 'patin' && Math.hypot(c.x - p.x, c.z - p.z) < 35) { c.pitoCd = 9; sim.claxon?.(c); sim.mente?.pasa?.('claxon', c.x, c.z, false); }
       if (c.tapado && c.stuck > 4 && !c.esquiva && !hayCerca(c.x, c.z, 30, o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 30, L)) { c.esquiva = 6; c.stuck = 0; }
       c.tapado = false;
       // adelantar: un bus en su parada, una bici o un coche averiado. Hace falta ver libre el carril contrario el tiempo que

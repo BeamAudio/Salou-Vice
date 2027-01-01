@@ -5,7 +5,9 @@ import { creaMotor } from './fisica/motor.js';
 import { creaPosado } from './fisica/subirse.js';
 import { creaAndante } from './fisica/paso.js';
 import { stride } from './people.js';
+import { azar } from './core/semilla.js';
 
+const rnd = () => azar.flujo('dentro')();
 const VIVOS = 14; // cuerpos fisicos a la vez: los mas cercanos
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const plano = { H: () => 0, bld: { xy: [], off: [0] }, cB: new Map(), X0: -500, Z0: -500 };
@@ -45,7 +47,7 @@ export function creaDentro(R, sala, { hora = 1, avisa = () => {}, echar = () => 
 
   const dir = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
   const camina = (g, x, z, tras = 'baila', v = 1.15) => { g.estado = 'anda'; g.meta = [x, z]; g.tras = tras; g.vel = v; g.t = 12; };
-  const hueco = () => { let mejor = null, mv = -1; for (let i = 0; i < 12; i++) { const x = pista[0] + Math.random() * (pista[2] - pista[0]), z = pista[1] + Math.random() * (pista[3] - pista[1]); if (!libre(x, z)) continue; let d = 9; for (const o of gente) if (!o.fuera) d = Math.min(d, Math.hypot(o.x - x, o.z - z)); if (d > mv) { mv = d; mejor = [x, z]; } } return mejor || [0, 0]; };
+  const hueco = () => { let mejor = null, mv = -1; for (let i = 0; i < 12; i++) { const x = pista[0] + rnd() * (pista[2] - pista[0]), z = pista[1] + rnd() * (pista[3] - pista[1]); if (!libre(x, z)) continue; let d = 9; for (const o of gente) if (!o.fuera) d = Math.min(d, Math.hypot(o.x - x, o.z - z)); if (d > mv) { mv = d; mejor = [x, z]; } } return mejor || [0, 0]; };
   const apretado = g => gente.reduce((n, o) => n + (o !== g && !o.fuera && Math.hypot(o.x - g.x, o.z - g.z) < 1.1 ? 1 : 0), 0);
 
   // que hace ahora: manda el caracter, cuanta gente hay alrededor y la sed
@@ -55,17 +57,17 @@ export function creaDentro(R, sala, { hora = 1, avisa = () => {}, echar = () => 
     const cerca = apretado(g);
     if (cerca >= 3 && g.social < .45) { const [x, z] = hueco(); camina(g, x, z); return; }
     const o = gente.find(o => o !== g && !o.fuera && !o.dj && !o.portero && (o.estado === 'baila' || o.estado === 'quieto') && Math.hypot(o.x - g.x, o.z - g.z) < 1.5);
-    if (o && Math.random() < g.social * .45) { const t = 4 + Math.random() * 8; for (const [a, b] of [[g, o], [o, g]]) { a.estado = 'habla'; a.t = t; a.con = b; } return; }
-    if (barra && g.sed > 1) { const x = barra.x + (Math.random() - .5) * .5, z = barra.z + (Math.random() - .5) * 2.6; if (libre(x, z, .25)) { camina(g, x, z, 'barra'); g.sed = 0; return; } }
-    if (g.estado === 'barra' || g.estado === 'habla' || !g.baila && Math.random() < .5) { const [x, z] = hueco(); camina(g, x, z); g.baila = true; return; }
-    g.estado = g.baila ? 'baila' : 'quieto'; g.estilo = (Math.random() * 4) | 0; g.t = 5 + Math.random() * 12;
+    if (o && rnd() < g.social * .45) { const t = 4 + rnd() * 8; for (const [a, b] of [[g, o], [o, g]]) { a.estado = 'habla'; a.t = t; a.con = b; } return; }
+    if (barra && g.sed > 1) { const x = barra.x + (rnd() - .5) * .5, z = barra.z + (rnd() - .5) * 2.6; if (libre(x, z, .25)) { camina(g, x, z, 'barra'); g.sed = 0; return; } }
+    if (g.estado === 'barra' || g.estado === 'habla' || !g.baila && rnd() < .5) { const [x, z] = hueco(); camina(g, x, z); g.baila = true; return; }
+    g.estado = g.baila ? 'baila' : 'quieto'; g.estilo = (rnd() * 4) | 0; g.t = 5 + rnd() * 12;
   }
   // algo ha pasado en (x, z): quien esta cerca mira, se aparta o se encara segun como sea
   function suceso(x, z, quien, fuerza = 1) {
     for (const g of gente) {
       if (g === quien || g.fuera || g.dj || g.portero || g.estado === 'caido') continue; const d = Math.hypot(g.x - x, g.z - z); if (d > 2.2 + fuerza) continue;
       if (g.timido > .62) { const u = (g.x - x) / (d || 1), w = (g.z - z) / (d || 1), X = g.x + u * 1.6, Z = g.z + w * 1.6; if (libre(X, Z)) { camina(g, X, Z, 'mira', 1.7); g.foco = { x, z }; } }
-      else { g.estado = 'mira'; g.foco = { x, z }; g.t = 2 + Math.random() * 3; }
+      else { g.estado = 'mira'; g.foco = { x, z }; g.t = 2 + rnd() * 3; }
     }
   }
   function tumba(g, vx, vz, fuerte) {
@@ -99,7 +101,7 @@ export function creaDentro(R, sala, { hora = 1, avisa = () => {}, echar = () => 
   function paso(dt, q, golpe, mando = {}) {
     reloj += dt; incidentes = calma > 0 ? incidentes : Math.max(0, incidentes - dt * .4); calma -= dt;
     // entra y sale gente segun la hora
-    if ((repasa -= dt) < 0) { repasa = 2.5 + Math.random() * 3; const dentro = gente.filter(g => !g.fuera && !g.dj && !g.portero), quiere = Math.round(aforo * llenado(hora));
+    if ((repasa -= dt) < 0) { repasa = 2.5 + rnd() * 3; const dentro = gente.filter(g => !g.fuera && !g.dj && !g.portero), quiere = Math.round(aforo * llenado(hora));
       if (dentro.length > quiere + 1) { const g = dentro.find(g => g.estado === 'baila' || g.estado === 'quieto'); if (g) camina(g, puerta.x, puerta.z, 'sale'); }
       else if (dentro.length < quiere - 1) { const g = gente.find(g => g.fuera); if (g && Math.hypot(q.x - puerta.x, q.z - puerta.z) > 1.5) { Object.assign(g, { fuera: false, x: puerta.x, z: puerta.z, h: Math.PI }); const [x, z] = hueco(); camina(g, x, z); g.baila = true; } } }
     for (const g of gente) {
@@ -112,7 +114,7 @@ export function creaDentro(R, sala, { hora = 1, avisa = () => {}, echar = () => 
         if (d < (g.estado === 'encara' ? .62 : .14) || g.t < 0) {
           if (g.estado === 'encara') { if (d < .7) { q.empuje = [dx / d * 2.4, dz / d * 2.4]; q.aturdido = .45; incidentes += .3; suceso(q.x, q.z, g, .5); } g.estado = 'mira'; g.foco = q; g.t = 1.5; }
           else if (g.tras === 'sale') g.fuera = true;
-          else { g.estado = g.tras || 'baila'; g.t = g.tras === 'barra' ? 6 + Math.random() * 10 : g.tras === 'mira' ? 2.5 : 4 + Math.random() * 10; if (g.estado === 'barra') g.h = Math.PI / 2; }
+          else { g.estado = g.tras || 'baila'; g.t = g.tras === 'barra' ? 6 + rnd() * 10 : g.tras === 'mira' ? 2.5 : 4 + rnd() * 10; if (g.estado === 'barra') g.h = Math.PI / 2; }
         } else { const k = Math.min(1, v * dt / d); let X = g.x + dx * k, Z = g.z + dz * k;
           for (const o of gente) if (o !== g && !o.fuera) { const e = Math.hypot(o.x - X, o.z - Z); if (e < .45 && e > .01) { X += (X - o.x) / e * (.45 - e) * .5; Z += (Z - o.z) / e * (.45 - e) * .5; } }
           if (libre(X, Z, .1)) { g.v = Math.hypot(X - g.x, Z - g.z) / Math.max(dt, 1e-3); g.x = X; g.z = Z; } const meta = dir(g, { x, z }); g.h += Math.atan2(Math.sin(meta - g.h), Math.cos(meta - g.h)) * Math.min(1, dt * 7); }

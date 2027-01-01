@@ -45,6 +45,8 @@ export async function precalienta({ renderer, scene, camera, W, post, crowd, sun
       if (!transparent) addMesh(g, mkTmp(new THREE.MeshLambertMaterial({ vertexColors: true, side })), false, true);
     }
     addMesh(g, mkTmp(new THREE.MeshBasicMaterial({ side, toneMapped: false })), false, false);
+    addMesh(g, mkTmp(new THREE.MeshBasicMaterial({ side, toneMapped: false })), true, false);
+    addMesh(g, mkTmp(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x222222, side })), false, false);
   }
   // variantes depth para sombras (Mesh / InstancedMesh x Front / Double x con/sin map)
   for (const inst of [false, true]) {

@@ -142,7 +142,15 @@ export function pasoPeatones(sim, dt, t) {
     if (c.down) { c.gone += dt; c.av = 0; c.gesto = 0; continue; }
     if (c.disputa) continue; // conductor de un accidente: lo lleva src/accidentes.js
     if (c.cojeaT > 0) { c.cojeaT -= dt; if (c.cojeaT <= 0) c.cojea = 0; else c.cojea = Math.min(1, c.cojeaT / 14); }
-    const rol = c.mente?.rol || rolDe(c.look);
+    if (c.prisaExtra > 0) c.prisaExtra = Math.max(0, c.prisaExtra - dt);
+    if (c.fotoT > 0) {
+      c.fotoT -= dt; c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 8); c.av = c.curV;
+      c.llama = Math.max(c.llama || 0, .2); c.gesto = .35;
+      if (c.miraA !== undefined && c.miraA !== null) c.h += angDiff(c.miraA, c.h) * Math.min(1, dt * 4);
+      continue;
+    }
+    const rol = c.rol || c.mente?.rol || rolDe(c.look);
+    if (c.mente && c.rol && c.mente.rol !== c.rol) c.mente.rol = c.rol;
     const limpK = c.cojea > 0 ? (1 - c.cojea * .42) : 1;
     c.gesto = 0;
 
@@ -189,7 +197,7 @@ export function pasoPeatones(sim, dt, t) {
     if (c.baja !== undefined || !c.ped) continue;
     // velocidad propia por arquetipo (deportistas corren de forma realista)
     if (!c.vBaseRol) { c.vBaseRol = 1; c.v = rol === 'deportista' ? 2.65 + rnd() * .65 : VEL_ROL[rol] * (.82 + rnd() * .34); }
-    // paradas naturales: charlar cara a cara en grupo con gestos, mirar escaparates o hacer fotos/usar movil
+    // paradas naturales: charlar cara a cara en grupo con gestos, mirar escaparates, hacer fotos o apresurarse de repente
     if (c.charla > 0) {
       c.charla -= dt; aLaAcera(sim, c, c, dt);
       c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 7);
@@ -198,31 +206,42 @@ export function pasoPeatones(sim, dt, t) {
       if (c.miraA !== undefined && c.miraA !== null) c.h += angDiff(c.miraA, c.h) * Math.min(1, dt * 4);
       continue;
     }
-    if (rol !== 'deportista' && (c.ganas = (c.ganas ?? 18 + rnd() * 55) - dt) < 0) {
-      c.ganas = rol === 'turista' ? 20 + rnd() * 45 : 32 + rnd() * 82;
-      c.charla = c.grupo ? 7 + rnd() * 13 : rol === 'turista' ? 3.5 + rnd() * 5.5 : 2.5 + rnd() * 4.5;
-      const buck = grid.get(keyC(Math.floor(c.x / CS), Math.floor(c.z / CS))) || [];
-      const amigo = buck.find(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 2.1);
-      if (amigo) {
-        c.conAmigo = true;
-        c.miraA = Math.atan2(amigo.x - c.x, amigo.z - c.z);
-        if (rnd() < .58) { amigo.charla = Math.max(amigo.charla || 0, c.charla * .75); amigo.conAmigo = true; amigo.miraA = Math.atan2(c.x - amigo.x, c.z - amigo.z); }
+    if (rol !== 'deportista' && (c.ganas = (c.ganas ?? 14 + rnd() * 48) - dt) < 0) {
+      c.ganas = rol === 'turista' ? 18 + rnd() * 40 : 28 + rnd() * 72;
+      const ev = rnd();
+      // un trabajador o vecino a veces mira la hora y aprieta el paso porque llega tarde
+      if ((rol === 'trabajador' || rol === 'residente') && ev < .16 && !c.grupo) {
+        c.prisaExtra = 8 + rnd() * 10;
+      } else if (rol === 'turista' && ev < .34) {
+        // turista se detiene a hacer una foto al paseo, la playa o la fachada
+        c.fotoT = 3.2 + rnd() * 3.8;
+        c.miraA = c.h + (ev < .17 ? 1 : -1) * (.7 + rnd() * .8);
+        continue;
       } else {
-        c.conAmigo = false;
-        c.miraA = c.h + (c.side || 1) * Math.PI * .48; // escaparate lateral
-        if (rnd() < (rol === 'turista' ? .42 : rol === 'trabajador' ? .35 : .22)) c.llama = 3 + rnd() * 4.5;
+        c.charla = c.grupo ? 7 + rnd() * 13 : rol === 'turista' ? 3.5 + rnd() * 5.5 : 2.5 + rnd() * 4.5;
+        const buck = grid.get(keyC(Math.floor(c.x / CS), Math.floor(c.z / CS))) || [];
+        const amigo = buck.find(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 2.2);
+        if (amigo) {
+          c.conAmigo = true;
+          c.miraA = Math.atan2(amigo.x - c.x, amigo.z - c.z);
+          if (rnd() < .62) { amigo.charla = Math.max(amigo.charla || 0, c.charla * .75); amigo.conAmigo = true; amigo.miraA = Math.atan2(c.x - amigo.x, c.z - amigo.z); }
+        } else {
+          c.conAmigo = false;
+          c.miraA = c.h + (c.side || 1) * Math.PI * .48; // escaparate lateral
+          if (rnd() < (rol === 'turista' ? .46 : rol === 'trabajador' ? .38 : .24)) c.llama = 3 + rnd() * 4.5;
+        }
+        continue;
       }
-      continue;
     }
     const n = c.dir > 0 ? c.e.b : c.e.a, queda = c.e.len - c.s;
     const hayQueCruzar = c.pasos?.length ? c.pasos[0].cruza : true;
-    const impaciente = (c.mente?.t?.paciencia ?? .5) < .28 && rol !== 'turista';
+    const impaciente = ((c.mente?.t?.paciencia ?? .5) < .30 || c.prisaExtra > 0) && rol !== 'turista';
     // se para en el bordillo, no en el centro del cruce; para doblar la esquina sigue por la acera sin bajar a la calzada
     if (!c.paso && c.borde === undefined) c.borde = bordillo(sim, c.e, n);
     const alCruce = queda < (c.borde ?? 1.3) && !c.paso, salta = () => { sim.next(c); const o = c.dir > 0 ? c.e.a : c.e.b; c.s = Math.max(c.s, bordillo(sim, c.e, o)); c.borde = undefined; };
     if (alCruce && !hayQueCruzar) { salta(); continue; }
     if (alCruce) {
-      if (puedeCruzar(sim, c, n, t, impaciente) || (c.aguarda = (c.aguarda || 0) + dt) > 36) { c.paso = true; c.aguarda = 0; c.miraA = null; salta(); }
+      if (puedeCruzar(sim, c, n, t, impaciente) || (c.aguarda = (c.aguarda || 0) + dt) > (impaciente ? 16 : 36)) { c.paso = true; c.aguarda = 0; c.miraA = null; salta(); }
       else {
         const g0 = sim.target(c);
         c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 8);
@@ -234,10 +253,10 @@ export function pasoPeatones(sim, dt, t) {
       }
     }
     // si ya va cruzando la calzada y viene un coche, aligera el paso
-    let prisaCruce = 1;
+    let prisaCruce = c.prisaExtra > 0 ? 1.42 : 1;
     if (c.paso) {
       for (const o of sim.traffic) {
-        if (o.v > 2 && Math.abs(o.x - c.x) < 12 && Math.abs(o.z - c.z) < 12) { prisaCruce = 1.55; c.miraA = Math.atan2(o.x - c.x, o.z - c.z); break; }
+        if (o.v > 2 && Math.abs(o.x - c.x) < 12 && Math.abs(o.z - c.z) < 12) { prisaCruce = Math.max(prisaCruce, 1.55); c.miraA = Math.atan2(o.x - c.x, o.z - c.z); break; }
       }
     }
     let g = sim.target(c);

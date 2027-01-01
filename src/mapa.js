@@ -2,7 +2,7 @@
 import { key } from './map.js';
 import { metros } from './gps.js';
 const X0 = -8200, X1 = 4800, Z0 = -9300, Z1 = 3300, $ = id => document.getElementById(id);
-export function creaMapa({ M, W, p, gps, net, PLACES, alIr, mundo, iconos, salta }) {
+export function creaMapa({ M, W, p, gps, net, PLACES, alIr, mundo, iconos }) {
   const c = $('bm'), g = c.getContext('2d'), v = { x: 0, z: 0, k: 0 }; let fondo = null, vias = null, sel = null, pend = 0, px = 1;
   const abierto = () => !$('bigmap').classList.contains('hide');
   function prepara() {
@@ -47,8 +47,6 @@ export function creaMapa({ M, W, p, gps, net, PLACES, alIr, mundo, iconos, salta
   c.addEventListener('pointerup', sube); c.addEventListener('pointercancel', sube); c.addEventListener('wheel', e => { e.preventDefault(); zoom(...L(e), Math.exp(-e.deltaY * .0016)); }, { passive: false });
   $('zMas').onclick = () => zoom(c.width / 2, c.height / 2, 1.8); $('zMenos').onclick = () => zoom(c.width / 2, c.height / 2, 1 / 1.8);
   addEventListener('resize', () => { if (abierto()) { mide(); pide(); } });
-  const bTp = document.createElement('button'); bTp.type = 'button'; bTp.id = 'bmTp'; bTp.textContent = '⚡ Teletransportar'; $('bmGo').after(bTp);
-  bTp.onclick = () => { const d = gps.dest; if (!d) return; if (salta(d.x, d.z) !== false) { gps.quita(); cierra(); } };
   $('bmClose').onclick = () => cierra(); $('bmGo').onclick = () => { cierra(); alIr(); }; $('bmDel').onclick = () => { gps.quita(); info(); pide(); };
   for (const q of PLACES) { const b = document.createElement('button'); b.textContent = q[0]; b.onclick = () => { elige(q[1], q[2], q[0]); encuadra(); pide(); }; $('places').append(b); }
   function cierra() { $('bigmap').classList.add('hide'); }

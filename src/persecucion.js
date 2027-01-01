@@ -174,8 +174,8 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       if (tx !== null && v > .15) { a.h += angDiff(Math.atan2(tx - a.x, tz - a.z), a.h) * Math.min(1, dt * 8); a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = a.av = v; } else a.v = 0;
       // si le das con el coche sale despedido de verdad (cuerpo de muneco), y eso es muy grave
       if (p.mode === 'car' && Math.abs(p.v) > 4 && d < 2.6 && sim.toca_?.(a, p)) {
-        a.down = true; a.gone = 0; a.golpe = { x: Math.sin(p.h) * p.v, z: Math.cos(p.h) * p.v, fuerte: true };
-        sim.atropellos = (sim.atropellos || 0) + 1; continue;
+        a.down = true; a.gone = 0; a.fueJugador = true; a.golpe = { x: Math.sin(p.h) * p.v, z: Math.cos(p.h) * p.v, fuerte: true };
+        sim.atropellos = (sim.atropellos || 0) + 1; sim.mente?.pasa?.('atropello', a.x, a.z, true); continue;
       }
       // los agentes rodean los coches, no los atraviesan
       for (const c of coches) if (c.mesh) saca(a, c);

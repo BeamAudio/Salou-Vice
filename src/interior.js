@@ -124,6 +124,151 @@ export function disco(nombre, semilla, calidad) {
   };
 }
 
+// ------------------------------------------------------------------ interiores reales de comercios 1:1
+export function tiendaInterior({ n = 'Comercio', tipo = 'general', bg = '#1b4965', fg = '#ffffff', id = 1 } = {}) {
+  const r = azar((id | 0) * 37 + 13);
+  const esSuper = tipo === 'super', esFarm = tipo === 'farmacia', esEst = tipo === 'estanco', esBarb = tipo === 'barberia', esBanco = tipo === 'banco';
+  const esComida = tipo === 'panaderia' || tipo === 'restaurante' || tipo === 'helado';
+  const W_ = esSuper ? 11 : esComida || esBanco ? 9.4 : 8.2;
+  const D_ = esSuper ? 9.8 : esComida || esBanco ? 8.0 : 6.8;
+  const H_ = esSuper ? 3.2 : 2.95;
+
+  const sueloTex = lienzo(256, 256, g => {
+    if (esBarb) {
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#e8e4da' : '#262b33'; g.fillRect(x * 32, y * 32, 32, 32); }
+    } else if (esSuper || esFarm || esBanco) {
+      g.fillStyle = esFarm ? '#edf6f2' : esBanco ? '#ddd8ce' : '#eae6de'; g.fillRect(0, 0, 256, 256);
+      g.strokeStyle = 'rgba(0,0,0,.09)'; g.lineWidth = 2;
+      for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+    } else {
+      g.fillStyle = esComida ? '#b9825c' : '#966b46'; g.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 8; y++) for (let x = -1; x < 3; x++) { const v = (r() * 20) | 0; g.fillStyle = esComida ? `rgb(${182 + v},${126 + v},${88 + v * .6 | 0})` : `rgb(${150 + v},${108 + v},${70 + v * .6 | 0})`; g.fillRect(x * 128 + (y % 2) * 48, y * 32, 126, 30); }
+    }
+  }, [Math.round(W_ / 2), Math.round(D_ / 2)]);
+
+  const paredCol = esFarm ? '#f4faf7' : esEst ? '#eadbc2' : esBarb ? '#ece8df' : esBanco ? '#eef1f4' : esComida ? '#f4e6d0' : '#f2efe8';
+  const h = sala(W_, D_, H_, lambert({ map: sueloTex }), lambert({ color: paredCol }), lambert({ color: '#f8f7f3' }));
+  const L = [], muros = [], altos = [], sitios = [{ id: 'salir', n: 'Salir a la calle', x: 0, z: D_ / 2 - .55, r: 1.15 }];
+  const caja = (w, alto, d, c, x, y, z, ry = 0) => L.push(part(Box(w, alto, d), c, x, y, z, 0, ry));
+  const obst = (x, z, w, d, alto = false) => { muros.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]); if (alto) altos.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]); };
+
+  // escaparate acristalado y puerta de entrada en la pared frontal (+Z)
+  caja(1.5, 2.25, .08, '#2d343d', 0, 1.12, D_ / 2 - .04);
+  caja(1.3, 2.08, .05, '#a8d2e6', 0, 1.1, D_ / 2 - .06);
+  for (const sx of [-W_ * .32, W_ * .32]) {
+    caja(W_ * .32, 1.85, .08, '#9ecbe0', sx, 1.35, D_ / 2 - .04);
+    caja(W_ * .34, .42, .12, bg, sx, .21, D_ / 2 - .05);
+  }
+  // franja de marca en pared trasera (-Z)
+  caja(W_ - .1, .52, .06, bg, 0, H_ - .32, -D_ / 2 + .03);
+
+  const gente = [];
+  const lookStaff = ((id * 173 + 41) % 9000) + 100;
+
+  if (esSuper) {
+    // mostrador / caja registradora
+    caja(2.6, .92, .75, '#e8e4dc', -3.0, .46, 2.3); caja(2.65, .06, .8, bg, -3.0, .94, 2.3);
+    caja(.42, .34, .34, '#262b31', -3.6, 1.12, 2.25); obst(-3.0, 2.3, 2.7, .9);
+    sitios.push({ id: 'tienda:mostrador', n: `Caja · ${n}`, x: -2.6, z: 3.15, r: 1.45 });
+    gente.push({ x: -3.0, z: 1.55, h: 0, look: lookStaff });
+    // dos pasillos de estanterias llenas de productos de colores
+    const prodCol = ['#d93829', '#eab308', '#2563eb', '#16a34a', '#ea580c', '#f4f1e8', '#7c3aed'];
+    for (const ax of [-1.4, 2.0]) {
+      caja(.9, 1.75, 4.4, '#d7d5ce', ax, .88, -.6); obst(ax, -.6, 1.05, 4.5, true);
+      for (let sy = .45; sy <= 1.55; sy += .36) for (let sz = -2.4; sz <= 1.2; sz += .48) {
+        const pc = prodCol[(Math.abs(Math.round((ax + sz + sy) * 13)) + id) % prodCol.length];
+        caja(.32, .22, .34, pc, ax - .34, sy, sz); caja(.32, .22, .34, pc, ax + .34, sy, sz);
+      }
+    }
+    // neveras de bebidas al fondo y puesto de fruta
+    caja(6.4, 2.1, .65, '#c9d7e0', .2, 1.05, -D_ / 2 + .36);
+    caja(6.1, 1.45, .06, '#7ec4e2', .2, 1.22, -D_ / 2 + .69); obst(.2, -D_ / 2 + .38, 6.5, .75, true);
+    caja(1.7, .82, 1.1, '#7c5330', -4.1, .41, -2.1); obst(-4.1, -2.1, 1.8, 1.2);
+    for (let i = 0; i < 6; i++) L.push(part(new THREE.SphereGeometry(.12, 6, 4), ['#e87a1e', '#16a34a', '#dc2626', '#eab308'][i % 4], -4.55 + (i % 3) * .42, .88, -2.35 + (i >> 1) * .45));
+    sitios.push({ id: 'tienda:estanteria', n: 'Coger productos', x: .3, z: -.6, r: 1.5 });
+    gente.push({ x: .3, z: -2.0, h: 1.4, look: lookStaff + 31 }, { x: 3.6, z: .5, h: -1.5, look: lookStaff + 77 });
+  } else if (esFarm) {
+    caja(4.2, 1.0, .75, '#ffffff', 0, .5, -1.35); caja(4.28, .07, .82, '#0e8a43', 0, 1.03, -1.35); obst(0, -1.35, 4.3, .85);
+    // estanterias traseras de farmacia y cruz verde luminosa
+    caja(6.6, 2.1, .45, '#e8f1ec', 0, 1.05, -D_ / 2 + .26); obst(0, -D_ / 2 + .3, 6.7, .55, true);
+    for (let sx = -2.8; sx <= 2.8; sx += .56) for (let sy = .6; sy <= 1.8; sy += .38) caja(.36, .22, .22, (Math.round(sx * 5 + sy * 7) % 2) ? '#15803d' : '#0284c7', sx, sy, -D_ / 2 + .46);
+    h.pon(Box(.18, .66, .04), luzPropia({ color: '#16a34a' }), 0, 2.15, -D_ / 2 + .06);
+    h.pon(Box(.66, .18, .04), luzPropia({ color: '#16a34a' }), 0, 2.15, -D_ / 2 + .06);
+    sitios.push({ id: 'tienda:mostrador', n: `Mostrador · ${n}`, x: 0, z: -.3, r: 1.5 });
+    gente.push({ x: 0, z: -2.2, h: 0, look: lookStaff });
+  } else if (esEst) {
+    caja(3.8, 1.02, .72, '#6b4226', 0, .51, -1.1); caja(3.88, .07, .78, '#c9a45a', 0, 1.04, -1.1); obst(0, -1.1, 3.9, .82);
+    caja(6.2, 2.15, .42, '#5a361e', 0, 1.08, -D_ / 2 + .24); obst(0, -D_ / 2 + .28, 6.3, .5, true);
+    for (let sx = -2.5; sx <= 2.5; sx += .45) for (let sy = .65; sy <= 1.85; sy += .32) caja(.26, .2, .16, ['#d93829', '#eab308', '#1d4ed8', '#f5f2ea'][Math.abs(Math.round(sx * 7 + sy * 5)) % 4], sx, sy, -D_ / 2 + .44);
+    // expositor de prensa Diari de Salou
+    caja(1.1, 1.15, .45, '#7c5330', -2.7, .58, 1.2); caja(.95, .75, .06, '#f4ecd8', -2.7, .82, 1.44); obst(-2.7, 1.2, 1.2, .6);
+    sitios.push({ id: 'tienda:mostrador', n: `Mostrador · ${n}`, x: 0, z: -.15, r: 1.55 });
+    sitios.push({ id: 'tienda:prensa', n: 'Leer Diari de Salou', x: -2.1, z: 1.4, r: 1.2 });
+    gente.push({ x: 0, z: -1.95, h: 0, look: lookStaff });
+  } else if (esBarb) {
+    // 3 estaciones con espejo y sillones de barbero
+    for (const sx of [-2.4, 0, 2.4]) {
+      caja(1.4, .82, .48, '#2b241d', sx, .41, -D_ / 2 + .28);
+      caja(1.15, 1.25, .05, '#c6dce6', sx, 1.52, -D_ / 2 + .06);
+      caja(.68, .48, .66, '#7c1d26', sx, .52, -1.65); caja(.68, .55, .14, '#7c1d26', sx, .92, -1.36);
+      L.push(part(Cil(.08, .44, 8), '#c4c9ce', sx, .22, -1.65)); obst(sx, -1.65, .8, .8);
+    }
+    caja(2.2, .48, .72, '#1e293b', -3.3, .24, 1.2, Math.PI / 2); obst(-3.3, 1.2, .85, 2.3);
+    sitios.push({ id: 'tienda:mostrador', n: `Sillón de barbería · ${n}`, x: 0, z: -.45, r: 1.65 });
+    gente.push({ x: .85, z: -1.6, h: -1.2, look: lookStaff });
+  } else if (esBanco) {
+    caja(4.8, 1.0, .78, '#e8ecf0', -.6, .5, -1.5); caja(4.86, .06, .84, bg, -.6, 1.03, -1.5);
+    caja(4.6, .68, .04, '#b8d7e8', -.6, 1.4, -1.5); obst(-.6, -1.5, 4.9, .9);
+    // cajero automatico interior
+    caja(.95, 1.9, .62, '#303842', 3.4, .95, -.2); caja(.52, .42, .05, '#5cd6ff', 3.4, 1.38, .12); obst(3.4, -.2, 1.1, .75, true);
+    sitios.push({ id: 'tienda:mostrador', n: `Ventanilla · ${n}`, x: -.6, z: -.45, r: 1.55 });
+    sitios.push({ id: 'tienda:cajero', n: 'Cajero automático', x: 3.4, z: .75, r: 1.25 });
+    gente.push({ x: -.6, z: -2.35, h: 0, look: lookStaff });
+  } else if (esComida) {
+    // barra con vitrina de cristal y cafetera
+    caja(4.6, 1.0, .82, '#6b4226', -.4, .5, -1.6); caja(4.66, .06, .88, '#e9dfd0', -.4, 1.03, -1.6);
+    caja(2.0, .42, .62, '#c8e4ef', -1.2, 1.26, -1.6); caja(.62, .44, .44, '#b9c0c7', 1.1, 1.27, -1.6); obst(-.4, -1.6, 4.7, .95);
+    // mesas y sillas para clientes
+    for (const [tx, tz] of [[-2.9, 1.1], [2.7, 1.1], [2.7, -1.2]]) {
+      caja(.85, .05, .85, '#ede6d8', tx, .74, tz); L.push(part(Cil(.05, .74, 8), '#2c3138', tx, .37, tz));
+      for (const dz of [-.58, .58]) caja(.42, .46, .42, '#5e3c24', tx, .23, tz + dz);
+      obst(tx, tz, 1.15, 1.35);
+    }
+    sitios.push({ id: 'tienda:mostrador', n: `Barra · ${n}`, x: -.4, z: -.55, r: 1.6 });
+    gente.push({ x: -.4, z: -2.45, h: 0, look: lookStaff }, { x: -2.0, z: 1.1, h: 1.5, look: lookStaff + 55 });
+  } else {
+    // tienda de moda, inmobiliaria, ferreteria o comercio general
+    caja(3.4, .98, .72, '#3a3530', 0, .49, -1.5); caja(3.46, .06, .78, '#e6e0d4', 0, 1.0, -1.5); obst(0, -1.5, 3.5, .82);
+    const cols = ['#2f4a6d', '#c84b31', '#3b7a57', '#d8b970', '#f1ede4'];
+    for (const sx of [-2.6, 2.6]) {
+      caja(.55, 1.55, 2.8, '#d4cdc0', sx, .78, .2); obst(sx, .2, .75, 2.9, true);
+      for (let i = 0; i < 5; i++) caja(.36, .68, .32, cols[(i + id) % cols.length], sx, 1.05, -.85 + i * .42);
+    }
+    sitios.push({ id: 'tienda:mostrador', n: `Mostrador · ${n}`, x: 0, z: -.5, r: 1.55 });
+    gente.push({ x: 0, z: -2.35, h: 0, look: lookStaff });
+  }
+
+  h.s.add(new THREE.Mesh(mergeGeometries(L), lambert({ vertexColors: true })));
+  // rotulo interior con el nombre real del comercio + cartel de salida
+  const rotTex = lienzo(512, 96, g => {
+    g.fillStyle = bg; g.fillRect(0, 0, 512, 96);
+    g.strokeStyle = fg; g.globalAlpha = .45; g.lineWidth = 4; g.strokeRect(4, 4, 504, 88); g.globalAlpha = 1;
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '800 38px system-ui,sans-serif'; g.fillText(n.toUpperCase(), 256, 50, 476);
+  });
+  h.pon(new THREE.PlaneGeometry(Math.min(W_ - 1.2, 5.2), .88), luzPropia({ map: rotTex }), 0, H_ - .62, -D_ / 2 + .08);
+  h.pon(new THREE.PlaneGeometry(1.0, .28), luzPropia({ map: neon('SALIDA', '#2fbf6a', 256, 72), transparent: true }), 0, 2.48, D_ / 2 - .1, Math.PI);
+
+  h.s.add(new THREE.HemisphereLight('#fffaf0', '#8d8272', 1.95));
+  for (const [x, z] of [[-W_ * .24, -D_ * .15], [W_ * .24, D_ * .15]]) {
+    const l = new THREE.PointLight('#fff4e2', 7.5, 11); l.position.set(x, H_ - .25, z); h.s.add(l);
+  }
+  return {
+    ...h, clave: 'tienda:' + id + ':' + n, nombre: n, tipoTienda: tipo, entrada: { x: 0, z: D_ / 2 - 1.25, h: Math.PI },
+    gente, altos, muros, sitios, anima() {},
+  };
+}
+
 // ------------------------------------------------------------------ moverse y mirar dentro
 export function andaDentro(sala_, q, dt, inp, camYaw, angDiff) {
   let mx = inp.x, my = inp.y; const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }

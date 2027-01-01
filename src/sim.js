@@ -1,4 +1,4 @@
-import { creaAfluencia } from './afluencia.js';
+import { creaAfluencia, eligePonderado } from './afluencia.js';
 import { creaAccidentes } from './accidentes.js';
 import { creaSubida } from './subida.js';
 import { creaSueltas } from './sueltas.js';
@@ -210,17 +210,47 @@ export class Sim {
     c.mesh.position.set(e.x, e.y, e.z); c.mesh.rotation.order = 'YXZ'; c.mesh.rotation.set(e.pitch, e.h, e.roll);
     if (!(c.averiado > 0) && Math.hypot(g.x - e.x, g.z - e.z) > 14) { this.fis.quitaCoche(c.fis); c.fis = null; c.sinFisica = this.reloj + 6; }
   }
+  liberaPeaton(c) {
+    if (!c) return;
+    if (c.muneco) { this.fis?.quitaMuneco(c.muneco); c.muneco = null; }
+    if (c.cuerpo) { this.fis?.quitaMuneco(c.cuerpo); c.cuerpo = null; if (this.cuerpos_) { const i = this.cuerpos_.indexOf(c); if (i >= 0) this.cuerpos_.splice(i, 1); } }
+  }
+  _todasPersonas() {
+    const out = this._gente || (this._gente = []);
+    out.length = 0;
+    for (let i = 0; i < this.peds.length; i++) out.push(this.peds[i]);
+    for (let i = 0; i < this.agentes.length; i++) out.push(this.agentes[i]);
+    return out;
+  }
   // ---- fisica: quien cae es un muneco articulado que hereda su postura al andar; se levanta solo y cojea tras el golpe
   fisicaPeatones(dt) {
     const F = this.fis, p = this.p; if (!F) return;
-    const gente = [...this.peds, ...this.agentes]; // los policias a pie tienen el mismo cuerpo que los demas
-    for (const c of this.munecos || []) if (!gente.includes(c) || Math.hypot(c.x - p.x, c.z - p.z) > 70) { F.quitaMuneco(c.muneco); c.muneco = null; }
-    this.encarna(F, gente);
+    const gente = this._todasPersonas(); // los policias a pie tienen el mismo cuerpo que los demas
+    const vivos = this._vivos || (this._vivos = new Set()); vivos.clear();
+    for (let i = 0; i < gente.length; i++) vivos.add(gente[i]);
+    for (const c of this.munecos || []) if (!vivos.has(c) || Math.hypot(c.x - p.x, c.z - p.z) > 70) { F.quitaMuneco(c.muneco); c.muneco = null; }
+    this.encarna(F, gente, vivos);
     this.munecos = (this.munecos || []).filter(c => c.muneco);
-    for (const c of gente) {
+    for (let gi = 0; gi < gente.length; gi++) {
+      const c = gente[gi];
       const d = Math.hypot(c.x - p.x, c.z - p.z);
-      const empujon = !c.down && !c.muneco && !c.sujeta && p.mode === 'foot' && p.v > (c.agente ? 5 : 3.4) && d < .95;
+      const sprintTackle = p.mode === 'foot' && p.v >= (c.agente ? 6.2 : 5.5) && d < .95;
+      const empujon = !c.down && !c.muneco && !c.sujeta && p.mode === 'foot' && p.v > (c.agente ? 4.8 : 3.3) && d < .95;
       if (!c.muneco && (c.down || empujon) && !c.sinMuneco && d < 75) {
+        // empujon suave al trote: consistente con o sin cuerpo fisico permanente (desequilibrio sin derribo seco)
+        if (empujon && !sprintTackle && !c.down) {
+          c.fueJugador = true;
+          const gx = Math.sin(p.h) * p.v, gz = Math.cos(p.h) * p.v;
+          if (c.cuerpo) c.cuerpo.golpea('pecho', { x: gx * 9, y: 0, z: gz * 9 }, { fuerte: false });
+          else {
+            const dx = c.x - p.x, dz = c.z - p.z, nd = Math.hypot(dx, dz) || 1;
+            const nx = c.x + dx / nd * .32, nz = c.z + dz / nd * .32;
+            if (this.M.inBuilding(nx, nz) < 0) { c.x = nx; c.z = nz; }
+          }
+          if (c.agente) { if (!(c.picado > (this.reloj || 0))) { c.picado = (this.reloj || 0) + 4; this.agredido?.(c, 1); } }
+          else this.mente?.empuja?.(c, p.x, p.z, Math.min(1.6, p.v / 3.2));
+          continue;
+        }
         if (!c.cuerpo && F.libres().munecos <= 0) { const s = this.cuerpos_.pop(); if (s) { F.quitaMuneco(s.cuerpo); s.cuerpo = null; } } // antes se cede el sitio de quien solo anda
         if (!c.cuerpo && F.libres().munecos <= 0 && this.munecos.length) {
           // libera el muneco mas lejano para que el nuevo impacto siempre tenga fisica real
@@ -229,17 +259,16 @@ export class Sim {
           if (far && fd > d) { F.quitaMuneco(far.muneco); far.muneco = null; this.munecos = this.munecos.filter(m => m !== far); }
         }
         if (!c.cuerpo && F.libres().munecos <= 0) continue;
-        const g = c.golpe || { x: Math.sin(p.h) * (empujon ? p.v : 1.5), z: Math.cos(p.h) * (empujon ? p.v : 1.5), fuerte: !empujon };
+        const g = c.golpe || { x: Math.sin(p.h) * (empujon ? p.v : 1.5), z: Math.cos(p.h) * (empujon ? p.v : 1.5), fuerte: !empujon || sprintTackle };
         const rap = Math.hypot(g.x, g.z), k = rap > 18 ? 18 / rap : 1, gx = g.x * k, gz = g.z * k;
         const baseV = { x: gx * .28 + Math.sin(c.h) * (c.av || 0) * .5, y: 0, z: gz * .28 + Math.cos(c.h) * (c.av || 0) * .5 };
-        if (c.cuerpo) { // cae con el mismo cuerpo con el que andaba; un empujon flojo solo lo desequilibra
-          if (empujon) { c.fueJugador = true; c.cuerpo.golpea('pecho', { x: gx * 9, y: 0, z: gz * 9 }, { fuerte: false }); if (c.agente) { if (!(c.picado > (this.reloj || 0))) { c.picado = (this.reloj || 0) + 4; this.agredido?.(c, 1); } } else this.mente?.empuja?.(c, p.x, p.z, 1.2); if (p.v < 6) continue; }
-          c.muneco = c.cuerpo; c.cuerpo = null; this.cuerpos_ = this.cuerpos_.filter(o => o !== c); c.muneco.cae();
+        if (c.cuerpo) {
+          c.muneco = c.cuerpo; c.cuerpo = null; const ci = this.cuerpos_.indexOf(c); if (ci >= 0) this.cuerpos_.splice(ci, 1); c.muneco.cae();
         } else c.muneco = F.muneco({ x: c.x, z: c.z, h: c.h, vel: baseV, desde: c.andante || null });
         if (empujon) {
           c.fueJugador = true;
-          c.muneco.golpea('pecho', { x: gx * 11, y: 0, z: gz * 11 }, { fuerte: false });
-          if (c.agente) this.agredido?.(c, 1); else this.mente?.empuja?.(c, p.x, p.z, 1.2);
+          c.muneco.golpea('pecho', { x: gx * 13, y: 12, z: gz * 13 }, { fuerte: sprintTackle });
+          if (c.agente) this.agredido?.(c, 1); else this.mente?.empuja?.(c, p.x, p.z, 1.5);
         } else if (g.placaje) { c.muneco.abalanza(g.x, g.z);
         } else if (g.parte) {
           c.muneco.golpea(g.parte, { x: gx * 14, y: g.up || 16, z: gz * 14 }, { fuerte: g.fuerte !== false });
@@ -254,6 +283,24 @@ export class Sim {
       if (!c.muneco) continue;
       const q = c.muneco.posicion(); c.x = q.x; c.z = q.z;
       c.enSuelo = (c.enSuelo || 0) + dt;
+      // efecto domino: un cuerpo lanzado a velocidad arrolla a quien tiene delante
+      const lv = c.muneco.cuerpos.pelvis.linvel(), spd = Math.hypot(lv.x, lv.z);
+      if (spd > 3.1 && c.enSuelo < 2.2) {
+        const ix = Math.floor(c.x / 8), iz = Math.floor(c.z / 8);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const buck = this.andando.get((ix + ox) * 16384 + (iz + oz)); if (!buck) continue;
+          for (let bi = 0; bi < buck.length; bi++) {
+            const o = buck[bi];
+            if (o === c || o === p || o.down || o.muneco || o.sit || o.beach) continue;
+            const ddx = o.x - c.x, ddz = o.z - c.z;
+            if (ddx * ddx + ddz * ddz < .48 && ddx * lv.x + ddz * lv.z > 0) {
+              o.down = true; o.gone = 0; o.fueJugador = !!c.fueJugador;
+              o.golpe = { x: lv.x * .72, z: lv.z * .72, parte: 'pecho', fuerte: spd > 5.2 };
+              this.mente?.pasa?.('golpe', o.x, o.z, !!c.fueJugador);
+            }
+          }
+        }
+      }
       if (c.muerto) { c.muneco.mata(); if (c.enSuelo > 40) c.gone = 99; continue; } // no se levanta; al rato se lo llevan
       if (c.muneco.recuperado) {
         const imp = c.muneco.ultimoImpacto || 0;
@@ -288,12 +335,12 @@ export class Sim {
   }
   // cuerpo fisico permanente para los mas cercanos: anda siguiendo sus reglas (muneco.js). Si la fisica lo tumba (un coche
   // que lo roza, por ejemplo), la persona pasa a estar caida sin que nadie tenga que decirselo
-  encarna(F, gente) {
+  encarna(F, gente, vivos) {
     const p = this.p, MAXIMO = this.maxCuerpos ?? 10, L = this.cuerpos_ ||= [];
     for (let i = L.length - 1; i >= 0; i--) {
       const c = L[i], d = Math.hypot(c.x - p.x, c.z - p.z);
       if (!c.cuerpo.guiado) { c.muneco = c.cuerpo; c.cuerpo = null; L.splice(i, 1); c.down = true; c.gone = 0; this.munecos.push(c); continue; }
-      if (d > 30 || c.sit || c.down && c.sinMuneco || !gente.includes(c) || !this.conPaso?.has(c) && !c.down) { F.quitaMuneco(c.cuerpo); c.cuerpo = null; L.splice(i, 1); }
+      if (d > 30 || c.sit || c.down && c.sinMuneco || (vivos ? !vivos.has(c) : !gente.includes(c)) || !this.conPaso?.has(c) && !c.down) { F.quitaMuneco(c.cuerpo); c.cuerpo = null; L.splice(i, 1); }
     }
     // un agente cercano tiene preferencia: si no queda sitio, lo cede quien ande mas lejos
     if (L.length >= MAXIMO) { if (!gente.some(c => c.agente && !c.cuerpo && !c.muneco && !c.down && Math.hypot(c.x - p.x, c.z - p.z) < 18)) return; let i = -1, md = 0; L.forEach((c, k) => { const d = Math.hypot(c.x - p.x, c.z - p.z); if (!c.agente && !c.sujeta && d > md) { md = d; i = k; } }); if (i < 0) return; F.quitaMuneco(L[i].cuerpo); L[i].cuerpo = null; L.splice(i, 1); }
@@ -305,7 +352,8 @@ export class Sim {
   andares() {
     const p = this.p, ahora = this.reloj || 0, dt = Math.max(0, Math.min(.1, ahora - (this.ultimoAndar ?? ahora))); this.ultimoAndar = ahora; this.dtAndar = dt;
     const cerca = [];
-    for (const c of [...this.peds, ...this.agentes]) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); if (d < 45 && !c.down && !c.sit && !c.muneco) cerca.push([d, c]); }
+    const gente = this._todasPersonas();
+    for (let i = 0; i < gente.length; i++) { const c = gente[i], d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); if (d < 45 && !c.down && !c.sit && !c.muneco) cerca.push([d, c]); }
     cerca.sort((a, b) => a[0] - b[0]);
     const si = new Set();
     for (const [, c] of cerca.slice(0, 32)) {
@@ -334,25 +382,23 @@ export class Sim {
   }
   susto(x, z, r = 45) { this.mente.pasa(r > 50 ? 'explosion' : 'disparo', x, z, true); }
   afluencia() {
-    const h = this.hora ?? 13, p = this.p, curva = L => (L.find(([a]) => h < a) || L[L.length - 1])[1];
-    let peds = curva([[1, .9], [4, .35], [7, .12], [10, .55], [14, 1], [17, .75], [22, 1.15], [24, .9]]), cars = curva([[1, .5], [5, .22], [7, .45], [10, 1.2], [18, 1], [22, 1.2], [24, .75]]);
-    const zona = !!this.fiesta?.some(d => Math.hypot(d.x - p.x, d.z - p.z) < 260);
-    if (zona) { if (h >= 23 || h < 4) { peds = 2; cars = Math.max(cars, 1.1); } else if (h < 6) { peds = 1.3; cars = 1; } else if (h >= 22) peds = 1.5; }
-    else { const v = this.zonas.en(p.x, p.z, h); peds = Math.max(.04, Math.min(.85, v * .66)); cars *= .7 + Math.min(.4, v * .4); } // segun donde estes: comercio, playa o barrio
-    return { peds, cars, zona, cola: zona && (h >= 23 || h < 5) };
+    const h = this.hora ?? 13, p = this.p;
+    const af = this.zonas.perfil(p.x, p.z, h, this.fiesta);
+    this._ultAf = af;
+    return af;
   }
   // colas en la puerta de las discotecas
   colas(hay) {
     const p = this.p;
-    for (let i = this.peds.length - 1; i >= 0; i--) if (this.peds[i].cola && !hay) this.peds.splice(i, 1);
-    if (!hay) return;
+    for (let i = this.peds.length - 1; i >= 0; i--) if (this.peds[i].cola && !hay) { this.liberaPeaton(this.peds[i]); this.peds.splice(i, 1); }
+    if (!hay || !this.fiesta) return;
     for (const d of this.fiesta) {
       if (Math.hypot(d.x - p.x, d.z - p.z) > 150 || this.peds.some(c => c.cola === d)) continue;
       // la cola sale de la puerta hacia la calle y sigue pegada a la fachada, por donde haya sitio
       const s = -Math.sin(d.h || 0), k = -Math.cos(d.h || 0), n = this.hora >= 0 && this.hora < 4 ? 9 : 5, libre = (x, z) => this.M.inBuilding(x, z) < 0;
       let fuera = 0, lado = 0; for (let o = 1; o <= 9 && !fuera; o += .5) for (const sg of [1, -1]) if ([0, 1, 2, 3].every(i => libre(d.x + s * o + k * sg * i * 1.5, d.z + k * o - s * sg * i * 1.5))) { fuera = o; lado = sg; break; }
       if (!fuera) continue;
-      for (let i = 0; i < n; i++) { const u = .6 + i * .75, x = d.x + s * fuera + k * lado * u, z = d.z + k * fuera - s * lado * u; if (libre(x, z)) this.peds.push({ cola: d, x, z, h: Math.atan2(-k * lado, s * lado) + (rnd() - .5) * .5, v: 0, phase: 0, look: rnd() * 9999 | 0, gone: 0 }); }
+      for (let i = 0; i < n; i++) { const u = .6 + i * .75, x = d.x + s * fuera + k * lado * u, z = d.z + k * fuera - s * lado * u; if (libre(x, z)) this.peds.push({ cola: d, rol: 'nocturno', x, z, h: Math.atan2(-k * lado, s * lado) + (rnd() - .5) * .5, v: 0, phase: 0, look: rnd() * 9999 | 0, gone: 0 }); }
     }
   }
   populate() {
@@ -364,28 +410,31 @@ export class Sim {
     this.colas(af.cola);
     // si la hora o la zona piden menos gente, se van retirando los mas lejanos
     const sobra = (L, max, fuera) => { if (L.length <= max) return; let j = -1, bd = 70; L.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d > bd && !c.cola && !c.fijo) { bd = d; j = i; } }); if (j >= 0) { fuera?.(L[j]); L.splice(j, 1); } };
-    sobra(this.traffic, maxC, c => this.scene.remove(c.mesh)); sobra(this.peds, maxP);
-    for (let i = this.traffic.length - 1; i >= 0; i--) { const c = this.traffic[i]; if (Math.hypot(c.x - p.x, c.z - p.z) > 380 || c.dead) { this.scene.remove(c.mesh); this.traffic.splice(i, 1); } }
-    for (let i = this.peds.length - 1; i >= 0; i--) { const c = this.peds[i]; if (Math.hypot(c.x - p.x, c.z - p.z) > 190 || c.gone > 5) this.peds.splice(i, 1); }
+    sobra(this.traffic, maxC, c => { if (c.fis) { this.fis?.quitaCoche(c.fis); c.fis = null; } this.scene.remove(c.mesh); });
+    sobra(this.peds, maxP, c => this.liberaPeaton(c));
+    for (let i = this.traffic.length - 1; i >= 0; i--) { const c = this.traffic[i]; if (Math.hypot(c.x - p.x, c.z - p.z) > 380 || c.dead) { if (c.fis) { this.fis?.quitaCoche(c.fis); c.fis = null; } this.scene.remove(c.mesh); this.traffic.splice(i, 1); } }
+    for (let i = this.peds.length - 1; i >= 0; i--) { const c = this.peds[i]; if (Math.hypot(c.x - p.x, c.z - p.z) > 190 || c.gone > 5) { this.liberaPeaton(c); this.peds.splice(i, 1); } }
     const first = !this.started; this.started = true;
     for (let k = 0; (first || turno === 0) && k < (first ? 30 : 2) && this.traffic.length < maxC; k++) {
-      const enBici = rnd() < .14, cerca = first ? 20 : 110; // uno de cada siete va en bici: mejor por el carril, si lo hay
+      const enBici = rnd() < (af.biciProb ?? .14), cerca = first ? 20 : 110;
       const r = enBici && this.spawnOnRoad(p.x, p.z, cerca, 300, e => e.cls === 10 && e.len > 20) || this.spawnOnRoad(p.x, p.z, cerca, 300, e => enBici ? e.cls >= 4 && e.cls < 8 : e.cls < 8); if (!r) continue;
       const dir = r.e.one || rnd() < .5 ? 1 : -1;
-      let type = enBici ? 'bici' : tipoCalle(); if ((type === 'patin' || type === 'bici') && r.e.cls < 3) type = 'hatch';
+      let type = enBici ? 'bici' : (af.vehiculos ? eligePonderado(af.vehiculos, rnd()) : tipoCalle());
+      if ((type === 'patin' || type === 'bici') && r.e.cls < 3) type = 'hatch';
       const c = { e: r.e, dir, s: dir > 0 ? r.s : r.e.len - r.s, side: rnd() < .5 ? -1 : 1, v: 6, type, color: CARCOL[rnd() * CARCOL.length | 0], look: rnd() * 9999 | 0 };
       Object.assign(c, this.target(c)); c.ruta = null; if (Math.hypot(c.x - p.x, c.z - p.z) < 14 || this.traffic.some(o => Math.hypot(o.x - c.x, o.z - c.z) < 9)) continue;
-      if ((c.type === 'sedan' || c.type === 'suv') && c.look % 100 < 14) { c.taxi = true; c.color = BLANCO_TAXI; } // taxis
+      if ((c.type === 'sedan' || c.type === 'suv') && rnd() < (af.taxiProb ?? .14)) { c.taxi = true; c.color = BLANCO_TAXI; } // taxis segun zona y hora
       if (c.type === 'bici') { c.color = COLBICI[c.look % COLBICI.length]; c.v = 4; } c.mesh = this.mesh(carGeo(c.type, c.color), c.type === 'bici' ? matKart() : null, c.type === 'bici' ? 0 : esMoto(c.type) ? 2 : 1, c.type !== 'bici' && !esMoto(c.type)); if (c.taxi) ponTaxi(c.mesh, c.type, c.look % 3 > 0); this.traffic.push(c); (this.porRutar ||= []).push(c);
     }
     for (let k = 0; (first || turno === 1) && k < (first ? 110 : 6) && this.peds.length < maxP; k++) {
       let c;
       const a = rnd() * TAU, d = 8 + rnd() * (af.zona && maxP > this.maxPeds ? 70 : 120), bx = p.x + Math.cos(a) * d, bz = p.z + Math.sin(a) * d;
-      if (this.M.playa(bx, bz) && this.M.H(bx, bz) > .3 && (this.hora === undefined || this.hora > 9 && this.hora < 20.5)) c = { beach: true, x: bx, z: bz, h: rnd() * TAU, sit: rnd() < .6 };
+      if (this.M.playa(bx, bz) && this.M.H(bx, bz) > .3 && (this.hora === undefined || this.hora > 9 && this.hora < 20.5)) c = { beach: true, rol: 'turista', x: bx, z: bz, h: rnd() * TAU, sit: rnd() < .6 };
       else {
         const r = this.spawnOnRoad(p.x, p.z, first ? 6 : 60, 150, e => e.cls >= 3 && e.cls !== 10); if (!r || !this.M.urban(r.x, r.z)) continue;
-        if (rnd() > this.zonas.en(r.x, r.z, this.hora ?? 13) * 1.1) continue; // se juntan donde hay que estar
-        c = { ped: true, e: r.e, dir: rnd() < .5 ? 1 : -1, side: rnd() < .5 ? -1 : 1, v: 1 + rnd() * .7 };
+        if (!af.zona && rnd() > this.zonas.en(r.x, r.z, this.hora ?? 13) * 1.15) continue; // se juntan donde hay que estar
+        const rol = af.roles ? eligePonderado(af.roles, rnd()) : undefined;
+        c = { ped: true, rol, e: r.e, dir: rnd() < .5 ? 1 : -1, side: rnd() < .5 ? -1 : 1, v: 1 + rnd() * .7 };
         c.s = c.dir > 0 ? r.s : r.e.len - r.s; Object.assign(c, this.target(c));
         if (this.M.inBuilding(c.x, c.z) >= 0) continue;
       }
@@ -403,13 +452,21 @@ export class Sim {
   }
   stepNPC(dt, t) {
     const p = this.p, M = this.M;
-    // los peatones en una rejilla, para que quien conduce sepa si hay alguien en un paso
+    // los peatones en una rejilla reciclada (sin asignar arrays nuevos cada fotograma)
+    const pool = this._andandoPool || (this._andandoPool = []);
+    for (const arr of this.andando.values()) { arr.length = 0; pool.push(arr); }
     this.andando.clear();
-    for (const c of this.peds) if (!c.down) { const k = Math.floor(c.x / 8) * 16384 + Math.floor(c.z / 8); const l = this.andando.get(k); l ? l.push(c) : this.andando.set(k, [c]); }
-    if (p.mode === 'foot') { const k = Math.floor(p.x / 8) * 16384 + Math.floor(p.z / 8); const l = this.andando.get(k); l ? l.push(p) : this.andando.set(k, [p]); }
+    const ponEn = (x, z, o) => {
+      const k = Math.floor(x / 8) * 16384 + Math.floor(z / 8);
+      let l = this.andando.get(k);
+      if (!l) { l = pool.length ? pool.pop() : []; this.andando.set(k, l); }
+      l.push(o);
+    };
+    for (let i = 0; i < this.peds.length; i++) { const c = this.peds[i]; if (!c.down) ponEn(c.x, c.z, c); }
+    if (p.mode === 'foot') ponEn(p.x, p.z, p);
     // quien ve que un coche se le echa encima salta a un lado
     if (p.mode === 'car' && Math.abs(p.v) > 5) { const s = Math.sign(p.v), fx = Math.sin(p.h) * s, fz = Math.cos(p.h) * s, mira = 4 + Math.abs(p.v) * .8;
-      for (const c of this.peds) { if (c.down || c.susto > .5) continue; const dx = c.x - p.x, dz = c.z - p.z, f = dx * fx + dz * fz, l = dx * fz - dz * fx; if (f > 1 && f < mira && Math.abs(l) < 1.7) { c.susto = 1.4; c.huye = Math.atan2(fz * (l < 0 ? -1 : 1), -fx * (l < 0 ? -1 : 1)); c.cola = null; c.sit = false; c.beach = false; } } }
+      for (let i = 0; i < this.peds.length; i++) { const c = this.peds[i]; if (c.down || c.susto > .5) continue; const dx = c.x - p.x, dz = c.z - p.z, f = dx * fx + dz * fz, l = dx * fz - dz * fx; if (f > 1 && f < mira && Math.abs(l) < 1.7) { c.susto = 1.4; c.huye = Math.atan2(fz * (l < 0 ? -1 : 1), -fx * (l < 0 ? -1 : 1)); c.cola = null; c.sit = false; c.beach = false; } } }
     this.trafico.paso(this, dt, t); this.luces(p, t); this.playa.paso(p); this.deporte.paso(dt, p); this.reloj = t;
     this.fisicaTrafico();
     for (const c of this.traffic) {
@@ -433,8 +490,9 @@ export class Sim {
       c.mesh.rotation.x = c.pitch;
     }
     this.accidentes.paso(dt); // los coches no se atraviesan
-    // quien esta al telefono no se mueve hasta colgar
-    const alHabla = this.peds.filter(c => c.llama > 0 && !c.down).map(c => [c, c.x, c.z, c.h]);
+    // quien esta al telefono no se mueve hasta colgar (buffer reutilizado sin GC)
+    const alHabla = this._alHabla || (this._alHabla = []); alHabla.length = 0;
+    for (let i = 0; i < this.peds.length; i++) { const c = this.peds[i]; if (c.llama > 0 && !c.down && !(c.fotoT > 0)) alHabla.push(c, c.x, c.z, c.h); }
     // a pie, los coches son solidos; si vienen lanzados, te tiran
     if (p.mode === 'foot' && !p.down) for (const c of this.traffic) {
       if (Math.abs(c.x - p.x) > 4 || Math.abs(c.z - p.z) > 4) continue;
@@ -443,33 +501,47 @@ export class Sim {
       if (c.v > 2.5 && !(p.inmune > t)) { p.inmune = t + 2.5; p.derribado = 1.8; p.golpe = { x: Math.sin(c.h) * c.v, z: Math.cos(c.h) * c.v }; this.subida.corta(); this.golpeYo = { v: c.v, h: c.h }; c.averiado = 6; }
       const e = (ancho - Math.abs(l)) * (l < 0 ? -1 : 1); p.x += fz * e; p.z -= fx * e; c.v = Math.min(c.v, .3);
     }
-    // coches del trafico que van lanzados tambien derriban con ragdoll real a peatones imprudentes o despistados
-    for (const o of this.traffic) {
+    // coches del trafico que van lanzados tambien derriban con ragdoll real a peatones imprudentes o despistados (O(1) con rejilla)
+    for (let ti = 0; ti < this.traffic.length; ti++) {
+      const o = this.traffic[ti];
       if (o.v < 4.2 || Math.abs(o.x - p.x) > 65 || Math.abs(o.z - p.z) > 65) continue;
       const fx = Math.sin(o.h), fz = Math.cos(o.h), moto = esMoto(o.type), largo = moto ? 1.1 : 2.35, ancho = moto ? .55 : 1.05;
-      for (const c of this.peds) {
-        if (c.down || Math.abs(c.x - o.x) > 3.6 || Math.abs(c.z - o.z) > 3.6) continue;
-        const dx = c.x - o.x, dz = c.z - o.z, f = dx * fx + dz * fz, l = dx * fz - dz * fx;
-        if (f > .3 && f < largo && Math.abs(l) < ancho) {
-          c.down = true; c.gone = 0; c.golpe = { x: fx * o.v, z: fz * o.v, fuerte: true };
-          o.averiado = 5; o.v *= .32;
-          this.mente.pasa('atropello', c.x, c.z, false);
-          break;
+      const ix = Math.floor(o.x / 8), iz = Math.floor(o.z / 8);
+      let hit = false;
+      for (let ox = -1; ox <= 1 && !hit; ox++) for (let oz = -1; oz <= 1 && !hit; oz++) {
+        const buck = this.andando.get((ix + ox) * 16384 + (iz + oz)); if (!buck) continue;
+        for (let bi = 0; bi < buck.length; bi++) {
+          const c = buck[bi];
+          if (c === p || c.down || Math.abs(c.x - o.x) > 3.6 || Math.abs(c.z - o.z) > 3.6) continue;
+          const dx = c.x - o.x, dz = c.z - o.z, f = dx * fx + dz * fz, l = dx * fz - dz * fx;
+          if (f > .3 && f < largo && Math.abs(l) < ancho) {
+            c.down = true; c.gone = 0; c.golpe = { x: fx * o.v, z: fz * o.v, fuerte: true };
+            o.averiado = 5; o.v *= .32;
+            this.mente.pasa('atropello', c.x, c.z, false);
+            hit = true; break;
+          }
         }
       }
     }
     pasoPeatones(this, dt, t); { const S = this.sirenas?.() || []; this.vida?.paso(dt, S); for (const q of S) this.mente.pasa('sirena', q.x, q.z); this.mente.paso(dt); }
-    for (const [c, x, z, h] of alHabla) {
+    for (let i = 0; i < alHabla.length; i += 4) {
+      const c = alHabla[i];
       if (c.down || c.susto > 0) { c.llama = 0; continue; } // quien se asusta o cae suelta el telefono inmediatamente
-      c.x = x; c.z = z; c.h = h; c.av = 0; c.curV = 0; c.llama -= dt;
+      c.x = alHabla[i + 1]; c.z = alHabla[i + 2]; c.h = alHabla[i + 3]; c.av = 0; c.curV = 0; c.llama -= dt;
     }
     this.fisicaPeatones(dt); this.yoCae(dt);
-    if (p.mode === 'foot') for (const c of [...this.peds, ...this.agentes]) {
-      if (c.sujeta) continue;
-      const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz);
-      if (!c.down && d < .56 && d > .01) {
-        c.x = p.x + dx / d * .56; c.z = p.z + dz / d * .56;
-        if (p.v > 1.6 && !c.agente) this.mente.empuja(c, p.x, p.z, Math.min(1.5, p.v / 3));
+    if (p.mode === 'foot') {
+      const gente = this._todasPersonas();
+      for (let i = 0; i < gente.length; i++) {
+        const c = gente[i];
+        if (c.sujeta) continue;
+        const dx = c.x - p.x, dz = c.z - p.z;
+        if (Math.abs(dx) > .6 || Math.abs(dz) > .6) continue;
+        const d = Math.hypot(dx, dz);
+        if (!c.down && d < .56 && d > .01) {
+          c.x = p.x + dx / d * .56; c.z = p.z + dz / d * .56;
+          if (p.v > 1.6 && !c.agente) this.mente.empuja(c, p.x, p.z, Math.min(1.5, p.v / 3));
+        }
       }
     }
     this.agarre.paso(dt, this.mando); this.forcejeo.paso(dt, this.mando);
@@ -591,7 +663,9 @@ export class Sim {
     if (r) { const o = r.e.cls === 11 ? 0 : lleva ? r.e.hw * .45 : r.e.hw + (r.e.eje ? 2.5 : 1); p.x = r.x - r.dz * o; p.z = r.z + r.dx * o; p.h = Math.atan2(r.dx, r.dz); if (this.M.inBuilding(p.x, p.z) >= 0) { p.x = r.x; p.z = r.z; } }
     else { p.x = x; p.z = z; }
     p.y = this.W.groundY(p.x, p.z); p.vy = 0; this.started = false; if (lleva) { p.vx = p.vz = p.v = 0; p.veh.mesh.position.set(p.x, p.y, p.z); }
-    for (const c of this.traffic) c.dead = true; this.peds.length = 0;
+    for (const c of this.traffic) { if (c.fis) { this.fis?.quitaCoche(c.fis); c.fis = null; } c.dead = true; }
+    for (const c of this.peds) this.liberaPeaton(c);
+    this.peds.length = 0;
     this.cocheCerca();
   }
   // si no hay ningun coche a mano, aparca uno al lado
@@ -770,9 +844,10 @@ export class Sim {
     }
     for (const q of peers) if (q.muneco) C.muneco(q.muneco, q.look, 0, q.estilo || null); else if (q.m === 0 && !q.dentro && !q.pa && !(q.aim > 0) && q.hp > 0) { q.andante ||= creaAndante(q.look || 1); q.andante.actualiza(this.dtAndar || 0, { x: q.x, z: q.z, h: q.h, v: q.s || 0 }, () => q.y); C.muneco(q.andante, q.look, 0, q.estilo || null); }
     else if (q.m === 0 && !q.dentro && !q.pa) C.add(q.x, q.y, q.z, q.h, q.phase, q.s, q.look, q.hp <= 0 ? 1 : 0, 0, 0, q.aim > 0, 0, null, false, '', false, q.estilo || null);
+    const pr = this._pr ||= { movil: false, cigarro: false, caido: false };
     for (const c of this.peds) {
       C.manos = c.mente?.manos > 0;
-      const pr = { movil: c.llama > 0, cigarro: !!c.fuma, caido: !!c.down || !!c.muneco };
+      pr.movil = c.llama > 0; pr.cigarro = !!c.fuma; pr.caido = !!c.down || !!c.muneco;
       if (c.muneco) C.muneco(c.muneco, c.look, c.beach, null, pr);
       else if (andando.has(c)) C.muneco(c.cuerpo || c.andante, c.look, c.beach, null, pr);
       else if (c.fuma && !c.down && !(c.llama > 0)) { const alza = ((this.reloj || 0) + c.look % 13) % 7 < 1.8; C.add(c.x, c.fijo || !c.beach ? this.W.groundY_(c) : this.M.H(c.x, c.z), c.z, c.h, c.phase, c.v && !c.fijo ? c.v : 0, c.look, 0, 0, 0, false, 0, null, alza, 'cigarro'); }

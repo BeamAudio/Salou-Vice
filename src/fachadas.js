@@ -130,10 +130,12 @@ function lotus(f) {
   for (const x of [-2.2, -.9]) f.caja(x - .5, x + .5, 3.3, 4.5, .02, .09, '#1c1a24');
   f.pintado(2.5, 2.9, 1.3, 4.2, 1.25, g => { const w = g.canvas.width, h = g.canvas.height, c = w / 2; g.shadowColor = '#ff70d8'; g.shadowBlur = 18; g.fillStyle = '#e88ae0'; for (const a of [-1.25, 1.25, -.7, .7, 0]) { g.save(); g.translate(c, h * .5); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-w * .13, -h * .2, 0, -h * .4); g.quadraticCurveTo(w * .13, -h * .2, 0, 0); g.fill(); g.restore(); } texto(g, 'lotus', c, h * .43, w * .2, '#fff', '#c040b0', '"Century Gothic",system-ui,sans-serif', 700); texto(g, 'The Club', c, h * .76, w * .23, '#c8fff8', '#30e0d0', '"Brush Script MT","Segoe Script",cursive', 'italic 400', w * .96); }, 110, .5);
   puerta(f, -1.3, '#2a2630', '#e060d0');
-  // jardineras delante, hojas claras
+  // jardineras delante, hojas claras (una sola malla combinada para evitar 150 llamadas de dibujo)
   f.caja(.4, 3.1, -.6, .55, .6, 1.5, '#5a5056');
-  const hoja = new THREE.PlaneGeometry(.42, .2), r = azar(19), verdes = ['#c8d83c', '#7ab02c', '#4c8a2a', '#e0d850'].map(c => lambert({ color: c, side: THREE.DoubleSide }));
-  for (let i = 0; i < 150; i++) { const m = f.pon(hoja, verdes[i % 4], .55 + r() * 2.4, .6 + r() * .85, .65 + r() * .8, r() * 6); m.rotation.z = r() - .5; m.rotation.x = -.9 + r() * .8; }
+  const r = azar(19), verdes = ['#c8d83c', '#7ab02c', '#4c8a2a', '#e0d850'], hojas = [];
+  for (let i = 0; i < 150; i++) hojas.push(part(new THREE.PlaneGeometry(.42, .2), verdes[i % 4], .55 + r() * 2.4, .6 + r() * .85, .65 + r() * .8, -.9 + r() * .8, r() * 6, r() - .5));
+  f.g.add(new THREE.Mesh(mergeGeometries(hojas), lambert({ vertexColors: true, side: THREE.DoubleSide })));
+  for (const h of hojas) h.dispose();
   f.pintado(3.4, 3.4, 1.3, 1.9, .07, g => { const w = g.canvas.width, r = g.createRadialGradient(w / 2, w, 4, w / 2, w, w); r.addColorStop(0, 'rgba(255,60,200,.55)'); r.addColorStop(1, 'rgba(255,60,200,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); }, 32, .15);
 }
 

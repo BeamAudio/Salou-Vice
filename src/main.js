@@ -153,16 +153,16 @@ function setQuality(q, manual) {
   sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 130;
   sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 2 ? ((touch || MODESTA) ? (ultra ? 8 : 6) : ultra ? 12 : 10) : 4;
+  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 2 ? ((touch || MODESTA) ? (ultra ? 6 : 4) : ultra ? 8 : 6) : 4;
   W.ensureNormals?.(q > 0);
   if (sim.crowd?.setQuality) sim.crowd.setQuality(q, touch);
   if (W.setTreeShadowMode) W.setTreeShadowMode(q);
-  const buena = !touch && !MODESTA, caja = ultra ? 72 : q === 2 ? (buena ? 52 : 42) : 34, sc = sun.shadow.camera, lado = (ultra || q === 2 && buena) && gfx.sombras ? 4096 : [1024, (touch || MODESTA) ? 1024 : 2048, 2048][b];
-  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .072 : .24; sun.shadow.radius = ultra ? 3.2 : 2.5;
+  const buena = !touch && !MODESTA, caja = ultra ? 68 : q === 2 ? (buena ? 46 : 38) : 32, sc = sun.shadow.camera, lado = (ultra && buena && gfx.sombras) ? 4096 : [1024, (touch || MODESTA) ? 1024 : 2048, (touch || MODESTA) ? 1024 : 2048][b];
+  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .072 : .24; sun.shadow.radius = ultra ? 3.0 : 2.3;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = ultra ? 1.5 : 1; sim.lodK = ultra ? 1.25 : 1;
   post.ultra = ultra; post.aoFina = buena && q >= 2; post.oclusion = gfx.oclusion && !((touch || MODESTA) && q <= 1); post.rayos = gfx.rayos; post.sol = sunDir;
-  { const an = Math.min(q === 0 ? (MINIMO ? 2 : 4) : q > 1 ? (touch ? 4 : 16) : (touch ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
+  { const an = Math.min(q === 0 ? 2 : q === 1 ? 4 : q === 2 ? (touch ? 4 : 8) : (touch ? 4 : 16), renderer.capabilities.getMaxAnisotropy());
     const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN];
     for (const t of texList) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; }
     const anCrowd = Math.min(an, 4);
@@ -517,18 +517,11 @@ function minimap(peers) {
 }
 // un solo mapa continuo: el GPS lleva por carretera de cualquier punto a cualquier otro
 const gps = new Gps(M, scene);
-function travel(x, z) { ride = null; $('bigmap').classList.add('hide'); juego.interrumpe(); sim.teleport(x, z); camYaw = p.h; }
 var siniestros = creaSiniestros({ scene, M, W, sim, p, gps, ac: () => ac, delito: (n, o) => juego.delito(n, o), toast: m => toast(m),
   herir: (x, z, r, n) => { if (n !== undefined || (p.mode === 'foot' || p.veh) && Math.hypot(p.x - x, p.z - z) < r) damage(n ?? 60, net.myId, 'El golpe'); } });
-// teletransporte desde el mapa: se llega a pie (el vehiculo se queda donde estaba); no con la policia detras
-const salta = (x, z) => {
-  if (juego.dentro) return toast('Sal del local primero'), false;
-  if (p.down) return false;
-  if (juego.estrellas > 0) return toast('Con la policía detrás no puedes teletransportarte'), false;
-  sim.teleport(x, z, true); W.update(p.x, p.z, 9); toast('Has llegado'); // busca la calle; si vas en coche, te lo llevas
-};
-const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => { juego.mapaMundo(g, m); for (const c of juego.policiaMapa || []) { g.fillStyle = '#1d4fd8'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.fillRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); g.strokeRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); } for (const r of radares?.avisados() || []) { g.fillStyle = '#e8342b'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.beginPath(); g.arc(r.x, r.z, 7 / m, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(r.x - 3.5 / m, r.z - 2.2 / m, 7 / m, 4.4 / m); } }, iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
+const mapa = creaMapa({ M, W, p, gps, net, PLACES, mundo: (g, m) => { juego.mapaMundo(g, m); for (const c of juego.policiaMapa || []) { g.fillStyle = '#1d4fd8'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.fillRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); g.strokeRect(c.x - 5 / m, c.z - 5 / m, 10 / m, 10 / m); } for (const r of radares?.avisados() || []) { g.fillStyle = '#e8342b'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.beginPath(); g.arc(r.x, r.z, 7 / m, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(r.x - 3.5 / m, r.z - 2.2 / m, 7 / m, 4.4 / m); } }, iconos: (...a) => juego.mapaIconos(...a), alIr() { toast(p.mode === 'foot' ? 'Ruta marcada: sigue la línea morada' : 'Ruta marcada en el GPS'); } });
 const toggleMap = () => mapa.abre();
+$('menuClose')?.addEventListener('click', () => $('menu').classList.add('hide'));
 $('gpsX').addEventListener('click', () => { gps.quita(); $('gps').classList.add('hide'); });
 let guiaT = 0;
 sim.patrullas = () => juego?.patrullas || [];
@@ -716,8 +709,10 @@ function quadro(now) {
   scene.fog.density = 1.9 / Math.max(120, fogFar * (1 - .74 * tiempo.lluvia));
   if (!post.enabled) renderer.toneMappingExposure = .84 + env.night * .14;
   W.imp.luz.value.setScalar((1 - .35 * tiempo.nubes) * Math.max(.14, 1 - env.night * .86));
-  // las sombras se recalculan un fotograma si y otro no (y cada tres en graficas modestas/bajas)
-  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 && !MODESTA && resol.paso === 0 || (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1;
+  // las sombras solares solo se recalculan de dia (a medianoche el sol no proyecta nada y ahorra toda una pasada de escena)
+  renderer.shadowMap.autoUpdate = false;
+  const haySol = sun.castShadow && sun.intensity > .05;
+  renderer.shadowMap.needsUpdate = haySol && (quality === 3 && !MODESTA && resol.paso === 0 || (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1);
   // sombras centradas delante del jugador, ancladas a texel
   const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 2;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)
@@ -729,7 +724,7 @@ function quadro(now) {
   const densa = quality === 3 && gfx.hierba;
   if (densa && !cesped) cesped = new Hierba(scene, M, W, 200, .3); // hasta 30 m alrededor, solo en ultra
   hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 0);
-  { const van = quality >= 2 && !touch && gfx.hierba && p.mode !== 'plane', H = densa ? cesped : hierba; if (van && H) { manto ||= new Map(); let q = manto.get(H); if (!q) manto.set(H, q = creaCesped3D({ scene, M, hierba: H, capas: MODESTA ? 8 : densa ? 16 : 12 })); for (const [k, o] of manto) o.update(camera.position.x, camera.position.y, camera.position.z, T, k === H); } else if (manto) for (const o of manto.values()) o.malla.visible = false; }
+  { const van = quality >= 2 && !touch && gfx.hierba && p.mode !== 'plane', H = densa ? cesped : hierba; if (van && H) { manto ||= new Map(); let q = manto.get(H); if (!q) manto.set(H, q = creaCesped3D({ scene, M, hierba: H, capas: MODESTA ? 6 : densa ? 12 : 8 })); for (const [k, o] of manto) o.update(camera.position.x, camera.position.y, camera.position.z, T, k === H); } else if (manto) for (const o of manto.values()) o.malla.visible = false; }
   cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
   matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores a lo lejos
   env.follow(camera, T, quality, MODESTA);
@@ -886,10 +881,12 @@ function boot(data) {
     last = performance.now(); requestAnimationFrame(frame);
   };
   // los programas de la grafica se compilan durante la pantalla de carga, no a mitad de partida
+  tiempo ||= creaTiempo(scene, M);
+  farolas ||= creaFarolas(W);
   setTimeout(empiezaYa, 12000);
   preparaPatrullas(['Salou', 'Cambrils', 'Vila-seca', 'Reus']);
   precalienta({ renderer, scene, camera, W, post, crowd: sim.crowd, sun }).then(empiezaYa, empiezaYa);
 }
 hot?.snapshot?.(() => ({ pos: [p.x, p.z], k: me.kills, playing, n: myName }));
-window.__sv = { CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, voz, p, renderer, setTod, travel, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
+window.__sv = { CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, voz, p, renderer, setTod, travel: (x, z) => { ride = null; $('bigmap').classList.add('hide'); juego.interrumpe(); sim.teleport(x, z); camYaw = p.h; }, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
 setTimeout(() => hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {}), 30);

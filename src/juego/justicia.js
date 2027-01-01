@@ -4,7 +4,9 @@ import { cobroHospital, esGrave } from '../partida.js';
 import { geoVeh, esMoto } from '../flota.js';
 import { patrulla } from '../policia.js';
 import { creaPersecucion, creaFicha } from '../persecucion.js';
+import { azar } from '../core/semilla.js';
 
+const rnd = () => azar.flujo('justicia')();
 export function creaJusticia(jg) {
   const nombrePueblo = q => q.n.replace('Policia Local de ', '');
   // coches aparcados junto a cada comisaria; llevarse uno es delito
@@ -51,7 +53,7 @@ export function creaJusticia(jg) {
   function conAgente(prueba) {
     const a = !jg.p.sujeto && agenteCerca(); if (!a) return;
     if (jg.estrellas) prueba(2.5, 9, 'Entregarse', () => { habla('Ha hecho bien. Acompáñeme.'); multa(); });
-    else prueba(1.5, 3, 'Hablar con el agente', () => { a.miraA = a.h = Math.atan2(jg.p.x - a.x, jg.p.z - a.z); a.aturdido = 3; jg.x.dice?.(a, CHARLA[Math.floor(Math.random() * CHARLA.length)]); });
+    else prueba(1.5, 3, 'Hablar con el agente', () => { a.miraA = a.h = Math.atan2(jg.p.x - a.x, jg.p.z - a.z); a.aturdido = 3; jg.x.dice?.(a, CHARLA[Math.floor(rnd() * CHARLA.length)]); });
   }
   function controlTrafico() {
     habla('Buenas. Documentación y permiso, por favor.');

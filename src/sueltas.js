@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { ponPuerta, cierraPuertas } from './flota.js';
 import { contorno } from './puertas.js';
+import { azar } from './core/semilla.js';
 
+const rnd = () => azar.flujo('sueltas')();
 export const MAX_PIEZAS = 12, VIDA = 45;
 // bisagra: un paso del giro a (0 cerrada, 1 abierta) de una puerta con el coche acelerando (ax a la izquierda, az delante) y
 // avanzando a v. Devuelve si ha llegado al tope con fuerza.
@@ -35,12 +37,12 @@ export function creaSueltas(sim, scene) {
     cierra(v) { const s = coches.get(v); if (!s || s.puertas[0]?.fuera) return; delete s.puertas[0]; if (v.mesh) ponPuerta(v.mesh, v.type, v.color, 0, 0, !v.sueltas); },
     // fuerza 0..1 y direccion del golpe en el mundo: la puerta de ese lado cede, y si ya colgaba se arranca
     golpe(v, f, dx, dz) {
-      if (!v?.mesh || f < .3 || !contorno(v.type, 0) || v.viaje) return; const [lx, lz] = lat(v, dx, dz), s = ficha(v), der = Math.abs(lx) > .3 ? lx < 0 : Math.random() < .5, n = f > .75 ? 2 : 1;
+      if (!v?.mesh || f < .3 || !contorno(v.type, 0) || v.viaje) return; const [lx, lz] = lat(v, dx, dz), s = ficha(v), der = Math.abs(lx) > .3 ? lx < 0 : rnd() < .5, n = f > .75 ? 2 : 1;
       for (let i = 0; i < n; i++) { let k = (i ? !der : der) ? 1 : 0; if (contorno(v.type, 2) && lz < -.3) k += 2; const d = s.puertas[k]; if (!d) s.puertas[k] = { a: .12, w: 1 + f * 5 }; else if (!d.fuera && f > .42) arranca(v, k, s); }
     },
     lanza(x, z, r, fuerza) { // explosion: los coches y piezas de alrededor saltan
       for (const v of [...sim.loose, ...sim.traffic, sim.p.veh]) { if (!v?.mesh || !(v.kind === 'car' || sim.traffic.includes(v))) continue; const q = v.mesh.position, d = Math.hypot(q.x - x, q.z - z); if (d > r) continue; const k = fuerza * (1 - d / r);
-        if (!v.fis && v.kind === 'car' && sim.fis?.admite(v.type) && sim.fis.libres().coches > 0) { v.fis = sim.fis.coche(v.type, v.x, v.z, v.h, 0); v.golpeable = true; } const ux = d > .5 ? (q.x - x) / d : Math.random() - .5, uz = d > .5 ? (q.z - z) / d : Math.random() - .5; v.fis?.lanza?.(ux * k * 5, 3 + k * 4, uz * k * 5); this.golpe(v, .5 + k * .5, ux, uz); }
+        if (!v.fis && v.kind === 'car' && sim.fis?.admite(v.type) && sim.fis.libres().coches > 0) { v.fis = sim.fis.coche(v.type, v.x, v.z, v.h, 0); v.golpeable = true; } const ux = d > .5 ? (q.x - x) / d : rnd() - .5, uz = d > .5 ? (q.z - z) / d : rnd() - .5; v.fis?.lanza?.(ux * k * 5, 3 + k * 4, uz * k * 5); this.golpe(v, .5 + k * .5, ux, uz); }
       for (const q of piezas) { const c = q.cuerpo.translation(), d = Math.hypot(c.x - x, c.z - z); if (d < r) q.cuerpo.applyImpulse({ x: (c.x - x) / (d || 1) * 150, y: 160, z: (c.z - z) / (d || 1) * 150 }, true); }
     },
     repara(v) { const s = coches.get(v); if (!s) return; coches.delete(v); if (v.mesh) cierraPuertas(v.mesh); },

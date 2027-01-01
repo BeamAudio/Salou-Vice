@@ -58,10 +58,9 @@ export function creaTiempo(scene, M) {
     }
     aSitio.needsUpdate = true;
   }
-  const relampago = new THREE.HemisphereLight('#cfd8ff', '#6a6e80', 0); scene.add(relampago);
   let flash = 0, proximo = 8;
   let nubes = null, lluvia = 0, viento = .3, mojado = 0, rumor = null;
-  const gris = new THREE.Color(), t = { modo: 0, nubes: 0, lluvia: 0,
+  const gris = new THREE.Color(), _rayo = new THREE.Color('#cfd8ff'), _rayoS = new THREE.Color('#6a6e80'), t = { modo: 0, nubes: 0, lluvia: 0,
     // despues de fijar la hora: atenua el sol, agrisa el cielo y acerca la niebla
     paso(env, dt, ac, cam) {
       const s = Date.now() / 1000, m = MODOS[t.modo][1], n = ruido(s / 420) * .75 + ruido(s / 97 + 31) * .25;
@@ -80,14 +79,20 @@ export function creaTiempo(scene, M) {
       gotas.visible = salpica.visible = lluvia > .03; g.instanceCount = Math.round(N * lluvia); gs.instanceCount = Math.round(NS * lluvia);
       if (salpica.visible && cam) siembra(cam);
       env.sun.shadow.intensity = 1 - .75 * paso(.25, .95, nubes);
-      // tormenta: relampagos de vez en cuando, y el trueno llega despues
+      // tormenta: relampagos de vez en cuando, y el trueno llega despues (reutiliza env.hemi sin alterar NUM_HEMI_LIGHTS)
       if (lluvia > .6 && (proximo -= dt) < 0) { proximo = 12 + Math.random() * 30; flash = 1; if (ac) truena(ac, .8 + Math.random() * 2.5); }
-      flash = Math.max(0, flash - dt * 3.5); relampago.intensity = flash * flash * 7 * (.6 + .4 * Math.sin(flash * 40));
+      flash = Math.max(0, flash - dt * 3.5);
+      if (flash > .005) {
+        const fI = flash * flash * 7 * (.6 + .4 * Math.sin(flash * 40));
+        env.hemi.color.lerp(_rayo, Math.min(1, flash));
+        env.hemi.groundColor.lerp(_rayoS, Math.min(1, flash * .7));
+        env.hemi.intensity += fI;
+      }
       // rumor de la lluvia
       if (ac && !rumor && lluvia > .05) { const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), c = b.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; const f = ac.createBiquadFilter(), v = ac.createGain(), src = ac.createBufferSource(); src.buffer = b; src.loop = true; f.type = 'lowpass'; f.frequency.value = 2600; v.gain.value = 0; src.connect(f).connect(v).connect(ac.destination); src.start(); rumor = v; }
       if (rumor) rumor.gain.value = lluvia * .09;
     },
-    calla() { CLIMA.lluvia = 0; if (rumor) rumor.gain.value = 0; gotas.visible = salpica.visible = false; relampago.intensity = 0; },
+    calla() { CLIMA.lluvia = 0; if (rumor) rumor.gain.value = 0; gotas.visible = salpica.visible = false; flash = 0; },
   };
   function truena(ac, espera) {
     const n = ac.sampleRate * 3, b = ac.createBuffer(1, n, ac.sampleRate), c = b.getChannelData(0); let v = 0;

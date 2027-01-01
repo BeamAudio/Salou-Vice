@@ -17,7 +17,9 @@ import { ROPA, GORRAS, BOLSOS, normalizaEstilo, estiloServicio } from './persona
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PUEBLO, hhmm } from './pueblo.js';
-import { casa, disco, andaDentro, miraDentro, neon, lienzo } from './interior.js';
+import { casa, disco, tiendaInterior, andaDentro, miraDentro, neon, lienzo } from './interior.js';
+import { marcaTienda } from './casas.js';
+import { key } from './map.js';
 import { fachadaTropical, salaPrincipal, salaHouse } from './tropical.js';
 import { fachadaFlash, salaFlash } from './flash.js';
 import { fachadaKiss, KISS_PUERTA } from './kiss.js';
@@ -98,9 +100,11 @@ export function creaJuego(x) {
       l.append(fila);
     }
     $('panel').classList.remove('hide');
+    $('pbox').scrollTop = 0;
   }
   const cierra = () => $('panel').classList.add('hide');
   $('pc').onclick = cierra;
+  $('panel').onclick = e => { if (e.target === $('panel')) cierra(); };
   let fundiendo = false;
   function funde(fn) { if (fundiendo) return; fundiendo = true; const f = $('fade'); f.classList.add('on'); setTimeout(() => { fundiendo = false; fn(); setTimeout(() => f.classList.remove('on'), 90); }, 260); }
 
@@ -160,7 +164,17 @@ export function creaJuego(x) {
   const abierta = () => { const h = x.hora(); return h >= 21 || h < 6.5; };
   function local_(clave, lugar, tipo) {
     let S = salas.get(clave);
-    if (!S) salas.set(clave, S = tipo === 'ocio' ? ocio.sala(lugar) : tipo === 'casa' ? casa() : clave === 'main' ? salaPrincipal(x.calidad()) : clave === 'house' ? salaHouse(x.calidad()) : PROPIAS[clave]?.(x.calidad()) ?? disco(lugar.n, lugar.i + 1, x.calidad()));
+    if (!S) {
+      if (tipo === 'tienda') {
+        if (salas.size > 16) {
+          for (const k of salas.keys()) if (k.startsWith('tienda:')) { salas.delete(k); break; }
+        }
+        S = tiendaInterior(lugar);
+      } else {
+        S = tipo === 'ocio' ? ocio.sala(lugar) : tipo === 'casa' ? casa() : clave === 'main' ? salaPrincipal(x.calidad()) : clave === 'house' ? salaHouse(x.calidad()) : PROPIAS[clave]?.(x.calidad()) ?? disco(lugar.n, lugar.i + 1, x.calidad());
+      }
+      salas.set(clave, S);
+    }
     return S;
   }
   function cambiaSala(clave) { // de una sala a otra del mismo local
@@ -173,7 +187,8 @@ export function creaJuego(x) {
   function entra(lugar, tipo) {
     if (tipo === 'disco' && Date.now() < veto) return toast('El portero no te deja entrar todavía');
     funde(() => {
-      const S = local_(tipo === 'casa' ? 'casa' : lugar.n === 'Tropical Salou' ? 'main' : lugar.n, lugar, tipo);
+      const clave = tipo === 'casa' ? 'casa' : tipo === 'tienda' ? ('tienda:' + (lugar.id || 0) + ':' + lugar.n) : lugar.n === 'Tropical Salou' ? 'main' : lugar.n;
+      const S = local_(clave, lugar, tipo);
       dentro = { sala: S, tipo, lugar, q: { x: S.entrada.x, z: S.entrada.z, h: S.entrada.h, v: 0, phase: 0 }, baila: false };
       if (tipo === 'disco') estilo = S.estilo ?? lugar.i;
       sim.crowd.mueve(S.s); vista.yaw = S.entrada.h; vista.pitch = .2; p.v = 0; gps.faro.visible = false; document.body.classList.add('dentro');
@@ -188,6 +203,40 @@ export function creaJuego(x) {
     p.x = q.x - Math.sin(q.h) * .6; p.z = q.z - Math.cos(q.h) * .6;
     p.h = q.h + Math.PI / 2; if (M.inBuilding(p.x - Math.sin(p.h) * 2.5, p.z - Math.cos(p.h) * 2.5) >= 0) p.h += Math.PI;
     p.y = W.groundY(p.x, p.z); p.v = 0; p.vy = 0; vista.yaw = p.h;
+  }
+  // busca cualquier comercio real del mapa (data/look.bin.gz) cuya puerta/escaparate este a menos de 4.2 m
+  function tiendaCercana(px, pz) {
+    const B = M.bld, ci = Math.floor((px - M.X0) / 256), cj = Math.floor((pz - M.Z0) / 256);
+    let best = null, bd = 4.2;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      const list = M.cB.get(key(ci + di, cj + dj)); if (!list) continue;
+      for (let idx = 0; idx < list.length; idx++) {
+        const bi = list[idx];
+        const sh = M.shops.get(bi); if (!sh || !sh.length) continue;
+        if (Math.abs(M.bc[2 * bi] - px) > 55 || Math.abs(M.bc[2 * bi + 1] - pz) > 55) continue;
+        const o = B.off[bi], n = B.off[bi + 1] - o;
+        for (let si = 0; si < sh.length; si++) {
+          const s = sh[si]; if (!s.n || s.k >= n) continue;
+          const k0 = o + s.k, k1 = o + (s.k + 1) % n;
+          const ax = B.xy[2 * k0], az = B.xy[2 * k0 + 1], bx_ = B.xy[2 * k1], bz_ = B.xy[2 * k1 + 1];
+          const dx = bx_ - ax, dz = bz_ - az, len = Math.hypot(dx, dz); if (len < 2.2) continue;
+          const bays = Math.max(1, Math.round(len / 3.2)), bw = len / bays;
+          if (s.b >= bays) continue;
+          const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
+          const sx = ax + ux * (s.b + .5) * bw + nx * 1.15, sz = az + uz * (s.b + .5) * bw + nz * 1.15;
+          const d = Math.hypot(sx - px, sz - pz);
+          if (d < bd) {
+            bd = d;
+            const mk = marcaTienda(s.n, s.c);
+            best = {
+              id: bi * 17 + s.k * 5 + s.b, n: s.n, c: s.c, tipo: mk.tipo || 'general',
+              bg: mk.bg || '#1b4965', fg: mk.fg || '#ffffff', x: sx, z: sz, h: Math.atan2(-nx, -nz), d,
+            };
+          }
+        }
+      }
+    }
+    return best;
   }
   function duerme(hora) { funde(() => { E.energia = 100; p.hp = 100; x.ponHora(hora); guarda(); toast('Has descansado. Partida guardada'); }); }
   function armario() {
@@ -215,8 +264,64 @@ export function creaJuego(x) {
     ]);
   }
   function toma([nombre, precio, salud, energia, alcohol]) { if (!paga(precio)) return; if (alcohol) ley.bebe(alcohol); funde(() => { p.hp = Math.min(100, p.hp + salud); E.energia = Math.min(100, E.energia + energia); guarda(); toast(nombre + ' · ¡buen provecho!'); }); }
+  function usaTienda(sub) {
+    const L = dentro?.lugar || {}, t = L.tipo || 'general', nom = L.n || 'Comercio';
+    if (sub === 'prensa') return vida.abreNoticias();
+    if (t === 'estanco') return vida.abreEstanco({ n: nom, dir: L.dir || 'Salou' });
+    if (t === 'barberia') return vida.abreBarberia({ n: nom, dir: L.dir || 'Salou' });
+    if (t === 'super') {
+      return panel(nom, `Supermercado · Tienes ${E.dinero} €`, [
+        ['Agua fría · 1 € (+14 energía)', () => toma(['Agua fría', 1, 4, 14])],
+        ['Fruta fresca · 3 € (+16 salud, +22 energía)', () => toma(['Fruta fresca', 3, 16, 22])],
+        ['Bocadillo recién hecho · 4 € (+26 salud, +36 energía)', () => toma(['Bocadillo', 4, 26, 36])],
+        ['Bebida isotónica · 2 € (+28 energía)', () => toma(['Bebida isotónica', 2, 6, 28])],
+        ['Compra semanal para casa · 18 € (+45 salud, +60 energía)', () => toma(['Compra semanal', 18, 45, 60])],
+      ]);
+    }
+    if (t === 'farmacia') {
+      return panel(nom, `Farmacia · Salud ${Math.round(p.hp)}% · Tienes ${E.dinero} €`, [
+        ['Analgésicos · 8 € (+30 salud)', () => toma(['Analgésicos', 8, 30, 8])],
+        ['Botiquín completo · 18 € (+70 salud)', () => toma(['Botiquín completo', 18, 70, 12])],
+        ['Complejo vitamínico · 9 € (+45 energía)', () => toma(['Vitaminas', 9, 10, 45])],
+      ]);
+    }
+    if (t === 'banco') {
+      const m = eco.eco.mercado?.indices || {};
+      const resumen = Object.entries(m).slice(0, 3).map(([b, v]) => `${b} ${Math.round((v - 1) * 100)}%`).join(' · ');
+      return panel(nom, `${sub === 'cajero' ? 'Cajero automático' : 'Oficina bancaria'} · Saldo disponible: ${E.dinero} €${E.deuda ? ` · Deuda: ${E.deuda} €` : ''}`, [
+        E.deuda > 0 && [`Pagar deuda pendiente · ${E.deuda} €`, () => { if (paga(E.deuda)) { E.deuda = 0; guarda(); toast('Deuda liquidada'); } }],
+        ['Consultar prensa económica (Diari de Salou)', () => vida.abreNoticias()],
+        resumen && [`Índices inmobiliarios: ${resumen}`, () => toast('Consulta las inmobiliarias para comprar o vender pisos')],
+      ].filter(Boolean));
+    }
+    if (t === 'panaderia' || t === 'helado' || t === 'restaurante') {
+      return panel(nom, `Mostrador · Tienes ${E.dinero} €`, [
+        ['Café con leche · 2 € (+22 energía)', () => toma(['Café con leche', 2, 5, 22])],
+        t === 'helado' ? ['Helado artesanal 2 bolas · 4 € (+18 salud, +25 energía)', () => toma(['Helado artesanal', 4, 18, 25])] : ['Croissant / ensaimada · 3 € (+16 salud, +24 energía)', () => toma(['Bollería del día', 3, 16, 24])],
+        ['Menú mediterráneo · 12 € (+45 salud, +55 energía)', () => toma(['Menú mediterráneo', 12, 45, 55])],
+        ['Refresco frío · 3 € (+18 energía)', () => toma(['Refresco', 3, 4, 18])],
+      ]);
+    }
+    if (t === 'moda') {
+      return panel(nom, `Tienda de moda · Tienes ${E.dinero} €`, [
+        ['Probarse y cambiar de ropa (15 €)', () => { if (paga(15)) armario(); }],
+        ['Ver tendencias y prensa local', () => vida.abreNoticias()],
+      ]);
+    }
+    if (t === 'inmobiliaria') {
+      return panel(nom, `Agencia inmobiliaria · Tienes ${E.dinero} €`, [
+        ['Ver estado del mercado en el Diari de Salou', () => vida.abreNoticias()],
+        ['Consultar tus propiedades', () => toast(`Tienes ${eco.eco.casas?.length || 1} vivienda(s) registrada(s)`)],
+      ]);
+    }
+    return panel(nom, `Comercio local · Tienes ${E.dinero} €`, [
+      ['Agua y tentempié · 3 € (+15 salud, +22 energía)', () => toma(['Tentempié', 3, 15, 22])],
+      ['Comprar prensa: Diari de Salou · 1 €', () => { if (paga(1)) vida.abreNoticias(); }],
+    ]);
+  }
   function usaSitio(id) {
     if (id === 'salir') funde(sal);
+    else if (id.startsWith('tienda:')) usaTienda(id.slice(7));
     else if (id.startsWith('ocio:')) ocio.usa(id.slice(5));
     else if (id.startsWith('sala:')) cambiaSala(id.slice(5));
     else if (id === 'cama') panel('Cama', 'Dormir recupera salud y energía y guarda la partida', [['Dormir hasta la mañana', () => duerme(1)], ['Dormir hasta la noche', () => duerme(3)]]);
@@ -235,21 +340,34 @@ export function creaJuego(x) {
     curro = { tipo: 'encargo', fase: 0, ...d, origen, paga: paga_, hecho, titulo }; gps.pon(d.x, d.z, d.n, p); toast(titulo + ' · en ' + d.n);
   }
   // cartel de SE VENDE plantado junto al portal; devuelve como quitarlo
-  let telaVenta = null;
+  let telaVenta = null, paloVentaGeo = null, paloVentaMat = null, planoVentaGeo = null;
   function cartelVenta(q) {
     telaVenta ||= new THREE.MeshLambertMaterial({ map: lienzo(256, 176, c => { c.fillStyle = '#f4f1e8'; c.fillRect(0, 0, 256, 176); c.fillStyle = '#c8281e'; c.fillRect(0, 0, 256, 104); c.fillStyle = '#fff'; c.font = '900 58px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SE VENDE', 128, 54, 236); c.fillStyle = '#1d2a36'; c.font = '700 30px system-ui,sans-serif'; c.fillText('ES VEN · À VENDRE', 128, 138, 236); }), side: THREE.DoubleSide });
-    const s = new THREE.Group(), t = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .75), telaVenta), k = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.7, .06), new THREE.MeshLambertMaterial({ color: '#6b5138' })); t.position.y = 1.55; t.position.z = .04; k.position.y = .85; s.add(t, k);
+    planoVentaGeo ||= new THREE.PlaneGeometry(1.1, .75);
+    paloVentaGeo ||= new THREE.BoxGeometry(.06, 1.7, .06);
+    paloVentaMat ||= new THREE.MeshLambertMaterial({ color: '#6b5138' });
+    const s = new THREE.Group(), t = new THREE.Mesh(planoVentaGeo, telaVenta), k = new THREE.Mesh(paloVentaGeo, paloVentaMat); t.position.y = 1.55; t.position.z = .04; k.position.y = .85; s.add(t, k);
     s.position.set(q.x + Math.cos(q.h) * 1.3, W.groundY(q.x, q.z), q.z - Math.sin(q.h) * 1.3); s.rotation.y = q.h; scene.add(s);
-    return () => { scene.remove(s); t.geometry.dispose(); k.geometry.dispose(); k.material.dispose(); };
+    return () => { scene.remove(s); };
   }
+  const iconoCache = new Map(), iconosMundo = [];
   function marcaIcono(q, color, letra) {
-    const t = lienzo(96, 96, c => { c.fillStyle = color; c.beginPath(); c.arc(48, 48, 42, 0, 7); c.fill(); c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = '700 44px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letra, 48, 52); });
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.position.set(q.x, W.groundY(q.x, q.z) + 3.4, q.z); s.scale.set(.75, .75, 1); scene.add(s);
+    const key = color + '|' + letra;
+    let mat = iconoCache.get(key);
+    if (!mat) {
+      const t = lienzo(96, 96, c => { c.fillStyle = color; c.beginPath(); c.arc(48, 48, 42, 0, 7); c.fill(); c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = '700 44px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letra, 48, 52); });
+      mat = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false });
+      iconoCache.set(key, mat);
+    }
+    const s = new THREE.Sprite(mat); s.position.set(q.x, W.groundY(q.x, q.z) + 3.4, q.z); s.scale.set(.75, .75, 1); scene.add(s);
+    iconosMundo.push(s);
+    return s;
   }
   const noticias = creaNoticias(E, { toast: m => toast(m), guarda: () => guarda(), hora: () => x.hora() });
   const delitos = creaDelitosNpc({ sim, M, noticias, dice: (c, t) => x.dice?.(c, t), hora: () => x.hora() });
   const eco = creaEconomia({ E, sim, p, M, W, panel, toast: m => toast(m), guarda: () => guarda(), puerta, marcaIcono, ley, hogar, hogares, portal: h => { portal(h, '#6b4428'); marca('casa', h, 3.5, 1); },
     encargo, reparar: v => x.repara(v), botar: t => botar(t), gps, entra: c => entra(c, 'casa'), cartel: c => cartelVenta(c), estrena: () => { aventura?.suma('casa'); aventura?.gana(150); x.rotulo?.('CASA NUEVA', 'Ya tienes las llaves', 'azul'); }, noticias, politica: () => noticias.politica() });
+  jg.entraTienda = s => entra(s, 'tienda');
   const vida = creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEstilo });
   function botar(t) { // el barco comprado, en el agua mas cercana al puerto de Cambrils o de Salou
     const [cx, cz] = geo(p.x < -3000 ? 41.0640 : 41.0715, p.x < -3000 ? 1.0620 : 1.1290);
@@ -395,8 +513,21 @@ export function creaJuego(x) {
     eco.contexto(prueba, a); ocio.contexto(prueba, a); historia.contexto(prueba, a); vida.contexto(prueba, a); modJusticia.conAgente(prueba); aventura.contexto(prueba);
     for (const d of discos) if (Math.abs(d.x - p.x) < 5 && Math.abs(d.z - p.z) < 5) prueba(a(d), 4, 'Discoteca', () => discoFuera(d));
     for (const r of cercanos.slice(0, 8)) prueba(a(pu(r)) + .4, 3.6, 'Restaurante', () => restaurante(r));
+    const sh = tiendaCercana(p.x, p.z);
+    if (sh) prueba(sh.d + .5, 4.1, `Entrar · ${sh.n.slice(0, 22)}`, () => entra(sh, 'tienda'));
     for (const q of transito.paradas) if (Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5) prueba(a(q), 3.6, 'Parada bus', () => paradaBus(q));
     for (const t of transito.andenes) if (Math.abs(t.x - p.x) < 20 && Math.abs(t.z - p.z) < 20) { const dx = p.x - t.x, dz = p.z - t.z, fx = Math.sin(t.h), fz = Math.cos(t.h); if (Math.abs(dx * fx + dz * fz) < 17 && Math.abs(dx * fz - dz * fx) < 7) prueba(2, 3, 'Tranvía', () => parada(t)); }
+    // interacciones realistas con la gente de la calle: ayudar a quien ha caido o saludar/hablar
+    let caido = null, caidoD = 2.4, cercano = null, cercanoD = 2.15;
+    for (let i = 0; i < sim.peds.length; i++) {
+      const c = sim.peds[i];
+      if (Math.abs(c.x - p.x) > 2.6 || Math.abs(c.z - p.z) > 2.6) continue;
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (c.down && !c.muerto && d < caidoD) { caidoD = d; caido = c; }
+      else if (!c.down && !(c.susto > 0) && !c.disputa && !c.sujeta && !c.delito && d < cercanoD) { cercanoD = d; cercano = c; }
+    }
+    if (caido) prueba(caidoD + .2, 2.5, 'Ayudar a levantarse', () => { sim.mente?.ayudaCaido?.(caido); toast('Has ayudado a levantarse al peatón'); });
+    else if (cercano) prueba(cercanoD + 1.1, 3.3, 'Hablar', () => { sim.mente?.saluda?.(cercano, { servicio: vida.servicio?.tipo || null, hora: x.hora() }); });
     return mejor;
   }
   let actual = null;
@@ -447,7 +578,10 @@ export function creaJuego(x) {
       return !!dentro;
     },
     despues(dt, T) {
-      if ((locales -= dt) < 0) { locales = .8; repasaLocales(); }
+      if ((locales -= dt) < 0) {
+        locales = .8; repasaLocales();
+        for (let i = 0; i < iconosMundo.length; i++) { const s = iconosMundo[i], dx = s.position.x - p.x, dz = s.position.z - p.z; s.visible = dx * dx + dz * dz < 160 * 160; }
+      }
       ahora = T; if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 400) tropical.anima(T, W.uNight.value, Math.hypot(p.x - 801, p.z - 497) < 180 ? null : { distanceToSquared: () => 1e9 }); if (!dentro && Math.hypot(p.x - 486, p.z + 58) < 400) flash.anima(T, W.uNight.value); if (!dentro && Math.hypot(p.x - 612, p.z - 461) < 400) kiss.anima(T, W.uNight.value); if (!dentro) for (const d of discos) if (d.frente && Math.abs(d.x - p.x) < 400 && Math.abs(d.z - p.z) < 400) d.frente.anima(W.uNight.value);
       pasoPolicia(dt, T); noticias.paso(dt); if (!dentro) { delitos.paso(dt); historia.paso(dt); } vida.paso(dt, T); if (!dentro) aventura.paso(dt, T);
       const m = sonido();
@@ -478,7 +612,7 @@ export function creaJuego(x) {
       andaDentro(S, q, dt, q.aturdido > 0 ? { ...inp, x: 0, y: 0 } : inp, vista.yaw, angDiff);
       if (q.v > .3) dentro.baila = false;
       const golpe = musica && dentro.tipo === 'disco' ? musica.golpe(T) : T * 2; S.anima(dt, T, golpe);
-      if (!dentro.vivos && sim.R && S.gente.length) dentro.vivos = creaDentro(sim.R, S, { hora: sim.hora ?? 23, avisa: m => toast(m), echar: m => { dentro.echado = m; }, dice: (g, m) => toast('«' + m + '»') });
+      if (dentro.tipo === 'disco' && !dentro.vivos && sim.R && S.gente.length) dentro.vivos = creaDentro(sim.R, S, { hora: sim.hora ?? 23, avisa: m => toast(m), echar: m => { dentro.echado = m; }, dice: (g, m) => toast('«' + m + '»') });
       dentro.vivos?.paso(Math.min(dt, .05), q, golpe, inp); sim.disco = dentro.vivos?.agarre || null;
       const C = sim.crowd; C.begin(q.x, q.z);
       if (vista.modo !== 2) {

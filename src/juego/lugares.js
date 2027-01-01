@@ -50,15 +50,16 @@ export function creaLugares(jg) {
     casa: icono('#e0762a', c => { c.beginPath(); c.moveTo(22, 48); c.lineTo(48, 24); c.lineTo(74, 48); c.lineTo(66, 48); c.lineTo(66, 72); c.lineTo(30, 72); c.lineTo(30, 48); c.closePath(); c.fill(); }),
     comer: icono('#1d8f5a', c => { c.lineWidth = 7; c.beginPath(); for (const a of [28, 36, 44]) { c.moveTo(a, 22); c.lineTo(a, 40); } c.moveTo(28, 40); c.quadraticCurveTo(36, 52, 44, 40); c.moveTo(36, 46); c.lineTo(36, 74); c.moveTo(62, 74); c.lineTo(62, 22); c.quadraticCurveTo(78, 32, 62, 52); c.stroke(); }),
     disco: icono('#8a2fc0', c => { c.lineWidth = 7; c.beginPath(); c.moveTo(40, 66); c.lineTo(40, 28); c.lineTo(68, 22); c.lineTo(68, 60); c.stroke(); c.beginPath(); c.ellipse(32, 66, 10, 8, -.3, 0, 7); c.ellipse(60, 60, 10, 8, -.3, 0, 7); c.fill(); }),
+    policia: icono('#1d4ed8', c => { c.beginPath(); c.moveTo(48, 22); c.lineTo(70, 31); c.lineTo(67, 54); c.quadraticCurveTo(48, 72, 48, 74); c.quadraticCurveTo(48, 72, 29, 54); c.lineTo(26, 31); c.closePath(); c.fill(); c.fillStyle = '#1d4ed8'; c.beginPath(); c.arc(48, 46, 9, 0, 7); c.fill(); }),
+    salud: icono('#0f8b6d', c => { c.fillRect(41, 24, 14, 48); c.fillRect(24, 41, 48, 14); }),
   };
-  const marca = (tipo, q, alto = 3.1, tam = .8) => { const s = new THREE.Sprite(IC[tipo]); s.position.set(q.x, jg.W.groundY(q.x, q.z) + alto, q.z); s.scale.set(tam, tam, 1); jg.scene.add(s); return s; };
+  const marca = (tipo, q, alto = 3.1, tam = .8) => { const s = new THREE.Sprite(IC[tipo] || IC.casa); s.position.set(q.x, jg.W.groundY(q.x, q.z) + alto, q.z); s.scale.set(tam, tam, 1); jg.scene.add(s); return s; };
   const lam = new THREE.MeshLambertMaterial({ vertexColors: true });
   function portal(q, color) { // hoja de puerta con marco, pegada a la fachada
     if (!q.pared) return null;
     const m = new THREE.Mesh(mergeGeometries([part(new THREE.BoxGeometry(1.7, 2.65, .1), '#3a3d42', 0, 1.32, 0), part(new THREE.BoxGeometry(1.36, 2.4, .14), color, 0, 1.2, 0), part(new THREE.BoxGeometry(.04, 2.4, .16), '#22252a', 0, 1.2, 0), part(new THREE.BoxGeometry(.05, .5, .2), '#d8c27a', .14, 1.15, 0), part(new THREE.BoxGeometry(.05, .5, .2), '#d8c27a', -.14, 1.15, 0), part(new THREE.BoxGeometry(2.0, .12, .7), '#2a2d31', 0, 2.82, -.2)]), lam);
     m.position.set(q.pared.x - Math.sin(q.h) * .12, jg.W.groundY(q.x, q.z), q.pared.z - Math.cos(q.h) * .12); m.rotation.y = q.h; jg.scene.add(m); return m;
   }
-  hogar.n = 'Salou'; hogar.calle = 'Carrer de Barcelona';
   hogar.n = 'Salou'; hogar.calle = 'Carrer de Barcelona';
   function casaCerca(n, lat, lon) { // un portal junto al centro de cada pueblo
     const [cx, cz] = jg.geo(lat, lon);
@@ -73,9 +74,11 @@ export function creaLugares(jg) {
   const hogares = [hogar, ...[['Cambrils', 41.0668, 1.0605], ['Vilafortuny', 41.0700, 1.0945], ['Cap Salou', 41.0622, 1.1690], ['La Pineda', 41.0772, 1.1830]].map(q => casaCerca(...q)).filter(Boolean)];
   for (const h of hogares) { portal(h, '#6b4428'); marca('casa', h, 3.5, 1); }
   // ---- comisarias y centros de salud reales (datos abiertos y web del Ajuntament de Vila-seca)
+  const cartelPuesto = {};
+  const puestoGeo = new THREE.PlaneGeometry(3.4, .64);
   const puesto = (tipo, n, calle, lat, lon, real) => { const q = { ...(real ? delante(real) : puerta(...jg.geo(lat, lon))), tipo, n, calle }; if (real) { jg.M.puertas.push(q); marca(tipo, q, 5.6, .8); return q; } portal(q, tipo === 'policia' ? '#1d3f7a' : '#dfe8ee'); marca(tipo, q, 4.4, .8);
-    const c = lienzo(512, 96, g => { g.fillStyle = tipo === 'policia' ? '#14336e' : '#f2f6f8'; g.fillRect(0, 0, 512, 96); g.fillStyle = tipo === 'policia' ? '#fff' : '#0a5ea8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 50px system-ui,sans-serif'; g.fillText(tipo === 'policia' ? 'POLICIA LOCAL' : '✚ CENTRE DE SALUT', 256, 51, 490); });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .64), new THREE.MeshBasicMaterial({ map: c, side: THREE.DoubleSide })); m.position.set(q.x + Math.sin(q.h) * .55, jg.W.groundY(q.x, q.z) + 3.15, q.z + Math.cos(q.h) * .55); m.rotation.y = q.h + Math.PI; jg.scene.add(m); return q; };
+    const mat = cartelPuesto[tipo] ||= new THREE.MeshBasicMaterial({ map: lienzo(512, 96, g => { g.fillStyle = tipo === 'policia' ? '#14336e' : '#f2f6f8'; g.fillRect(0, 0, 512, 96); g.fillStyle = tipo === 'policia' ? '#fff' : '#0a5ea8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 50px system-ui,sans-serif'; g.fillText(tipo === 'policia' ? 'POLICIA LOCAL' : '✚ CENTRE DE SALUT', 256, 51, 490); }), side: THREE.DoubleSide });
+    const m = new THREE.Mesh(puestoGeo, mat); m.position.set(q.x + Math.sin(q.h) * .55, jg.W.groundY(q.x, q.z) + 3.15, q.z + Math.cos(q.h) * .55); m.rotation.y = q.h + Math.PI; jg.scene.add(m); return q; };
   const POLI = { Salou: puesto('policia', 'Policia Local de Salou', 'Carrer del Llobregat, 1', 41.08109, 1.13366, POLI_SALOU), Cambrils: puesto('policia', 'Policia Local de Cambrils', "Plaça de l'Ajuntament, 4", 41.0711, 1.05754), 'Vila-seca': puesto('policia', 'Policia Local de Vila-seca', 'Carrer de Sant Antoni, 19', 41.11045, 1.14485) };
   const SALUD = { Salou: puesto('salud', 'CAP Salou', "Carrer de l'Arquitecte Ubach, 9B", 41.08369, 1.13315), Cambrils: puesto('salud', 'CAP Cambrils', 'Cambrils', 41.07009, 1.05713), 'La Pineda': puesto('salud', 'Consultori Mèdic de la Pineda', "Carrer d'Alfredo Kraus, 18", 41.0785, 1.1814) };
   // comisaria de los Mossos de Salou y Vila-seca, en la calle Salvador Espriu

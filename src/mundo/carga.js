@@ -210,34 +210,50 @@ export const CARGA = {
   cercaLibre(x, z) { return this.M.insideRoad(x, z, null, .2) || !!this.M.puertas?.some(q => Math.abs(q.x - x) < 2.6 && Math.abs(q.z - z) < 2.6); },
   detalle(x, z) {
     if ((this.deT = (this.deT || 0) + 1) % 8 !== 1) return;
-    // los coches aparcados de bloques lejanos no se dibujan: a esa distancia son un punto y cuestan cientos de miles de triangulos
-    const lejosC = [58, 120, 170, 260][this.R - 1] || 120;
-    for (const c of this.chunks.values()) { const dx = Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), dz = Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128), ver = Math.hypot(dx, dz) < lejosC; for (const o of c.group.children) if (o.userData.aparcados) o.visible = ver; } const f = [.35, .75, .95][this.R - 1] || .8;
-    // las mallas de un bloque son de 256 m y no se recortan solas: solo proyectan sombra las que alcanzan la sombra viva, y las barandillas lejanas no se pintan
-    const lejosB = [92, 220, 300, 600][this.R - 1] || 220, cerca = this.sombraR || 60;
-    for (const c of this.chunks.values()) { const d = Math.hypot(Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128));
-      for (const o of c.group.children) { if (o.userData.fino) o.visible = d < lejosB; if (o.isMesh && !o.isInstancedMesh) { o.userData.som ??= o.castShadow; o.castShadow = o.userData.som && d < cerca; } } }
-    for (const c of this.chunks.values()) for (const l of c.lods) { const d = Math.hypot(l.x - x, l.z - z) - l.r, n = d < l.d * f * this.lodK; const tres = n && (!l.mid || d < 20 * f * this.lodK); l.hi.visible = tres; if (l.mid) l.mid.visible = n && !tres; if (l.lo) { const lejos = !!l.far && d > 100 * f * this.lodK; l.lo.visible = !n && !lejos && d < l.max; if (l.far) l.far.visible = lejos && d < l.max; } }
+    // un solo recorrido por bloque: recorta coches aparcados, sombras, detalle fino y LOD de arboles/mobiliario
+    const lejosC = [54, 110, 165, 250][this.R - 1] || 110;
+    const lejosB = [88, 200, 285, 560][this.R - 1] || 200;
+    const cerca = this.sombraR || 60;
+    const f = [.35, .75, .95][this.R - 1] || .8, fK = f * this.lodK;
+    const X0 = this.M.X0, Z0 = this.M.Z0;
+    for (const c of this.chunks.values()) {
+      const dx = Math.max(0, Math.abs(x - (X0 + c.cx * 256 + 128)) - 128);
+      const dz = Math.max(0, Math.abs(z - (Z0 + c.cz * 256 + 128)) - 128);
+      const d = Math.hypot(dx, dz), verC = d < lejosC, verF = d < lejosB, som = d < cerca;
+      for (let i = 0; i < c.group.children.length; i++) {
+        const o = c.group.children[i];
+        if (o.userData.aparcados) o.visible = verC;
+        if (o.userData.fino) o.visible = verF;
+        if (o.isMesh && !o.isInstancedMesh) { o.userData.som ??= o.castShadow; o.castShadow = o.userData.som && som; }
+      }
+      for (let i = 0; i < c.lods.length; i++) {
+        const l = c.lods[i], dl = Math.hypot(l.x - x, l.z - z) - l.r, n = dl < l.d * fK;
+        const tres = n && (!l.mid || dl < 20 * fK);
+        l.hi.visible = tres;
+        if (l.mid) l.mid.visible = n && !tres;
+        if (l.lo) { const lejos = !!l.far && dl > 100 * fK; l.lo.visible = !n && !lejos && dl < l.max; if (l.far) l.far.visible = lejos && dl < l.max; }
+      }
+    }
   },
   near(x, z) {
     const M = this.M, cx = Math.floor((x - M.X0) / 256), cz = Math.floor((z - M.Z0) / 256), r = [];
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = this.chunks.get(key(cx + i, cz + j)); if (c) { c.pasa ||= (u, v) => this.cercaLibre(u, v); r.push(c); } }
     return r;
   },
-  // los aparcados se dibujan simples; los 5 mas cercanos completos y hasta 44 a medio detalle, una sola malla por tipo
+  // los aparcados se dibujan simples; los mas cercanos completos y hasta 44 a medio detalle, una sola malla por tipo
   detailParked(x, z) {
     if ((this.dpT = (this.dpT || 0) + 1) % 12) return;
-    const slim = this.R <= 1 || (this.modesta && this.R <= 2);
-    const rad = this.R <= 1 ? 40 : (slim ? 52 : 62), maxMid = this.R <= 1 ? 14 : (slim ? 24 : 44), maxHi = this.R <= 1 ? 0 : (slim ? 2 : 5);
+    const slim = this.R <= 1 || (this.modesta && this.R <= 2), conSombra = this.R > 1;
+    const rad = this.R <= 1 ? 38 : (slim ? 50 : 60), maxMid = this.R <= 1 ? 12 : (slim ? 22 : 40), maxHi = this.R <= 1 ? 0 : (slim ? 2 : 5);
     const l = []; for (const c of this.near(x, z)) for (const p of c.parked) { const d = Math.hypot(p.x - x, p.z - z); if (d < rad) l.push([d, p]); }
     l.sort((a, b) => a[0] - b[0]); const now = new Map(), was = this.dp || (this.dp = new Set());
     l.slice(0, maxMid).forEach(([d, p], i) => now.set(p, i < maxHi && d < 14 ? 0 : 1));
     for (const p of was) if (!now.has(p)) this.undetail(p, true);
-    const mid = this.mid || (this.mid = {}); for (const t in mid) mid[t].count = 0;
+    const mid = this.mid || (this.mid = {}); for (const t in mid) { mid[t].count = 0; mid[t].castShadow = conSombra; }
     for (const [p, q] of now) {
       if (!was.has(p)) { was.add(p); p.mesh.setMatrixAt(p.idx, ZERO); p.mesh.instanceMatrix.needsUpdate = true; }
-      if (q) { if (p.hi) { this.scene.remove(p.hi); p.hi = null; } let m = mid[p.type]; if (!m) { m = mid[p.type] = new THREE.InstancedMesh(carGeo(p.type, '#ffffff', 1), this.m.car, 44); m.count = 0; m.castShadow = true; m.frustumCulled = false; this.scene.add(m); } m.setMatrixAt(m.count, p.m); m.setColorAt(m.count++, _tc.set(p.color)); }
-      else if (!p.hi) { p.hi = new THREE.Mesh(carGeo(p.type, p.color, 0), this.m.car); p.hi.matrixAutoUpdate = false; p.hi.matrix.copy(p.m); p.hi.castShadow = true; this.scene.add(p.hi); }
+      if (q) { if (p.hi) { this.scene.remove(p.hi); p.hi = null; } let m = mid[p.type]; if (!m) { m = mid[p.type] = new THREE.InstancedMesh(carGeo(p.type, '#ffffff', 1), this.m.car, 44); m.count = 0; m.castShadow = conSombra; m.frustumCulled = false; this.scene.add(m); } m.setMatrixAt(m.count, p.m); m.setColorAt(m.count++, _tc.set(p.color)); }
+      else if (!p.hi) { p.hi = new THREE.Mesh(carGeo(p.type, p.color, 0), this.m.car); p.hi.matrixAutoUpdate = false; p.hi.matrix.copy(p.m); p.hi.castShadow = conSombra; this.scene.add(p.hi); }
     }
     for (const t in mid) { mid[t].visible = mid[t].count > 0; mid[t].instanceMatrix.needsUpdate = true; if (mid[t].instanceColor) mid[t].instanceColor.needsUpdate = true; }
   },
@@ -245,6 +261,6 @@ export const CARGA = {
   takeParked(c, p) {
     this.undetail(p); this.dpT = 11;
     c.parked.splice(c.parked.indexOf(p), 1);
-    p.mesh.setMatrixAt(p.idx, new THREE.Matrix4().makeScale(0, 0, 0)); p.mesh.instanceMatrix.needsUpdate = true;
+    p.mesh.setMatrixAt(p.idx, ZERO); p.mesh.instanceMatrix.needsUpdate = true;
   },
 };

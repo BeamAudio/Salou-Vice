@@ -1,5 +1,7 @@
 // Cuerpo a cuerpo de verdad: quien quiere pararte se abalanza con su cuerpo fisico. Si te alcanza, caeis los dos y se queda
 // agarrado a ti con las manos (articulaciones entre los dos munecos) hasta que te sueltas; si te apartas, se come el suelo.
+import { azar } from './core/semilla.js';
+const rnd = () => azar.flujo('forcejeo')();
 export const ALCANCE = [1.35, 3.1], AGUANTE = { policia: 3.4, vecino: 2.8 };
 export function creaForcejeo(sim) {
   const p = sim.p; let a = null, pausa = 0, antes = false, turno = 0;
@@ -24,7 +26,7 @@ export function creaForcejeo(sim) {
       const yo = p.muneco; if (!m || p.mode !== 'foot' || !yo && a.t > .35) return suelta(2); if (!yo) return;
       if (!a.uniones) { a.uniones = []; for (const [mano, x] of [['anteI', -.11], ['anteD', .11]]) { const u = sim.fis.une(m.cuerpos[mano], yo.cuerpos.pecho, [0, -.15, 0], [x, .06, .12], .14); if (u) a.uniones.push(u); } }
       // los dos tiran y se revuelven
-      if ((turno -= dt) < 0) { turno = .22 + Math.random() * .22; const k = Math.random() * 6.283, f = 26; yo.cuerpos.pecho.applyImpulse({ x: Math.cos(k) * f, y: 14, z: Math.sin(k) * f }, true); m.cuerpos.pecho.applyImpulse({ x: -Math.cos(k) * f, y: 10, z: -Math.sin(k) * f }, true); yo.cuerpos.musloI.applyImpulse({ x: Math.sin(k) * 9, y: 7, z: Math.cos(k) * 9 }, true); }
+      if ((turno -= dt) < 0) { turno = .22 + rnd() * .22; const k = rnd() * 6.283, f = 26; yo.cuerpos.pecho.applyImpulse({ x: Math.cos(k) * f, y: 14, z: Math.sin(k) * f }, true); m.cuerpos.pecho.applyImpulse({ x: -Math.cos(k) * f, y: 10, z: -Math.sin(k) * f }, true); yo.cuerpos.musloI.applyImpulse({ x: Math.sin(k) * 9, y: 7, z: Math.cos(k) * 9 }, true); }
       p.derribado = Math.max(p.derribado, .6); p.tCae = 0; const pulsa = !!mando?.jump; if (pulsa && !antes) a.fuerza += .17 * (sim.agarre?.maña || 1); antes = pulsa; a.fuerza = Math.max(0, a.fuerza - dt * .14);
       const g = { quien: q, tipo: a.tipo, suelo: true }, pc = m.cuerpos.pecho.translation(), dx = pc.x - p.x, dz = pc.z - p.z, d = Math.hypot(dx, dz) || 1;
       if (a.fuerza >= 1) { suelta(); m.cuerpos.pecho.applyImpulse({ x: dx / d * 95, y: 42, z: dz / d * 95 }, true); q.fueJugador = true; sim.agarre?.al.suelto(g); }
