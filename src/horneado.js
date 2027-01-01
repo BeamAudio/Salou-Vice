@@ -77,6 +77,11 @@ THREE.ShaderChunk.aomap_fragment += `
       float sol = smoothstep(-0.5, 0.5, hP.y - h.g + 0.3), alto = clamp((hP.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-hN.y));
       reflectedLight.directDiffuse *= mix(1.0, sol, hb);
       reflectedLight.indirectDiffuse *= mix(1.0, 0.2+0.8*ao*ao, hb);
+#if NUM_DIR_LIGHTS > 0
+      // luz rebotada: el suelo soleado devuelve luz calida a lo que mira de lado o hacia abajo, cada vez menos cuanto mas alto
+      float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - hN.y, 0.0, 1.0);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.78,.55) * (.085 * sueloAlSol * deLado * exp(-max(hP.y - h.b, 0.0)/7.0) * hb);
+#endif
     }
   }
 #endif`;

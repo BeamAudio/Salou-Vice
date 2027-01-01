@@ -17,9 +17,9 @@ export function createPost(renderer) {
     float lz(vec2 q){ return P.w/(texture2D(dt,q).r*2.-1.+P.z); } vec3 vp(vec2 q){ float d=lz(q); return vec3((q*2.-1.)*P.xy*d,-d); }
     void main(){ vec3 p=vp(u); float d=-p.z; if(d>85.){ gl_FragColor=vec4(1.); return; }
       vec3 a=vp(u+vec2(px.x,0.))-p, b=p-vp(u-vec2(px.x,0.)), c=vp(u+vec2(0.,px.y))-p, e=p-vp(u-vec2(0.,px.y)); vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b, abs(c.z)<abs(e.z)?c:e));
-      float g=fract(52.9829189*fract(dot(floor(u/px),vec2(.06711056,.00583715))))*6.2832, r=min(1.15/(d*P.y*2.),.2), o=0.;
-      for(float i=0.;i<24.;i++){ if(i>=N) break; float t=(i+.6)/N, k=g+i*2.39996; vec3 v=vp(u+vec2(cos(k)*P.y/P.x,sin(k))*r*t)-p; float l=dot(v,v); o+=max(dot(v,n)-.012*d-.015,0.)/(l+.06)*smoothstep(2.6,.4,l); }
-      gl_FragColor=vec4(mix(clamp(1.-o/N*1.75,0.,1.),1.,smoothstep(45.,85.,d)),d/85.,0.,1.); }`, { dt: { value: null }, P: { value: new THREE.Vector4() }, px: { value: new THREE.Vector2() }, N: { value: 8 } });
+      float g=fract(52.9829189*fract(dot(floor(u/px),vec2(.06711056,.00583715))))*6.2832, r=min(1.5/(d*P.y*2.),.22), o=0.;
+      for(float i=0.;i<24.;i++){ if(i>=N) break; float t=(i+.6)/N, k=g+i*2.39996; vec3 v=vp(u+vec2(cos(k)*P.y/P.x,sin(k))*r*t)-p; float l=dot(v,v); o+=max(dot(v,n)-.008*d-.01,0.)/(l+.05)*smoothstep(3.6,.5,l); }
+      gl_FragColor=vec4(mix(clamp(1.-o/N*2.7,0.,1.),1.,smoothstep(45.,85.,d)),d/85.,0.,1.); }`, { dt: { value: null }, P: { value: new THREE.Vector4() }, px: { value: new THREE.Vector2() }, N: { value: 8 } });
   const aob = mk(`uniform sampler2D t; uniform vec2 px; varying vec2 u; void main(){ vec2 c=texture2D(t,u).rg; float s=0.,w=0.; for(float i=-1.5;i<2.;i++) for(float j=-1.5;j<2.;j++){ vec2 q=texture2D(t,u+vec2(i,j)*px).rg; float k=1./(1.+abs(q.g-c.g)*85.*6./(1.+c.g*20.)); s+=q.r*k; w+=k; } gl_FragColor=vec4(s/w,c.g,0.,1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } });
   // adaptacion del ojo: brillo medio de la escena (logaritmico) que se acomoda poco a poco
   const med = mk(`uniform sampler2D t; varying vec2 u; void main(){ vec3 c=texture2D(t,u).rgb; gl_FragColor=vec4(log(max(dot(c,vec3(.2126,.7152,.0722)),.004)),0.,0.,1.); }`, { t: { value: null } });
@@ -157,7 +157,7 @@ export function createPost(renderer) {
       med.uniforms.t.value = escena; pass(med, lm);
       adapta.uniforms.t.value = lm.texture; adapta.uniforms.antes.value = a1.texture; adapta.uniforms.k.value = 1 - Math.exp(-dt * 1.6); pass(adapta, a2); [a1, a2] = [a2, a1];
       fin.uniforms.ojo.value = a1.texture; fin.uniforms.bl2.value = c1.texture; fin.uniforms.alto.value = 2.5 - night * 1.4;
-      const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra && this.oclusion ? 24 : this.fino ? 12 : 8; pass(ao, o1);
+      const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra && this.oclusion ? 24 : this.fino ? 14 : 10; pass(ao, o1);
       aob.uniforms.t.value = o1.texture; aob.uniforms.px.value.copy(A.px.value); pass(aob, o2);
       const F = fin.uniforms; F.fxaa.value = (this.muestras ?? 4) < 4 ? 1 : 0; F.oc.value = o2.texture; F.aoK.value = 1 - night * .35; F.t.value = escena; F.bl.value = b1.texture; F.bloom.value = .45 + night * .75; F.expo.value = .98 + night * .39;
       F.tint.value.set(1 + golden * .035, 1 - golden * .005, 1 - golden * .05 + night * .04); F.sharp.value = this.ultra ? .35 : 0; F.px.value.set(1 / size.x, 1 / size.y); F.dt.value = rt.depthTexture; F.sol.value.z = 0;

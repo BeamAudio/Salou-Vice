@@ -6,9 +6,9 @@ export function creaHistoria({ E, sim, M, p, gps, geo, panel, toast, cobra, guar
   const bar = () => { const r = comer.find(q => q.lx !== undefined) || comer[0]; return r ? { x: r.lx, z: r.lz } : calle(41.0755, 1.1317); };
   const casa = () => ({ x: hogar.x, z: hogar.z });
   const CAP = [
-    { t: 'Recién llegado', q: 'Marta, tu casera', donde: casa, dice: 'Así que tú eres el de la habitación. Son 180 al mes y aquí nadie fía. Toni, el del bar, busca a alguien con piernas. Di que vas de mi parte.' },
+    { t: 'Recién llegado', q: 'Marta, tu casera', donde: casa, dice: 'Así que tú eres el de la habitación. Son 180 al mes y aquí nadie fía. Toni, el del restaurante, busca a alguien con piernas. Di que vas de mi parte.' },
     { t: 'El primer curro', q: 'Toni', donde: bar, dice: 'De parte de Marta, ¿eh? Tengo una paella que se enfría y un guiri muy pesado en el paseo. Llévasela y te pago.' },
-    { t: 'Paella a domicilio', q: 'El guiri del paseo', donde: () => calle(41.0742, 1.1335), dice: 'Por fin! Toma, y quédate el cambio. Oye, en el puerto hay un tal Rubio que paga mejor que los bares… tú verás.', paga: 30 },
+    { t: 'Paella a domicilio', q: 'El guiri del paseo', donde: () => calle(41.0742, 1.1335), dice: 'Por fin! Toma, y quédate el cambio. Oye, en el puerto hay un tal Rubio que paga mejor que los restaurantes… tú verás.', paga: 30 },
     { t: 'Un tal Rubio', q: 'El Rubio', donde: () => calle(41.0726, 1.1283), dice: 'No preguntes qué hay dentro. Lo llevas a la plaza Europa sin que la policía se te pegue. Si llegas con estrellas, no hay trato.' },
     { t: 'El paquete', q: 'La clienta', donde: () => calle(41.0766, 1.1268), limpio: true, dice: 'Puntual y sin compañía. Dile al Rubio que bien. Por cierto, en Vilafortuny quiere verte, y no vengas andando.', paga: 90 },
     { t: 'Sobre ruedas', q: 'Vilafortuny', donde: () => calle(41.0700, 1.0945), vehiculo: true, dice: 'Buen carro. Esta noche el Rubio cierra un trato en la discoteca. Ve de noche y pregunta en la puerta.', paga: 60 },

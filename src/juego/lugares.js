@@ -111,7 +111,9 @@ export function creaLugares(jg) {
   const frentesR = new Map();
   function repasaFrentes(cercanos) {
     for (const [r, g] of frentesR) if (Math.hypot(r.lx - jg.p.x, r.lz - jg.p.z) > 170) { if (g) { jg.scene.remove(g); g.traverse(o => { o.geometry?.dispose(); if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } }); } frentesR.delete(r); }
-    for (const r of cercanos) { if (frentesR.has(r)) continue; const q = pu(r), i = q.pared ? jg.M.inBuilding(q.pared.x + Math.sin(q.h) * .4, q.pared.z + Math.cos(q.h) * .4) : -1; if (i < 0 || jg.M.hito.has(i) || [...frentesR].some(([o, g]) => g && Math.hypot(pu(o).x - q.x, pu(o).z - q.z) < 5.5)) { frentesR.set(r, null); continue; } const g = frente(r, q, jg.W, jg.M); jg.scene.add(g); frentesR.set(r, g); return; }
+    // La Morera va primero y con su tramo de acera para ella: a menos de 10 m no se levanta el frente de ningun otro
+    const mo = comer[comer.length - 1];
+    for (const r of cercanos.includes(mo) ? [mo, ...cercanos.filter(o => o !== mo)] : cercanos) { if (frentesR.has(r)) continue; const q = pu(r), i = q.pared ? jg.M.inBuilding(q.pared.x + Math.sin(q.h) * .4, q.pared.z + Math.cos(q.h) * .4) : -1; if (i < 0 || jg.M.hito.has(i) || r !== mo && Math.hypot(pu(mo).x - q.x, pu(mo).z - q.z) < 10 || [...frentesR].some(([o, g]) => g && Math.hypot(pu(o).x - q.x, pu(o).z - q.z) < 5.5)) { frentesR.set(r, null); continue; } const g = frente(r, q, jg.W, jg.M); jg.scene.add(g); frentesR.set(r, g); return; }
   }
   const globos = Array.from({ length: 16 }, () => { const s = new THREE.Sprite(IC.comer); s.scale.set(.55, .55, 1); s.visible = false; jg.scene.add(s); return s; });
 

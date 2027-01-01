@@ -116,8 +116,8 @@ function setQuality(q, manual) {
   if (!touch && b === 2) { sim.maxCars = 56; sim.maxPeds = 130; } // ordenador: la ciudad mas llena
     sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  const caja = ultra ? 95 : q === 2 ? 70 : 50, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, 1536, 2048][b];
-  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .2 : .45; sun.shadow.radius = ultra ? 3 : 2.2;
+  const caja = ultra ? 80 : q === 2 ? 48 : 34, /* la sombra viva solo cerca: de lejos ya la pone la luz horneada */ sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1536 : 2048, 2048][b];
+  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .08 : q > 0 ? .11 : .3; sun.shadow.radius = ultra ? 2.4 : 1.5; /* pegada a los pies y a las ruedas */
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
@@ -589,7 +589,7 @@ function quadro(now) {
   const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 4;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)
   if (post.enabled) { sun.intensity *= 1 - .04 * (1 - env.night); env.hemi.intensity *= 1 + .06 * (1 - env.night); }
-  const sx = Math.round((p.x + Math.sin(camYaw) * 30) / tex) * tex, sz = Math.round((p.z + Math.cos(camYaw) * 30) / tex) * tex;
+  const lejos = sun.shadow.camera.right * .6, sx = Math.round((p.x + Math.sin(camYaw) * lejos) / tex) * tex, sz = Math.round((p.z + Math.cos(camYaw) * lejos) / tex) * tex;
   sun.target.position.set(sx, p.y, sz); sun.position.set(sx + sunDir.x * 220, p.y + sunDir.y * 220, sz + sunDir.z * 220);
   puertos(camera.position.x, camera.position.z, T);
   (hornero ||= creaHornero(renderer, M, touch)).paso(p.x, p.z, sunDir, quality, W.aire, Math.min(1, env.night + .9 * (1 - CLIMA.sol)));
