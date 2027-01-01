@@ -50,10 +50,11 @@ export class World {
     const shTex = new THREE.CanvasTexture(shCv); shTex.colorSpace = THREE.SRGBColorSpace;
     this.carShGeo = new THREE.PlaneGeometry(2.35, 4.9).rotateX(-Math.PI / 2);
     this.carShGeo.translate(0, .035, 0);
+    const horm = TX.hormigon(), cesp = TX.cesped();
     this.m = {
       asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', this.nt || (this.nt = TX.noiseTex()), off(-1)), rosa: pavimento('rosa', this.nt || (this.nt = TX.noiseTex()), off(-1)),
-      mark: L({ map: TX.paint(), ...off(-3) }), roof: L({ map: TX.photo('roof', 4), vertexColors: true }), tile: this.tejaMat(),
-      col: L({ vertexColors: true, side: THREE.DoubleSide }), obra: L({ map: TX.hormigon() }), talud: L({ map: TX.cesped(), side: THREE.DoubleSide }), rail: this.railMat(),
+      mark: L({ map: TX.paint(), ...off(-3) }), roof: L({ map: TX.photo('roof', 4), normalMap: TX.photoNormal('roof', 3.0, 4), normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }), tile: this.tejaMat(),
+      col: L({ vertexColors: true, side: THREE.DoubleSide }), obra: L({ map: horm, normalMap: horm.userData.norm, normalScale: new THREE.Vector2(1.1, 1.1) }), talud: L({ map: cesp, normalMap: cesp.userData.norm, normalScale: new THREE.Vector2(1.0, 1.0), side: THREE.DoubleSide }), rail: this.railMat(),
       pint: L({ vertexColors: true, ...off(-2) }), sue: this.sueloMat(), agua: this.aguaMat(),
       prop: propMat, car: materiales(this.uNight || (this.uNight = { value: 0 })), cabina: materialesDentro(this.uNight), boat: boatMat(this.uNight),
       fac: this.facadeMat(), terr: this.terrainMat(),
@@ -62,7 +63,7 @@ export class World {
       pool: new THREE.MeshBasicMaterial({ map: TX.glow('rgba(255,215,140,.75)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...off(-6) }),
       beam: new THREE.MeshBasicMaterial({ map: TX.glow('rgba(255,245,215,.8)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...off(-6) }),
     };
-    { // desgaste ligero del asfalto: rodadas y marcas sutiles sin apilar varias pasadas de ruido
+    { // desgaste ligero del asfalto: rodadas y contraste de rugosidad entre huellas y aceite
       const m = this.m.asph, antes = m.onBeforeCompile, clave = m.customProgramCacheKey();
       m.onBeforeCompile = (s, r) => { antes.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         { vec2 q=vMapUv*6.0;
@@ -73,9 +74,10 @@ export class World {
             float rodada=1.-smoothstep(.18,.44,abs(c-.82));
             float aceite=(1.-smoothstep(.04,.42,c))*0.65;
             diffuseColor.rgb *= 1. + .16*rodada - .18*aceite;
+            _specK *= 0.65 + 0.85*rodada - 0.35*aceite + 0.25*n1;
           }
         }`); };
-      m.customProgramCacheKey = () => clave + 'desgaste2';
+      m.customProgramCacheKey = () => clave + 'desgaste3';
     }
     // lejos, el terreno es la foto aerea de verdad
     this.uMo = mosaico(M); {
@@ -86,7 +88,7 @@ export class World {
           if(uHay>.5) diffuseColor.rgb=mix(diffuseColor.rgb, texture2D(uMos,(vMo.xz-uMosR.xy)/uMosR.zw).rgb*.84, smoothstep(160.,360.,length(vViewPosition)));`); };
       m.customProgramCacheKey = () => clave + 'mosaico';
     }
-    for (const k of ['asph', 'pave', 'prom', 'losa', 'rosa', 'roof', 'tile', 'fac']) if (this.m[k]) this.relieve(this.m[k], k === 'fac' ? .032 : .018);
+    for (const k of ['losa', 'rosa']) if (this.m[k]) this.relieve(this.m[k], .012);
     this.fach = new Map(); for (const f of FACH) { const i = M.inBuilding(...f.p); if (i >= 0) this.fach.set(M.own[i], f); }
     this.poolGeo = new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2);
     this.setNight(0);

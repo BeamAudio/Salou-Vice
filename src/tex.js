@@ -32,7 +32,64 @@ function layers(n, cols, count, S, fill, mask) {
   });
   return T;
 }
+const normData = (px, S, str, flip = false) => {
+  const lum = new Float32Array(S * S), out = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) {
+    const sy = flip ? S - 1 - y : y;
+    for (let x = 0; x < S; x++) { const p = (sy * S + x) * 4; lum[y * S + x] = (px[p] * .299 + px[p + 1] * .587 + px[p + 2] * .114) / 255; }
+  }
+  const at = (x, y) => lum[((y % S + S) % S) * S + ((x % S + S) % S)];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const tl = at(x - 1, y - 1), t = at(x, y - 1), tr = at(x + 1, y - 1), l = at(x - 1, y), r = at(x + 1, y), bl = at(x - 1, y + 1), b = at(x, y + 1), br = at(x + 1, y + 1);
+    const gx = (tr + 2 * r + br - tl - 2 * l - bl) * str * .25, gy = (bl + 2 * b + br - tl - 2 * t - tr) * str * .25;
+    const il = 1 / Math.hypot(gx, gy, 1), o = (y * S + x) * 4;
+    out[o] = (-gx * il * .5 + .5) * 255 + .5 | 0;
+    out[o + 1] = (-gy * il * .5 + .5) * 255 + .5 | 0;
+    out[o + 2] = (il * .5 + .5) * 255 + .5 | 0;
+    out[o + 3] = Math.max(0, Math.min(255, lum[y * S + x] * 255 + .5 | 0));
+  }
+  return out;
+};
+const mkNormTex = (data, S, aniso = 8) => {
+  const t = new THREE.DataTexture(data, S, S);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t;
+};
+const _normC = new Map();
+export function photoNormal(n, strength = 2.8, aniso = 8) {
+  const k = n + ':' + strength; if (_normC.has(k)) return _normC.get(k);
+  const t = mkNormTex(new Uint8Array([128, 128, 255, 180]), 1, aniso);
+  load(n).then(im => {
+    const S = Math.min(512, im.width || 512), [, g] = cv(S);
+    g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(im, 0, 0, S, S); g.restore();
+    t.image = { data: normData(g.getImageData(0, 0, S, S).data, S, strength), width: S, height: S };
+    t.needsUpdate = true;
+  });
+  _normC.set(k, t); return t;
+}
+export function canvasNormal(c, strength = 2.4, aniso = 8) {
+  const S = Math.min(512, c.width || 512), [, g] = cv(S);
+  g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(c, 0, 0, S, S); g.restore();
+  return mkNormTex(normData(g.getImageData(0, 0, S, S).data, S, strength), S, aniso);
+}
+function normalArray(n, cols, count, S, strength = 2.8) {
+  const data = new Uint8Array(S * S * 4 * count);
+  for (let i = 0; i < data.length; i += 4) { data[i] = 128; data[i + 1] = 128; data[i + 2] = 255; data[i + 3] = 180; }
+  const T = new THREE.DataArrayTexture(data, S, S, count);
+  T.colorSpace = THREE.NoColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = 8; T.needsUpdate = true;
+  load(n).then(im => {
+    const [, g] = cv(S), q = im.width / cols;
+    for (let L = 0; L < count; L++) {
+      const x = L % cols, y = L / cols | 0;
+      g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(im, x * q, y * q, q, q, 0, 0, S, S); g.restore();
+      data.set(normData(g.getImageData(0, 0, S, S).data, S, strength), L * S * S * 4);
+    }
+    T.needsUpdate = true;
+  });
+  return T;
+}
 export const ground = () => layers('suelo', 3, 6, Math.min(768, (window.SV_TEX || 384) * 2), 150);
+export const groundNormal = () => normalArray('suelo', 3, 6, Math.min(512, window.SV_TEX || 384), 2.9);
 export function paint() {
   const [c, g] = cv(256); g.fillStyle = '#e9e7df'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1400; i++) { g.fillStyle = 'rgba(90,90,92,.4)'; g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1 + rnd() * 2); }
@@ -89,6 +146,7 @@ export const HUECOS = (() => {
 })();
 // ---- fachadas: capa = 1 vano (3,2 m) x 1 planta (3 m). alfa: 255 tintable, 128 color fijo, 0 cristal
 export const facades = (S = 384) => layers('fac', 6, NL, S, 200, 'facm');
+export const facadesNormal = (S = 384) => normalArray('fac', 6, NL, Math.min(384, S), 2.8);
 export function glow(inner = 'rgba(255,236,190,1)') {
   const [c, g] = cv(64), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, inner); gr.addColorStop(.35, 'rgba(255,205,120,.45)'); gr.addColorStop(1, 'rgba(255,190,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
@@ -104,7 +162,7 @@ export function hormigon() {
   g.fillStyle = 'rgba(55,52,45,.45)'; for (let x = 0; x < S; x += S / 2) g.fillRect(x, 0, 3, S); for (let y = 0; y < S; y += S / 4) g.fillRect(0, y, S, 2);
   g.fillStyle = 'rgba(40,38,34,.5)'; for (let x = S / 8; x < S; x += S / 4) for (let y = S / 8; y < S; y += S / 4) { g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }
   noise(g, S, S, 22);
-  return tex(c);
+  const t = tex(c); t.userData.norm = canvasNormal(c, 2.6); return t;
 }
 // hierba rala mediterranea para los taludes (4 x 4 m)
 export function cesped() {
@@ -113,5 +171,5 @@ export function cesped() {
   for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(${['150,132,88', '92,104,50', '118,122,60', '166,150,108'][i % 4]},.3)`; g.beginPath(); g.arc(rnd() * S, rnd() * S, 4 + rnd() * 30, 0, 7); g.fill(); }
   g.lineWidth = 1.4; for (let i = 0; i < 5200; i++) { const x = rnd() * S, y = rnd() * S; g.strokeStyle = ['#56662e', '#8d8c4e', '#b3a46c', '#6b7a38'][i % 4]; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 6 - 3, y - 3 - rnd() * 9); g.stroke(); }
   noise(g, S, S, 30);
-  return tex(c);
+  const t = tex(c); t.userData.norm = canvasNormal(c, 2.2); return t;
 }

@@ -15,6 +15,16 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
   set(f) { this._obc = f; this._con = null; },
 });
 THREE.Material.prototype.customProgramCacheKey = function () { return this._obc ? this._obc.toString() : 'plain'; };
+// 12-tap rotated Vogel disk PCF shadow filter: dramatically smoother penumbras without stippling
+{
+  const p5 = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \) \* radius, shadowCoord\.z \) \)[\s\S]*?\) \* 0\.2;/;
+  if (p5.test(THREE.ShaderChunk.shadowmap_pars_fragment)) {
+    THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
+      p5,
+      'float _sh = 0.0; for ( int _i = 0; _i < 12; _i ++ ) { _sh += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( _i, 12, phi ) * radius, shadowCoord.z ) ); } shadow = _sh * ( 1.0 / 12.0 );'
+    );
+  }
+}
 THREE.ShaderChunk.lights_pars_begin += `
 uniform sampler2D hLuz, uCharco, uFarolas; uniform vec4 hArea, uCharcoO, uFarolasO; uniform float uMojado, uRel, uFarolasB;
 float mjH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -71,10 +81,11 @@ THREE.ShaderChunk.aomap_fragment += `
         vec3 h = texture2D(hLuz, hq).rgb;
         float sol = smoothstep(-0.5, 0.5, _hp.y - h.g + 0.3), alto = clamp((_hp.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-_hn.y));
         reflectedLight.directDiffuse *= mix(1.0, sol, hb);
-        reflectedLight.indirectDiffuse *= mix(1.0, 0.24+0.76*ao*ao, hb);
+        vec3 coolShade = mix(vec3(0.84, 0.92, 1.08), vec3(1.0), sol);
+        reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.20 + 0.80 * ao * ao), hb);
 #if NUM_DIR_LIGHTS > 0
         float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - _hn.y, 0.0, 1.0);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.82,.58) * (.10 * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/7.0) * hb);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.82,.58) * (.12 * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/7.0) * hb);
 #endif
       }
     }

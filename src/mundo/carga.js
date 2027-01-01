@@ -48,13 +48,15 @@ export const CARGA = {
         s.uniforms.oTex = { value: t }; s.uniforms.oOrg = { value: new THREE.Vector2(x0, z0) };
         s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
         Object.assign(s.uniforms, this.uG);
-        s.fragmentShader = 'uniform sampler2D oTex; uniform vec2 oOrg;\n' + this.groundGL() + s.fragmentShader.replace('#include <map_fragment>', `
+        s.fragmentShader = 'uniform sampler2D oTex; uniform vec2 oOrg;\n' + this.groundGL() + s.fragmentShader.replace('#include <map_fragment>', `vec3 _wN=vec3(0.); float _specK=.2;\n#include <map_fragment>
           vec3 ph = texture2D(oTex,(vW.xz-oOrg)/352.0).rgb; float lm = dot(ph,vec3(.3,.59,.11));
           ph = mix(vec3(lm),ph,1.12)*0.74; float nr = 1.0-smoothstep(26.0,110.0,length(vViewPosition));
-          if(nr>0.0){ vec3 pb = texture2D(oTex,(vW.xz-oOrg)/352.0,4.5).rgb; float gn = smoothstep(0.0,0.05,pb.g-max(pb.r,pb.b)); vec3 d = ground(gn); float dl = dot(d,vec3(.3,.59,.11)); d = mix(d, d*(ph/max(dl,0.05)), 0.22); ph = mix(ph,d,nr*0.94); }
-          diffuseColor.rgb = ph;`);
+          if(nr>0.0){ vec3 pb = texture2D(oTex,(vW.xz-oOrg)/352.0,4.5).rgb; float gn = smoothstep(0.0,0.05,pb.g-max(pb.r,pb.b)); vec3 d = ground(gn, _wN, _specK); float dl = dot(d,vec3(.3,.59,.11)); d = mix(d, d*(ph/max(dl,0.05)), 0.22); ph = mix(ph,d,nr*0.94); _wN*=nr; }
+          diffuseColor.rgb = ph;`)
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          if(dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*(_wN*(.25+.75*uUltra)); float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`);
       };
-      m.customProgramCacheKey = () => 'orto';
+      m.customProgramCacheKey = () => 'orto-nm';
       const rm = new THREE.MeshLambertMaterial(); rm.onBeforeCompile = s => {
         s.uniforms.oTex = { value: t }; s.uniforms.oOrg = { value: new THREE.Vector2(x0, z0) }; s.uniforms.ntex = this.uG.ntex;
         s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');

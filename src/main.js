@@ -116,12 +116,12 @@ function setQuality(q, manual) {
   if (!touch && b === 2) { sim.maxCars = 56; sim.maxPeds = 130; } // ordenador: la ciudad mas llena
     sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  const caja = ultra ? 80 : q === 2 ? 48 : 36, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1024 : 2048, 2048][b];
-  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .07 : q > 0 ? .10 : .3; sun.shadow.radius = ultra ? 2.4 : 1.9;
+  const caja = ultra ? 72 : q === 2 ? 42 : 34, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1024 : 2048, 2048][b];
+  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .072 : .24; sun.shadow.radius = ultra ? 3.2 : 2.5;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
-  { const an = Math.min(q > 0 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
+  { const an = Math.min(q > 0 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); for (const t of [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
   $('qual').textContent = 'Gráficos: ' + ['bajos', 'medios', 'altos'][b];
   ponEscala();
@@ -587,10 +587,10 @@ function quadro(now) {
   // fuera de ultra, las sombras se recalculan un fotograma si y otro no
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 || (fotograma = (fotograma + 1) % (ligero ? 3 : 2)) === 1;
   // sombras centradas delante del jugador, ancladas a texel
-  const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 4;
+  const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 2;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)
   if (post.enabled) { sun.intensity *= 1 - .04 * (1 - env.night); env.hemi.intensity *= 1 + .06 * (1 - env.night); }
-  const lejos = sun.shadow.camera.right * .6, sx = Math.round((p.x + Math.sin(camYaw) * lejos) / tex) * tex, sz = Math.round((p.z + Math.cos(camYaw) * lejos) / tex) * tex;
+  const lejos = sun.shadow.camera.right * .55, sx = Math.round((p.x + Math.sin(camYaw) * lejos) / tex) * tex, sz = Math.round((p.z + Math.cos(camYaw) * lejos) / tex) * tex;
   sun.target.position.set(sx, p.y, sz); sun.position.set(sx + sunDir.x * 220, p.y + sunDir.y * 220, sz + sunDir.z * 220);
   puertos(camera.position.x, camera.position.z, T);
   (hornero ||= creaHornero(renderer, M, touch)).paso(p.x, p.z, sunDir, quality, W.aire, Math.min(1, env.night + .9 * (1 - CLIMA.sol)));

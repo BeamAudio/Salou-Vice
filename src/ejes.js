@@ -1,5 +1,6 @@
 // Calles reconstruidas a mano a partir de fotos hechas a pie (KartaView, CC BY-SA, solo como referencia visual) y del LiDAR del ICGC
 import * as THREE from 'three';
+import { photoNormal, canvasNormal } from './tex.js';
 const SALOU = [-1100, -700, -420, 420];
 export const EJES = {
   'Carrer de Barcelona': { hw: 3.5, park: 0, acera: 1, linea: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1, gente: 1 },
@@ -26,37 +27,44 @@ export const FACH = [
 // ---------------------------------------------------------------- pavimentos dibujados al detalle en el propio material (no ocupan archivo)
 const RUIDO = 'float hh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\n';
 export function pavimento(tipo, nt, off) {
-  const m = new THREE.MeshLambertMaterial({ ...off }); m.defines = { USE_UV: '' };
+  const nMap = photoNormal('pave', 2.2, 8);
+  const m = new THREE.MeshLambertMaterial({ ...off, normalMap: nMap, normalScale: new THREE.Vector2(.85, .85) }); m.defines = { USE_UV: '' };
   m.onBeforeCompile = s => {
     s.uniforms.oN = { value: nt };
     s.vertexShader = 'varying vec3 vW; varying vec2 vP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz; vP=uv;');
-    s.fragmentShader = 'uniform sampler2D oN; varying vec3 vW; varying vec2 vP;\n' + RUIDO + s.fragmentShader.replace('#include <map_fragment>', `
+    s.fragmentShader = 'uniform sampler2D oN; varying vec3 vW; varying vec2 vP;\n' + RUIDO + s.fragmentShader.replace('#include <map_fragment>', `vec3 _wN=vec3(0.); float _specK=1.;\n#include <map_fragment>
       float fw=max(length(fwidth(vP)),1e-4), nit=1.-smoothstep(.02,.10,fw); vec3 c; float m1=texture2D(oN,vW.xz/3.1).r-.74, m2=texture2D(oN,vW.zx/19.).r-.74, m3=texture2D(oN,vW.xz*1.7).r-.74;
       ${tipo === 'losa' ? `
       // loseta gris azulada de 40x20 con ranura central y dos hileras de piezas crema
       vec2 t=vec2(vP.y/.4,vP.x/.2); t.x+=.5*mod(floor(t.y),2.); vec2 it=floor(t), f=fract(t); float h=hh(it);
       float fila=floor(vP.x/.2), crema=(fila==5.||fila==11.||fila==17.)?step(mod(floor(vP.y/.4),2.),.5):0.;
       if(crema>.5){ f=vec2(fract(vP.y/.4),f.y); }
-      vec3 az=mix(vec3(.215,.238,.258),vec3(.305,.328,.345),h); az=mix(az,az*.80,step(fila,3.)*0.); c=mix(az,vec3(.80,.745,.615)*(.92+.14*h),crema);
+      vec3 az=mix(vec3(.215,.238,.258),vec3(.305,.328,.345),h); c=mix(az,vec3(.80,.745,.615)*(.92+.14*h),crema);
       vec2 b=min(f,1.-f)*vec2(.4,.2); float j=smoothstep(.0035,.0035+max(.004,fw),min(b.x,b.y)), r=smoothstep(.002,.002+max(.004,fw),abs(f.y-.5)*.2);
-      c*=mix(1.,mix(.52,1.,j)*mix(.80,1.,mix(1.,r,1.-crema)),nit); c*=mix(.93,1.,nit);` : `
+      c*=mix(1.,mix(.50,1.,j)*mix(.76,1.,mix(1.,r,1.-crema)),nit); c*=mix(.93,1.,nit);
+      vec2 bf=f-.5, ba=abs(bf); vec2 bv=sign(bf)*smoothstep(.42,.48,ba)*(1.-smoothstep(.48,.50,ba));
+      _wN += vec3(-bv.x, 0., -bv.y)*.48*nit; _specK = mix(.30, .85+.55*h, j*mix(1.,r,1.-crema));` : `
       // calzada peatonal: piezas rosadas de junta clara y ondulada; a los lados, losa gris con un borde sinuoso
       float an=vP.x, s=vP.y; float bo=vPmax*.60+vPmax*.24*sin(s*.21)+.35*sin(s*.53+1.7); float dentro=smoothstep(-.02,.02,bo-abs(an+.6*sin(s*.13)));
       vec2 q=vW.xz/.42; q+=.13*vec2(sin(q.y*3.1),sin(q.x*2.7)); q.x*=1.1547; q.y+=mod(floor(q.x),2.)*.5; vec2 iq=floor(q), fq=abs(fract(q)-.5); float hx=abs(max(fq.x*1.5+fq.y,fq.y*2.)-1.); float h=hh(iq);
       vec3 ro=mix(vec3(.545,.285,.245),vec3(.640,.375,.330),h); float oc=smoothstep(.55,.75,sin(s*.083+2.1))*step(0.,an); ro=mix(ro,mix(vec3(.70,.49,.24),vec3(.78,.58,.33),h),oc);
-      ro=mix(ro,ro*1.32+.05,(1.-smoothstep(.02,.05+fw,hx))*nit*.75);
+      float hj=1.-smoothstep(.02,.05+fw,hx); ro=mix(ro,ro*1.32+.05,hj*nit*.75);
       vec2 g=vec2(s/.6,an/.4); g.x+=.5*mod(floor(g.y),2.); vec2 fg=fract(g); vec2 bg=min(fg,1.-fg)*vec2(.6,.4); vec3 gr=mix(vec3(.50,.49,.455),vec3(.60,.585,.545),hh(floor(g)));
-      gr*=mix(1.,mix(.62,1.,smoothstep(.003,.003+max(.004,fw),min(bg.x,bg.y))),nit); c=mix(gr,ro,dentro);`}
+      gr*=mix(1.,mix(.58,1.,smoothstep(.003,.003+max(.004,fw),min(bg.x,bg.y))),nit); c=mix(gr,ro,dentro);
+      float hbv=smoothstep(.015,.055,hx)*(1.-smoothstep(.055,.10,hx))*nit*dentro;
+      vec2 qs=sign(fract(q)-.5); _wN += vec3(-qs.x,0.,-qs.y)*hbv*.55; _specK = mix(.85, .35, hj*dentro) + .35*h;`}
       c*=1.+.30*m1+.42*m2+.22*m3*nit; float chi=step(.985,hh(floor(vW.xz/.17)))*smoothstep(.075,.03,length(fract(vW.xz/.17)-.5)*.17)*nit; c=mix(c,c*.62,chi*.7);
       diffuseColor.rgb=c;`).replaceAll('vPmax', '4.0')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if(dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*_wN; float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
       { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
         float _fr=pow(clamp(1.-max(dot(normal,_v),0.),0.,1.),4.);
-        totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(normal,_h),0.),30.) * max(dot(normal,_l),0.) * ${tipo === 'rosa' ? '0.20' : '0.16'} * (0.45 + 0.55*_fr); }
+        totalEmissiveRadiance += min(directionalLights[0].color * pow(max(dot(normal,_h),0.),30.) * max(dot(normal,_l),0.) * ${tipo === 'rosa' ? '0.22' : '0.18'} * (0.45 + 0.55*_fr) * clamp(_specK,0.,2.2), vec3(4.)); }
 #endif`);
   };
-  m.customProgramCacheKey = () => 'pav' + tipo; return m;
+  m.customProgramCacheKey = () => 'pav-nm-' + tipo; return m;
 }
 // corteza de platano de sombra: placas crema, verdosas y grises
 export function cortezaPlatano() {
@@ -64,7 +72,7 @@ export function cortezaPlatano() {
   g.fillStyle = '#a39a80'; g.fillRect(0, 0, S, S); const C = ['#c9c0a2', '#8a8a70', '#b3a988', '#77735f', '#d8d0b6', '#94906f', '#a8a07f'];
   for (let i = 0; i < 260; i++) { const x = R() * S, y = R() * S, a = 5 + R() * 15, b = 7 + R() * 24, r = R() * .7 - .35; g.fillStyle = C[R() * C.length | 0]; for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { g.beginPath(); g.ellipse(x + dx, y + dy, a * .5, b * .5, r, 0, 6.3); g.fill(); } }
   for (let i = 0; i < 900; i++) { g.fillStyle = R() < .5 ? 'rgba(70,64,48,.35)' : 'rgba(235,228,205,.3)'; g.fillRect(R() * S, R() * S, 1 + R() * 2, 1 + R() * 4); }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.norm = canvasNormal(cv, 2.4, 4); return t;
 }
 // ---------------------------------------------------------------- mobiliario de esta calle, copiado de las fotos
 export function mueblesEje(P, { part, merge, Box, Cyl, Lat, Sph, T3, extr }) {

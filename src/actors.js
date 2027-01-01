@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CLIMA } from './tiempo.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { photo } from './tex.js';
+import { photo, photoNormal } from './tex.js';
 import { cortezaPlatano } from './ejes.js';
 import { part } from './models.js';
 const _c = new THREE.Color();
@@ -177,7 +177,8 @@ export function vegetation() {
     return m;
   };
   const corteza = (n, map) => {
-    const m = new THREE.MeshLambertMaterial({ map: map || photo(n), color: n === 'pbark' ? 0xd8d2cc : 0xe9e4dc });
+    const nMap = map?.userData?.norm || photoNormal(n, 3.1, 4);
+    const m = new THREE.MeshLambertMaterial({ map: map || photo(n), normalMap: nMap, normalScale: new THREE.Vector2(1.2, 1.2), color: n === 'pbark' ? 0xd8d2cc : 0xe9e4dc });
     m.onBeforeCompile = s => {
       s.vertexShader = 'attribute vec3 eje;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -185,7 +186,7 @@ export function vegetation() {
         #endif`);
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.36,.52,.12))),diffuseColor.rgb,' + (map ? '.92)*vec3(.98,.97,.92);' : '.42)*vec3(1.65,1.56,1.44);'));
     };
-    m.customProgramCacheKey = () => map ? 'bark-plat' : 'bark-std';
+    m.customProgramCacheKey = () => map ? 'bark-plat-nm' : 'bark-std-nm';
     return m;
   };
   const HOJA = ramo('hoja'), AGUJA = ramo('pino'), OLIVA = ramo('olivo');
@@ -195,7 +196,7 @@ export function vegetation() {
     tbark: corteza('tbark'),
     pbark: corteza('pbark'),
     frond: leaf(leafTex('frond'), 'std'),
-    bark: new THREE.MeshLambertMaterial({ map: photo('bark') }),
+    bark: new THREE.MeshLambertMaterial({ map: photo('bark'), normalMap: photoNormal('bark', 3.0, 4), normalScale: new THREE.Vector2(1.2, 1.2) }),
   };
   // palmeras: datilera del paseo, washingtonia alta y canaria gruesa
   const palmera = ({ h, r, lean, n, len, wd, lifts, flare = .5, skirt = 0, hi = true }) => {

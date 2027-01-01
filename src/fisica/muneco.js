@@ -28,7 +28,7 @@ export const aVector = q => {
   return [s.x * a, 2 * Math.atan2(ty * (tw < 0 ? -1 : 1), Math.abs(tw)), s.z * a];
 };
 const deVector = ([x, y, z]) => { const a = Math.hypot(x, z), k = a < 1e-6 ? .5 : Math.sin(a / 2) / a; return mulq({ x: x * k, y: 0, z: z * k, w: Math.cos(a / 2) }, { x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }); };
-const enX = a => ({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) });
+const enX = a => ({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }), enZ = a => ({ x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) });
 // giro que lleva un miembro colgando (0,-1,0) a apuntar hacia d
 const haciaD = (x, y, z) => { const l = Math.hypot(x, y, z) || 1, w = 1 - y / l, qx = -z / l, qz = x / l, n = Math.hypot(qx, qz, w); return n < 1e-6 ? { x: 1, y: 0, z: 0, w: 0 } : { x: qx / n, y: 0, z: qz / n, w: w / n }; };
 const GRUPO = 0x00020001; // las partes chocan con el mundo y los coches, no entre si
@@ -89,8 +89,11 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     // musculos: cada articulacion tiende a la postura de reposo, con rozamiento y sin pasarse de sus limites
     for (const u of uniones) {
       const hijo = cuerpos[u.n], padre = cuerpos[u.padre], qp = padre.rotation();
-      // caido, cada musculo solo acompaña: las rodillas quedan algo dobladas, no tiesas
-      const reposo = !aguanta && u.n.startsWith('pierna') ? mulq(qp, enX(.7)) : qp;
+      // caido o de pie, cada miembro guarda algo de holgura natural en codos, rodillas y hombros
+      const reposo = u.n.startsWith('pierna') ? mulq(qp, enX(!aguanta ? .7 : .12))
+        : u.n.startsWith('ante') ? mulq(qp, enX(-.22))
+        : u.n.startsWith('brazo') ? mulq(qp, enZ(u.n.endsWith('I') ? .14 : -.14))
+        : qp;
       // pasada de sus limites, la articulacion vuelve con mucha mas fuerza que la del musculo
       const L = LIMITES[u.n];
       let meta = reposo, fuerza = (u.bisagra ? 90 : 120) * tono, freno = 9;

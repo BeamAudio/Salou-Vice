@@ -23,8 +23,8 @@ export function createSky(scene, renderer) {
   const sunDir = new THREE.Vector3(.4, .7, .5).normalize();
   const U = { zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sun: { value: sunDir }, night: { value: 0 }, t: { value: 0 } };
   const sun = new THREE.DirectionalLight(0xffffff, 2.5), hemi = new THREE.HemisphereLight();
-  sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 10, far: 450 });
-  sun.shadow.bias = -.00035; sun.shadow.normalBias = .12; scene.add(sun, sun.target, hemi);
+  sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 72, bottom: -72, near: 10, far: 450 });
+  sun.shadow.bias = -.00025; sun.shadow.normalBias = .075; scene.add(sun, sun.target, hemi);
   scene.fog = new THREE.Fog(0xb3d6f2, 160, 850);
   const uNubesA = { value: null }, uNubesB = { value: null }, uFunde = { value: 0 };
   // ---- nubes volumetricas rapidas: 384x128 amortizadas en 32 franjas (~5x mas ligeras y bordes suaves)
