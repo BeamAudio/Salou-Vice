@@ -105,18 +105,53 @@ export const CARGA = {
     need.sort((p, q) => p[0] - q[0]);
     for (const c of this.chunks.values()) c.group.visible = !this.aire;
     for (const t of this.terr.values()) if (t.m) t.m.visible = !this.aire;
+    if (this.farTerr) this.farTerr.visible = !this.aire;
     if (this.aire) need.length = 0;
     if (!this.sube(budget >= 999 ? Infinity : 24000)) this.trabaja(need, budget >= 999 ? Infinity : budget);
     for (const [k, c] of this.chunks) if (Math.abs(c.cx - cx) > R + 1 || Math.abs(c.cz - cz) > R + 1) { this.drop(c); this.chunks.delete(k); }
     let tm = 0;
-    for (let i = -TR; i <= TR; i++) for (let j = -TR; j <= TR; j++) {
+    const IR = R; // teselas detalladas solo cerca: el anillo exterior va en una sola malla farTerr
+    for (let i = -IR; i <= IR; i++) for (let j = -IR; j <= IR; j++) {
       const a = cx + i, b = cz + j, k = key(a, b); if (this.terr.has(k)) continue;
       if (tm++ > 0 && budget < 999) break;
       this.terr.set(k, { m: this.terrain(a, b), a, b });
     }
+    const ftKey = cx + ',' + cz + ',' + IR + ',' + TR;
+    if (!this.aire && this.farTerrKey !== ftKey) {
+      this.farTerrKey = ftKey;
+      if (this.farTerr) { this.scene.remove(this.farTerr); this.farTerr.geometry.dispose(); this.farTerr = null; }
+      const pos = [], nor = [], idx = [], step = 4, N = 16 / step;
+      const h = (i, j) => M.hg[Math.max(0, Math.min(M.gh - 1, j)) * M.gw + Math.max(0, Math.min(M.gw - 1, i))];
+      let base = 0;
+      for (let di = -TR; di <= TR; di++) for (let dj = -TR; dj <= TR; dj++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) <= IR) continue;
+        const a = cx + di, b = cz + dj, i0 = a * 16, j0 = b * 16;
+        if (i0 + 16 >= M.gw || j0 + 16 >= M.gh || i0 < 0 || j0 < 0) continue;
+        for (let jj = 0; jj <= N; jj++) for (let ii = 0; ii <= N; ii++) {
+          const gi = i0 + ii * step, gj = j0 + jj * step;
+          pos.push(M.X0 + gi * M.G, h(gi, gj), M.Z0 + gj * M.G);
+          const nx = h(gi - step, gj) - h(gi + step, gj), nz = h(gi, gj - step) - h(gi, gj + step), l = Math.hypot(nx, 32 * step, nz);
+          nor.push(nx / l, (32 * step) / l, nz / l);
+        }
+        const row = N + 1;
+        for (let jj = 0; jj < N; jj++) for (let ii = 0; ii < N; ii++) {
+          const q = base + jj * row + ii; idx.push(q, q + row, q + 1, q + 1, q + row, q + row + 1);
+        }
+        base += row * row;
+      }
+      if (pos.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        g.setIndex(idx); g.computeBoundingSphere();
+        this.farTerr = new THREE.Mesh(g, this.m.terr);
+        this.farTerr.receiveShadow = false; this.farTerr.matrixAutoUpdate = false;
+        this.scene.add(this.farTerr);
+      }
+    }
     this.orthoStep(cx, cz); this.detailParked(x, z); this.detalle(x, z);
     (this.lejos ||= creaCiudadLejana(this.scene, M, this.uMo)).paso(cx, cz, this.aire ? 12 : TR, this.chunks, this.aire);
-    for (const [k, t] of this.terr) if (Math.abs(t.a - cx) > TR + 1 || Math.abs(t.b - cz) > TR + 1) { if (t.m) { this.scene.remove(t.m); t.m.geometry.dispose(); } this.terr.delete(k); }
+    for (const [k, t] of this.terr) if (Math.abs(t.a - cx) > IR + 1 || Math.abs(t.b - cz) > IR + 1) { if (t.m) { this.scene.remove(t.m); t.m.geometry.dispose(); } this.terr.delete(k); }
     return this.trabajos.size;
   },
   // entrega a la escena las mallas pendientes, hasta un tope de vertices; true si ha entregado algo

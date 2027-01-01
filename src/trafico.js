@@ -125,14 +125,27 @@ export function creaTrafico(M, red) {
           if (red.color(c.e, n, T) === 2) sim.saltos++;
         } else if (!ok && d > -1.5) { obstaculo(d + 1, 0, 'cruce'); if (c.v < .3) { c.espera = (c.espera || 0) + dt; if (c.espera > (red.rotonda.has(c.e) ? 4 : 14) && red.color(c.e, n, T) === null) { c.cruce = n; c.espera = 0; } } }
       }
+      // ceder paso a policias/emergencias con sirena cerca por detras o de frente
+      let cedeSirena = false;
+      const sirenas = sim.policia?.coches || [];
+      for (const s of sirenas) {
+        if (s.modo !== 'persigue' && s.modo !== 'aviso' && s.modo !== 'corta') continue;
+        const dx = c.x - s.x, dz = c.z - s.z, ds = dx * dx + dz * dz;
+        if (ds < 32 * 32) {
+          const alante = dx * Math.sin(s.h) + dz * Math.cos(s.h);
+          if (alante > -2 && alante < 30 && Math.cos(c.h - s.h) > .35) { cedeSirena = true; break; }
+        }
+      }
+      c.cede = Math.max(0, Math.min(1, (c.cede || 0) + (cedeSirena ? dt * 2.5 : -dt * 1.1)));
       // IDM
       let v0 = Math.min(topeVehiculo(c), red.limite(c.e) * con.v * con.f);
-      if (rest < 25 && c.sig) { const g = Math.abs(angDiff(red.rumbo(c.sig.e, c.sig.dir, false), red.rumbo(c.e, c.dir, true))); if (g > .6) v0 = Math.min(v0, Math.max(3.5, 9 - g * 3 + Math.max(0, rest - stop) * .3)); }
-      c.motivo = motivo; const dv = c.v - vd, s = Math.max(.3, hueco), ss = 1.8 + Math.max(0, c.v * con.T + c.v * dv / (2 * Math.sqrt(con.a * con.b)));
+      if (cedeSirena) v0 = Math.min(v0, 2.2);
+      if (rest < 28 && c.sig) { const g = Math.abs(angDiff(red.rumbo(c.sig.e, c.sig.dir, false), red.rumbo(c.e, c.dir, true))); if (g > .55) v0 = Math.min(v0, Math.max(3.2, 9.2 - g * 3.1 + Math.max(0, rest - stop) * .28)); }
+      c.motivo = cedeSirena ? 'sirena' : motivo; const dv = c.v - vd, s = Math.max(.3, hueco), ss = 1.8 + Math.max(0, c.v * con.T + c.v * dv / (2 * Math.sqrt(con.a * con.b)));
       const ac = con.a * (1 - (c.v / Math.max(.1, v0)) ** 4 - (hueco < 200 ? (ss / s) ** 2 : 0));
       c.v = Math.max(0, c.v + Math.max(-12, ac) * dt); if (hueco < .3) c.v = 0;
       // atascado mucho rato y lejos de la vista: se retira
-      if (c.v < .2 && !c.esquiva) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 45 && Math.hypot(c.x - p.x, c.z - p.z) > 60) c.dead = true; } else { c.stuck = 0; c.espera = 0; }
+      if (c.v < .2 && !c.esquiva && !cedeSirena) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 45 && Math.hypot(c.x - p.x, c.z - p.z) > 60) c.dead = true; } else { c.stuck = 0; c.espera = 0; }
       c.s += c.v * dt;
       while (c.s > c.e.len) {
         const resto = c.s - c.e.len, nodo = fin(c), s2 = c.sig;

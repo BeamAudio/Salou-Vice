@@ -14,7 +14,7 @@ Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
   get() { const f = this._obc || nada; return this._con || (this._con = function (s, r) { s.uniforms.hLuz = HORNO.hLuz; s.uniforms.hArea = HORNO.hArea; s.uniforms.uMojado = CLIMA.uMojado; s.uniforms.uRel = CLIMA.uRel; s.uniforms.uCharco = CLIMA.uCharco; s.uniforms.uCharcoO = CLIMA.uCharcoO; s.uniforms.uFarolas = CLIMA.uFarolas; s.uniforms.uFarolasO = CLIMA.uFarolasO; s.uniforms.uFarolasB = CLIMA.uFarolasB; f.call(this, s, r); }); },
   set(f) { this._obc = f; this._con = null; },
 });
-THREE.Material.prototype.customProgramCacheKey = function () { return (this._obc || nada).toString(); };
+THREE.Material.prototype.customProgramCacheKey = function () { return this._obc ? this._obc.toString() : 'plain'; };
 THREE.ShaderChunk.lights_pars_begin += `
 uniform sampler2D hLuz, uCharco, uFarolas; uniform vec4 hArea, uCharcoO, uFarolasO; uniform float uMojado, uRel, uFarolasB;
 float mjH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -25,63 +25,58 @@ vec2 mjOnda(vec2 p){ vec2 g=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(2.3+float(
 `;
 THREE.ShaderChunk.aomap_fragment += `
 #if defined( RE_Direct )
-  if(uMojado>.01){
-    vec3 mP = cameraPosition - vViewPosition * mat3(viewMatrix), mN = normalize(geometryNormal * mat3(viewMatrix));
-    float cielo = smoothstep(.75,.97,mN.y);
-    reflectedLight.directDiffuse *= 1.0 - uMojado*(.12+.18*cielo); reflectedLight.indirectDiffuse *= 1.0 - uMojado*(.12+.18*cielo);
-    if(cielo>0.){
-      vec2 cq = (mP.xz-uCharcoO.xy)/uCharcoO.z; float sitio = uCharcoO.w*texture2D(uCharco,cq).r*step(0.,min(cq.x,cq.y))*step(max(cq.x,cq.y),1.);
-      // la forma del charco: orilla irregular a dos escalas, cerco de humedad alrededor y lamina de agua de borde nitido
-      float forma = sitio*(.45+.7*mjN(mP.xz*.8)+.4*mjN(mP.xz*2.9)) * uMojado*cielo, aa = fwidth(forma)+.004;
-      float cerco = smoothstep(.16,.34,forma), charco = smoothstep(.36-aa,.40+aa,forma), lejos = 1.0-smoothstep(12.,38.,length(vViewPosition));
-      vec2 onda = charco>0. && lejos>0. && uMojado>.8 ? mjOnda(mP.xz)*lejos*.6 : vec2(0.);
-      vec3 V = normalize(mP-cameraPosition), Nw = normalize(vec3(onda.x*.2,1.,onda.y*.2)), rf = reflect(V,Nw);
-      float fr = .03+.97*pow(1.0-max(dot(-V,Nw),0.),4.);
+  if(uMojado>.01 || uFarolasO.w>0. || hArea.w>0.){
+    vec3 _hp = cameraPosition - vViewPosition * mat3(viewMatrix);
+    vec3 _hnRaw = geometryNormal * mat3(viewMatrix);
+    float _hnl = length(_hnRaw);
+    vec3 _hn = _hnl > 1e-4 ? _hnRaw / _hnl : vec3(0., 1., 0.);
+    if(uMojado>.01){
+      float cielo = smoothstep(.75,.97,_hn.y);
+      reflectedLight.directDiffuse *= 1.0 - uMojado*(.12+.18*cielo); reflectedLight.indirectDiffuse *= 1.0 - uMojado*(.12+.18*cielo);
+      if(cielo>0.){
+        vec2 cq = (_hp.xz-uCharcoO.xy)/uCharcoO.z; float sitio = uCharcoO.w*texture2D(uCharco,cq).r*step(0.,min(cq.x,cq.y))*step(max(cq.x,cq.y),1.);
+        float forma = sitio*(.45+.7*mjN(_hp.xz*.8)+.4*mjN(_hp.xz*2.9)) * uMojado*cielo, aa = fwidth(forma)+.004;
+        float cerco = smoothstep(.16,.34,forma), charco = smoothstep(.36-aa,.40+aa,forma), lejos = 1.0-smoothstep(12.,36.,length(vViewPosition));
+        vec2 onda = charco>0. && lejos>0. && uMojado>.8 ? mjOnda(_hp.xz)*lejos*.6 : vec2(0.);
+        vec3 V = normalize(_hp-cameraPosition), Nw = normalize(vec3(onda.x*.2,1.,onda.y*.2)), rf = reflect(V,Nw);
+        float fr = .03+.97*pow(clamp(1.0-max(dot(-V,Nw),0.),0.,1.),4.);
 #ifdef USE_FOG
-      vec3 cieloR = fogColor;
+        vec3 cieloR = fogColor;
 #else
-      vec3 cieloR = vec3(.45,.5,.58);
+        vec3 cieloR = vec3(.45,.5,.58);
 #endif
-      // el asfalto del cerco y del fondo se oscurece; el agua devuelve cielo (mas azul arriba), tejados a ras y las farolas
-      float oscuro = 1.0 - .30*cerco - .30*charco; reflectedLight.directDiffuse *= oscuro; reflectedLight.indirectDiffuse *= oscuro;
-      float alto = clamp(rf.y,0.,1.), linea = .10+.22*mjN(vec2(atan(rf.z,rf.x)*9.,3.));
-      vec3 cielito = cieloR*mix(vec3(1.15), vec3(.62,.78,1.18), smoothstep(.1,.8,alto));
-      vec3 ref = mix(cieloR*vec3(.34,.31,.29), cielito, smoothstep(linea-.02,linea+.02,alto));
-      if(uFarolasO.w>0. && charco>0.){ vec2 gq = (mP.xz + rf.xz/max(rf.y,.18)*4.5 - uFarolasO.xy)/uFarolasO.z; float g = texture2D(uFarolas,gq).r;
-        ref += vec3(1.0,.72,.38)*g*g*uFarolasO.w*3.0; }
-      float k = fr*.06*uMojado*cielo + charco*clamp(.16+fr*1.1,0.,.92);
-      reflectedLight.directDiffuse *= 1.0-k; reflectedLight.indirectDiffuse *= 1.0-k;
-      totalEmissiveRadiance += ref*(k + charco*(abs(onda.x)+abs(onda.y))*.10);
+        float oscuro = 1.0 - .30*cerco - .30*charco; reflectedLight.directDiffuse *= oscuro; reflectedLight.indirectDiffuse *= oscuro;
+        float alto = clamp(rf.y,0.,1.), linea = .10+.22*mjN(vec2(atan(rf.z,rf.x)*9.,3.));
+        vec3 cielito = cieloR*mix(vec3(1.15), vec3(.62,.78,1.18), smoothstep(.1,.8,alto));
+        vec3 ref = mix(cieloR*vec3(.34,.31,.29), cielito, smoothstep(linea-.02,linea+.02,alto));
+        if(uFarolasO.w>0. && charco>0.){ vec2 gq = (_hp.xz + rf.xz/max(rf.y,.18)*4.5 - uFarolasO.xy)/uFarolasO.z; float g = texture2D(uFarolas,gq).r;
+          ref += vec3(1.0,.72,.38)*g*g*uFarolasO.w*2.6; }
+        float k = clamp(fr*.06*uMojado*cielo + charco*clamp(.16+fr*1.1,0.,.92), 0., 0.94);
+        reflectedLight.directDiffuse *= 1.0-k; reflectedLight.indirectDiffuse *= 1.0-k;
+        totalEmissiveRadiance += min(ref*(k + charco*(abs(onda.x)+abs(onda.y))*.10), vec3(6.));
+      }
     }
-  }
-#endif
-#if defined( RE_Direct )
-  if(uFarolasO.w>0.){
-    vec3 fP = cameraPosition - vViewPosition * mat3(viewMatrix), fN = normalize(geometryNormal * mat3(viewMatrix));
-    // en las paredes se mira un poco por delante, hacia donde mira la superficie
-    vec2 fq = (fP.xz + fN.xz*1.2 - uFarolasO.xy)/uFarolasO.z;
-    float fb = step(0.,min(fq.x,fq.y))*step(max(fq.x,fq.y),1.)*(1.-smoothstep(.38,.5,max(abs(fq.x-.5),abs(fq.y-.5))));
-    if(fb>0.){ vec2 f = texture2D(uFarolas, fq).rg; float encima = fP.y - (uFarolasB + f.g*63.75);
-      float v = f.r*fb*(1.-smoothstep(-.4,2.6,encima))*(.5+.5*max(fN.y,0.));
-      totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,.74,.42)*v*uFarolasO.w*2.1;
+    if(uFarolasO.w>0.){
+      vec2 fq = (_hp.xz + _hn.xz*1.2 - uFarolasO.xy)/uFarolasO.z;
+      float fb = step(0.,min(fq.x,fq.y))*step(max(fq.x,fq.y),1.)*(1.-smoothstep(.38,.5,max(abs(fq.x-.5),abs(fq.y-.5))));
+      if(fb>0.){ vec2 f = texture2D(uFarolas, fq).rg; float encima = _hp.y - (uFarolasB + f.g*63.75);
+        float v = f.r*fb*(1.-smoothstep(-.4,2.8,encima))*(.5+.5*max(_hn.y,0.));
+        totalEmissiveRadiance += min(diffuseColor.rgb*vec3(1.0,.72,.38)*v*uFarolasO.w*2.2, vec3(5.));
+      }
     }
-  }
-#endif
-#if defined( RE_Direct )
-  if(hArea.w>0.){
-    vec3 hP = cameraPosition - vViewPosition * mat3(viewMatrix), hN = normalize(geometryNormal * mat3(viewMatrix));
-    vec2 hq = (hP.xz + hN.xz*1.5 - hArea.xy)/hArea.z;
-    float hb = hArea.w*smoothstep(0.0, 0.07, min(min(hq.x,hq.y), min(1.0-hq.x,1.0-hq.y)));
-    if(hb>0.){
-      vec3 h = texture2D(hLuz, hq).rgb;
-      float sol = smoothstep(-0.5, 0.5, hP.y - h.g + 0.3), alto = clamp((hP.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-hN.y));
-      reflectedLight.directDiffuse *= mix(1.0, sol, hb);
-      reflectedLight.indirectDiffuse *= mix(1.0, 0.2+0.8*ao*ao, hb);
+    if(hArea.w>0.){
+      vec2 hq = (_hp.xz + _hn.xz*1.5 - hArea.xy)/hArea.z;
+      float hb = hArea.w*smoothstep(0.0, 0.07, min(min(hq.x,hq.y), min(1.0-hq.x,1.0-hq.y)));
+      if(hb>0.){
+        vec3 h = texture2D(hLuz, hq).rgb;
+        float sol = smoothstep(-0.5, 0.5, _hp.y - h.g + 0.3), alto = clamp((_hp.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-_hn.y));
+        reflectedLight.directDiffuse *= mix(1.0, sol, hb);
+        reflectedLight.indirectDiffuse *= mix(1.0, 0.24+0.76*ao*ao, hb);
 #if NUM_DIR_LIGHTS > 0
-      // luz rebotada: el suelo soleado devuelve luz calida a lo que mira de lado o hacia abajo, cada vez menos cuanto mas alto
-      float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - hN.y, 0.0, 1.0);
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.78,.55) * (.085 * sueloAlSol * deLado * exp(-max(hP.y - h.b, 0.0)/7.0) * hb);
+        float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - _hn.y, 0.0, 1.0);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.82,.58) * (.10 * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/7.0) * hb);
 #endif
+      }
     }
   }
 #endif`;
@@ -115,12 +110,12 @@ export function creaHornero(renderer, M, tactil) {
       void main(){
         float h0=H(u), g=texture2D(suelo,u).r, jit=fract(sin(dot(u,vec2(12.9898,78.233)))*43758.5453);
         float occ=0.;
-        for(int i=0;i<14;i++){ float a=(float(i)+jit)*0.4488; vec2 d=vec2(cos(a),sin(a))/lado; float m=0., r=1.2;
-          for(int j=0;j<8;j++){ m=max(m,(H(u+d*r)-h0)/r); r*=1.62; }
+        for(int i=0;i<8;i++){ float a=(float(i)+jit)*0.785398; vec2 d=vec2(cos(a),sin(a))/lado; float m=0., r=1.5;
+          for(int j=0;j<5;j++){ m=max(m,(H(u+d*r)-h0)/r); r*=1.88; }
           occ+=m/sqrt(1.+m*m); }
-        float sh=-1000., t=0.9+jit*0.8;
-        for(int i=0;i<72;i++){ sh=max(sh, H(u+sdir*(t/lado)) - t*tanE); t+=0.9+t*0.035; }
-        gl_FragColor=vec4(clamp(1.-occ/14.*1.15,0.,1.), sh, g, 1.);
+        float sh=-1000., t=1.1+jit*1.0;
+        for(int i=0;i<36;i++){ sh=max(sh, H(u+sdir*(t/lado)) - t*tanE); t+=1.4+t*0.075; }
+        gl_FragColor=vec4(clamp(1.-occ/8.*1.18,0.,1.), sh, g, 1.);
       }` });
   const rt = (n, f = THREE.LinearFilter) => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, minFilter: f, magFilter: f, depthBuffer: false });
   let N = 0, alturas, salidas, suelo, trabajo = null, hecho = null;

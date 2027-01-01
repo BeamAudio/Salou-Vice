@@ -53,8 +53,14 @@ export function fachadaTropical(scene, M) {
   const luzCaja = pon(T, Box(1.8, .05, .9), luzPropia({ color: '#ff3fae' }), -2.47, 13.55, .57);
   const y0 = T.position.y, ry = T.rotation.y, local = (x, z) => [TROPICAL_TORRE.o[0] + TROPICAL_TORRE.F[1] * x + TROPICAL_TORRE.F[0] * z, TROPICAL_TORRE.o[1] - TROPICAL_TORRE.F[0] * x + TROPICAL_TORRE.F[1] * z];
   const gogos = [-2.95, -2.0].map((x, i) => ({ p: local(x, .55), look: 3101 + i * 977 }));
+  const tvPos = new THREE.Vector3(T.position.x, T.position.y + 5.3, T.position.z);
   return {
-    anima(t, noche) { azotea.map && azotea.color.setScalar(noche > .25 ? 1 : .72); for (const s of tiras) s.visible = noche > .25; luzCaja.visible = noche > .25; pinta(t); },
+    anima(t, noche, cam) {
+      azotea.map && azotea.color.setScalar(noche > .25 ? 1 : .72);
+      for (const s of tiras) s.visible = noche > .25;
+      luzCaja.visible = noche > .25;
+      if (!cam || cam.distanceToSquared(tvPos) < 180 * 180) pinta(t);
+    },
     gente(C, golpe, noche) { if (noche > .25) gogos.forEach((q, i) => C.add(q.p[0], y0 + 10.73, q.p[1], ry, 0, 0, q.look, 0, 0, 0, 0, 0, golpe + i * .5)); },
   };
 }

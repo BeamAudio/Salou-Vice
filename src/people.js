@@ -63,8 +63,8 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       mat.customProgramCacheKey = () => 'gente' + p.use;
       dep.onBeforeCompile = s => { s.uniforms.bones = { value: this.tex }; s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', 'mat4 bM=boneM(); vec3 transformed = (bM*vec4(position,1.)).xyz;'); };
       dep.customProgramCacheKey = () => 'gente-sombra';
-      const mk = q => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
-      const mesh = mk(g), lo = mk(g2);
+      const mk = (q, sh) => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
+      const mesh = mk(g, true), lo = mk(g2, false);
       const mq = at(Int16Array, p.m, meta.clips.reduce((s, c) => s + c[1], 0) * B * 12), anim = new Float32Array(mq.length); for (let i = 0; i < mq.length; i++) anim[i] = mq[i] / 32767 * (i % 4 === 3 ? 4 : 2);
       const clips = {}; let f = 0; meta.clips.forEach(([n, N], i) => { clips[n] = { f, N, len: p.info[i * 2], dur: p.info[i * 2 + 1] }; f += N; });
       const K = { ...p, mesh, row, lo, row2, anim, clips }; K.sit = this.sitPose(K); K.poses = { moto: this.ridePose(K, 'moto'), vespa: this.ridePose(K, 'vespa'), silla: this.ridePose(K, 'silla'), patin: this.ridePose(K, 'patin') }; return K;
@@ -72,16 +72,16 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     this.street = this.kinds.filter(k => !k.use); this.beach = this.kinds.filter(k => k.use);
     // accesorios: gorra con marca inventada y riñonera
     const lam = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), W = '#ffffff';
-    const dome = new THREE.SphereGeometry(.108, 20, 10, 0, TAU, 0, Math.PI * .5); dome.scale(.93, .92, 1.1);
-    const brim = new THREE.CylinderGeometry(.088, .092, .008, 18, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 1.05);
-    const cap = mergeGeometries([part(dome, W, 0, 0, 0), part(brim, W, 0, -.002, .085, .16), part(new THREE.SphereGeometry(.009, 8, 6), W, 0, .1, 0)]);
+    const dome = new THREE.SphereGeometry(.108, 16, 8, 0, TAU, 0, Math.PI * .5); dome.scale(.93, .92, 1.1);
+    const brim = new THREE.CylinderGeometry(.088, .092, .008, 14, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 1.05);
+    const cap = mergeGeometries([part(dome, W, 0, 0, 0), part(brim, W, 0, -.002, .085, .16), part(new THREE.SphereGeometry(.009, 6, 5), W, 0, .1, 0)]);
     const logo = mergeGeometries([part(new THREE.BoxGeometry(.05, .026, .004), '#e8d9a6', 0, .045, .106, -.42), part(new THREE.BoxGeometry(.034, .005, .006), '#1c1c1c', 0, .05, .106, -.42), part(new THREE.BoxGeometry(.022, .005, .006), '#8d1f2a', 0, .04, .109, -.42)]);
-    const bagBody = new THREE.SphereGeometry(.1, 18, 12); bagBody.scale(1.15, .62, .5);
-    const strap = new THREE.TorusGeometry(.15, .013, 6, 28); strap.scale(1.02, .82, 1.6);
+    const bagBody = new THREE.SphereGeometry(.1, 14, 10); bagBody.scale(1.15, .62, .5);
+    const strap = new THREE.TorusGeometry(.15, .013, 6, 20); strap.scale(1.02, .82, 1.6);
     const bag = mergeGeometries([part(bagBody, W, 0, 0, .15), part(new THREE.BoxGeometry(.15, .005, .006), '#c4c7cc', 0, .022, .197), part(new THREE.BoxGeometry(.012, .02, .008), '#c4c7cc', .06, .014, .195), part(strap, '#1b1b1d', 0, .012, .01, Math.PI / 2)]);
     // casco: obligatorio en moto y en vespa
-    const casco = new THREE.SphereGeometry(.138, 20, 14, 0, TAU, 0, Math.PI * .72); casco.scale(.96, 1.02, 1.1);
-    const visor = new THREE.SphereGeometry(.141, 16, 6, Math.PI * .08, Math.PI * .84, Math.PI * .36, Math.PI * .2); visor.scale(.96, 1.02, 1.11);
+    const casco = new THREE.SphereGeometry(.138, 16, 10, 0, TAU, 0, Math.PI * .72); casco.scale(.96, 1.02, 1.1);
+    const visor = new THREE.SphereGeometry(.141, 12, 6, Math.PI * .08, Math.PI * .84, Math.PI * .36, Math.PI * .2); visor.scale(.96, 1.02, 1.11);
     const helmet = mergeGeometries([part(casco, W, 0, 0, 0), part(visor, '#10141a', 0, 0, 0)]);
     const espalda = new THREE.PlaneGeometry(.27, .118); espalda.rotateY(Math.PI); espalda.translate(0, .05, -.158); const poli = espalda;
     const movilG = mergeGeometries([part(new THREE.BoxGeometry(.012, .14, .07), '#15161a', 0, 0, 0), part(new THREE.BoxGeometry(.004, .12, .06), '#5fd0ff', -.009, 0, 0)]), movil = movilG;
@@ -89,7 +89,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const pistola = mergeGeometries([part(new THREE.BoxGeometry(.034, .2, .045), hierro, 0, -.06, .012), part(new THREE.BoxGeometry(.03, .045, .105), '#2a2c31', 0, .012, -.05), part(new THREE.BoxGeometry(.012, .02, .012), '#8a8f96', 0, -.15, .04)]);
     const escopeta = mergeGeometries([part(new THREE.BoxGeometry(.03, .62, .03), hierro, .012, -.27, .03), part(new THREE.BoxGeometry(.03, .62, .03), hierro, -.018, -.27, .03), part(new THREE.BoxGeometry(.05, .22, .05), madera, 0, -.16, -.005), part(new THREE.BoxGeometry(.045, .3, .075), madera, 0, .2, -.015), part(new THREE.BoxGeometry(.03, .04, .09), madera, 0, .01, -.05)]);
     const cigarro = mergeGeometries([part(new THREE.BoxGeometry(.009, .075, .009), '#f4f1ea', 0, -.035, 0), part(new THREE.BoxGeometry(.011, .012, .011), '#ff6a1f', 0, -.078, 0)]);
-    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, cigarro, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = k !== 'logo'; m.count = 0; scene.add(m); this.todos.push(m); }
+    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, cigarro, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = false; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); }
     ['POLICIA|SALOU', 'MOSSOS|D’ESQUADRA', 'POLICIA|CAMBRILS', 'POLICIA|VILA-SECA', 'POLICIA|REUS'].forEach((txt, i) => { // letras de la espalda, sin escudos
       const c = document.createElement('canvas'); c.width = 256; c.height = 112; const g = c.getContext('2d'); g.fillStyle = ['#0c1834', '#0a1024', '#5d86b4', '#8ea61c', '#0c0d12'][i]; g.fillRect(0, 0, 256, 112); g.fillStyle = i === 3 ? '#0c1834' : '#f2f4f6'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const [l1, l2] = txt.split('|'); g.font = '900 54px system-ui,sans-serif'; g.fillText(l1, 128, 36, 244); g.font = '800 38px system-ui,sans-serif'; g.fillText(l2, 128, 84, 236); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.acc['poli' + (i + 1)].material = new THREE.MeshLambertMaterial({ map: t });
@@ -238,8 +238,16 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     return (tabla[nombre] = { parte, art: en, q });
   }
   end() {
-    this.tex.needsUpdate = true;
-    for (const K of this.kinds) for (const [m, r] of [[K.mesh, K.row], [K.lo, K.row2]]) if (m.count) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = r.needsUpdate = true;
-    for (const k in this.acc) { const m = this.acc[k]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
+    if (this.n > 0) this.tex.needsUpdate = true;
+    for (const K of this.kinds) for (const [m, r] of [[K.mesh, K.row], [K.lo, K.row2]]) {
+      const on = m.count > 0 && !!m.material.map?.image;
+      m.visible = on;
+      if (m.count > 0) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = r.needsUpdate = true;
+    }
+    for (const k in this.acc) {
+      const m = this.acc[k];
+      m.visible = m.count > 0;
+      if (m.count > 0) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+    }
   }
 }

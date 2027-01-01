@@ -9,8 +9,6 @@ export async function precalienta({ renderer, scene, camera, W, post }) {
   const sombra = m => { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; caja.add(m); };
   for (const m of mats) {
     sombra(new THREE.Mesh(g, m));
-    const i = new THREE.InstancedMesh(g, m, 1); sombra(i);
-    const c = new THREE.InstancedMesh(g, m, 1); c.setColorAt(0, new THREE.Color('#fff')); sombra(c);
   }
   scene.add(caja);
   const ocultos = []; scene.traverse(o => { if (!o.visible) { ocultos.push(o); o.visible = true; } });

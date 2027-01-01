@@ -34,35 +34,48 @@ export class World {
     const L = (o) => new THREE.MeshLambertMaterial(o);
     const off = (f) => ({ polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: f });
     const tono = (m, k) => { m.color.setScalar(k); return m; }; // suelos menos lavados a pleno sol
+    const propMat = L({ vertexColors: true, side: THREE.DoubleSide });
+    propMat.onBeforeCompile = s => {
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+        { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+          totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(normal,_h),0.),24.) * max(dot(normal,_l),0.) * 0.14; }
+#endif`);
+    };
+    propMat.customProgramCacheKey = () => 'prop-sheen';
+    const shCv = document.createElement('canvas'); shCv.width = 64; shCv.height = 128;
+    const sg = shCv.getContext('2d'), gr = sg.createRadialGradient(32, 64, 10, 32, 64, 58);
+    gr.addColorStop(0, 'rgba(6,8,14,0.72)'); gr.addColorStop(0.55, 'rgba(6,8,14,0.42)'); gr.addColorStop(1, 'rgba(6,8,14,0)');
+    sg.save(); sg.scale(0.55, 1); sg.fillStyle = gr; sg.fillRect(0, 0, 128, 128); sg.restore();
+    const shTex = new THREE.CanvasTexture(shCv); shTex.colorSpace = THREE.SRGBColorSpace;
+    this.carShGeo = new THREE.PlaneGeometry(2.35, 4.9).rotateX(-Math.PI / 2);
+    this.carShGeo.translate(0, .035, 0);
     this.m = {
       asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', this.nt || (this.nt = TX.noiseTex()), off(-1)), rosa: pavimento('rosa', this.nt || (this.nt = TX.noiseTex()), off(-1)),
       mark: L({ map: TX.paint(), ...off(-3) }), roof: L({ map: TX.photo('roof', 4), vertexColors: true }), tile: this.tejaMat(),
       col: L({ vertexColors: true, side: THREE.DoubleSide }), obra: L({ map: TX.hormigon() }), talud: L({ map: TX.cesped(), side: THREE.DoubleSide }), rail: this.railMat(),
       pint: L({ vertexColors: true, ...off(-2) }), sue: this.sueloMat(), agua: this.aguaMat(),
-      prop: L({ vertexColors: true, side: THREE.DoubleSide }), car: materiales(this.uNight || (this.uNight = { value: 0 })), cabina: materialesDentro(this.uNight), boat: boatMat(this.uNight),
+      prop: propMat, car: materiales(this.uNight || (this.uNight = { value: 0 })), cabina: materialesDentro(this.uNight), boat: boatMat(this.uNight),
       fac: this.facadeMat(), terr: this.terrainMat(),
+      carSh: new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, ...off(-4) }),
       glow: new THREE.PointsMaterial({ map: TX.glow(), size: 2.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
       pool: new THREE.MeshBasicMaterial({ map: TX.glow('rgba(255,215,140,.75)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...off(-6) }),
       beam: new THREE.MeshBasicMaterial({ map: TX.glow('rgba(255,245,215,.8)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...off(-6) }),
     };
-    { // desgaste del asfalto: en las calzadas uv*6 = (metros a lo largo, metros desde el eje)
+    { // desgaste ligero del asfalto: rodadas y marcas sutiles sin apilar varias pasadas de ruido
       const m = this.m.asph, antes = m.onBeforeCompile, clave = m.customProgramCacheKey();
-      m.onBeforeCompile = (s, r) => { antes.call(m, s, r); s.fragmentShader = 'float ha(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\nfloat na(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(ha(i),ha(i+vec2(1,0)),f.x),mix(ha(i+vec2(0,1)),ha(i+1.),f.x),f.y); }\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        { vec2 q=vMapUv*6.0; float fw=max(length(fwidth(q)),1e-4), cerca=1.-smoothstep(.04,.18,fw);
-          diffuseColor.rgb*=.66+.30*na(q*.11)+.10*(na(q*1.9)-.5);
-          if(abs(q.y)<16.){ // calzada: rodadas mas claras y mancha de aceite en el centro de cada carril
-            float c=abs(mod(q.y,3.2)-1.6); float rodada=1.-smoothstep(.18,.42,abs(c-.82)), aceite=(1.-smoothstep(.05,.45,c))*(.5+na(q*vec2(.25,2.)));
-            diffuseColor.rgb*=1.+.2*rodada*(.6+.8*na(q*vec2(.07,1.)))-.26*aceite; }
-          // parches de obra
-          vec2 pc=floor(q/vec2(9.,2.6)), pf=q/vec2(9.,2.6)-pc; float ph=ha(pc);
-          if(ph>.86){ vec2 lo=vec2(.1+.3*ha(pc+1.),.12), hi=lo+vec2(.3+.3*ha(pc+2.),.7); if(all(greaterThan(pf,lo))&&all(lessThan(pf,hi))) diffuseColor.rgb*=ph>.93?1.14:.80; }
-          // grietas
-          float g=abs(na(q*.55)+.45*na(q*1.7)-.72); diffuseColor.rgb*=1.-.38*(1.-smoothstep(.0,.018+fw*.04,g))*step(.52,na(q*.09+7.))*cerca;
-          // tapas de registro
-          float n=floor(q.x/23.); vec2 t=vec2(q.x-(n+.2+.6*ha(vec2(n,3.)))*23., q.y-(ha(vec2(n,9.))-.5)*3.); float d=length(t);
-          if(d<.36){ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.125,.12),.85); diffuseColor.rgb*=d>.30?1.5:.85+.3*step(.5,fract(d*14.)); }
+      m.onBeforeCompile = (s, r) => { antes.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 q=vMapUv*6.0;
+          float n1=texture2D(oN,q*0.032).r, n2=texture2D(oN,q*0.17).r;
+          diffuseColor.rgb *= 0.80 + 0.24*n1 + 0.08*(n2-0.5);
+          if(abs(q.y)<16.){
+            float c=abs(mod(q.y,3.2)-1.6);
+            float rodada=1.-smoothstep(.18,.44,abs(c-.82));
+            float aceite=(1.-smoothstep(.04,.42,c))*0.65;
+            diffuseColor.rgb *= 1. + .16*rodada - .18*aceite;
+          }
         }`); };
-      m.customProgramCacheKey = () => clave + 'desgaste';
+      m.customProgramCacheKey = () => clave + 'desgaste2';
     }
     // lejos, el terreno es la foto aerea de verdad
     this.uMo = mosaico(M); {
@@ -70,10 +83,10 @@ export class World {
       m.onBeforeCompile = (s, r) => { antes.call(m, s, r); Object.assign(s.uniforms, U);
         s.vertexShader = 'varying vec3 vMo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMo=(modelMatrix*vec4(transformed,1.)).xyz;');
         s.fragmentShader = 'uniform sampler2D uMos; uniform vec4 uMosR; uniform float uHay; varying vec3 vMo;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-          if(uHay>.5) diffuseColor.rgb=mix(diffuseColor.rgb, texture2D(uMos,(vMo.xz-uMosR.xy)/uMosR.zw).rgb*.82, smoothstep(160.,380.,length(vViewPosition)));`); };
+          if(uHay>.5) diffuseColor.rgb=mix(diffuseColor.rgb, texture2D(uMos,(vMo.xz-uMosR.xy)/uMosR.zw).rgb*.84, smoothstep(160.,360.,length(vViewPosition)));`); };
       m.customProgramCacheKey = () => clave + 'mosaico';
     }
-    for (const k of ['asph', 'pave', 'prom', 'dirt', 'losa', 'rosa', 'roof', 'tile', 'sue', 'fac', 'terr']) if (this.m[k]) this.relieve(this.m[k], k === 'fac' ? .035 : .022);
+    for (const k of ['asph', 'pave', 'prom', 'losa', 'rosa', 'roof', 'tile', 'fac']) if (this.m[k]) this.relieve(this.m[k], k === 'fac' ? .032 : .018);
     this.fach = new Map(); for (const f of FACH) { const i = M.inBuilding(...f.p); if (i >= 0) this.fach.set(M.own[i], f); }
     this.poolGeo = new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2);
     this.setNight(0);
@@ -196,7 +209,7 @@ export class World {
     };
     G.obra = new GB([['uv', 2]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
-    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z))) { this.quitados = (this.quitados || 0) + 1; return; } const q = type + '/' + (near ? (x - X > 128 ? 1 : 0) + (z - Z > 128 ? 2 : 0) : 0); (inst[q] || (inst[q] = [])).push([x, y, z, ry, s, sy, sz]); };
+    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z))) { this.quitados = (this.quitados || 0) + 1; return; } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz]); };
     // ---- calles
     const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
     if (near && M.cV) { const V = M.cV, q = cz * M.NCX + cx; for (let i = V.off[q]; i < V.off[q + 1]; i++) if (V.k[i] >> 4 !== 3) G.evita.push([X + V.x[i] + hash(i * 1.37), Z + V.z[i] + hash(i * 2.91), .75]); }
@@ -272,22 +285,21 @@ export class World {
       const { T, uv } = TX.rotulos(G.rot, window.SV_TEX > 300 ? 72 : 52), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });
       const m = new THREE.MeshLambertMaterial({ map: T, emissive: 0xffffff, emissiveMap: T, emissiveIntensity: this.uNight.value * .75, side: THREE.DoubleSide }), me = g.mesh(m); me.userData.rot = m; this.rotM.add(m); group.add(me);
     }
-    const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond', 'plat3', 'magn3', 'leaf3', 'deep3', 'olive3', 'pine3']);
+    const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond']);
     const manada = (geo, mat, l, sh, tono) => {
-      const im = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); o.scale.set(v[4], v[5], v[6]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tono) { const a = hash(v[0] * 3.3 + v[2]), b = hash(v[0] + v[2] * 5.1); im.setColorAt(i, _tc.setRGB(.82 + a * .3, .86 + b * .22, .78 + a * .2)); } });
+      const im = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); o.scale.set(v[4], v[5], v[6]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tono) { const a = hash(v[0] * 3.3 + v[2]), b = hash(v[0] + v[2] * 5.1); im.setColorAt(i, _tc.setRGB(.84 + a * .26, .88 + b * .2, .80 + a * .18)); } });
       im.userData.t = l.t; im.castShadow = sh; im.receiveShadow = false; im.computeBoundingSphere(); return im;
     };
-    for (const q in inst) {
+    for (const t in inst) {
       if (this.toca()) yield;
-      const l = inst[q], t = q.split('/')[0]; l.t = t; const v = this.veg[t], box = new THREE.Box3(); for (const p of l) box.expandByPoint(o.position.set(p[0], p[1], p[2])); const c = box.getCenter(new THREE.Vector3()), r = box.getSize(o.position).length() / 2;
+      const l = inst[t]; l.t = t; const v = this.veg[t], box = new THREE.Box3(); for (const p of l) box.expandByPoint(o.position.set(p[0], p[1], p[2])); const c = box.getCenter(new THREE.Vector3()), r = box.getSize(o.position).length() / 2;
       if (v) {
         const mk = (L, sh) => { const g = new THREE.Group(); for (const [geo, m] of L) g.add(manada(geo, m ? this.veg.mats[m] : this.m.prop, l, sh, VERDE.has(m))); group.add(g); return g; };
-        // lejos, un recorte plano por arbol en vez del modelo; los setos siguen siendo modelo
         let far = null;
         if (this.imp && t !== 'seto') { const h = this.imp.de(t, v.hi); if (h) { far = manada(h.geo, h.m, l, false, true); group.add(far); } }
         if (!near) { if (!far) mk(v.lo, false); }
-        else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush'), mid = v.medio ? mk(v.medio, t !== 'bush') : null; hi.visible = false; if (mid) mid.visible = false; if (far) far.visible = false;
-          lods.push({ x: c.x, z: c.z, r, hi, mid, lo, far, d: t === 'seto' ? 60 : t === 'bush' || t === 'adelfa' ? 45 : 70, max: t === 'bush' || t === 'adelfa' ? 260 : 1e9 }); }
+        else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush' && t !== 'adelfa'); hi.visible = false; if (far) far.visible = false;
+          lods.push({ x: c.x, z: c.z, r, hi, mid: null, lo, far, d: t === 'seto' ? 60 : t === 'bush' || t === 'adelfa' ? 45 : 75, max: t === 'bush' || t === 'adelfa' ? 240 : 1e9 }); }
       } else { const im = manada(this.P[t], this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }
     }
     if (this.toca()) yield;
@@ -301,12 +313,22 @@ export class World {
     }
     if (this.toca()) yield;
     // coches aparcados
+    if (parked.length) {
+      const shIm = new THREE.InstancedMesh(this.carShGeo, this.m.carSh, parked.length);
+      shIm.userData.aparcados = true;
+      parked.forEach((p, i) => {
+        const sc = p.type === 'van' ? 1.15 : p.type === 'suv' ? 1.06 : p.type === 'hatch' ? .9 : 1;
+        o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.h, 0); o.scale.set(sc, 1, sc); o.updateMatrix();
+        shIm.setMatrixAt(i, o.matrix);
+      });
+      shIm.computeBoundingSphere(); group.add(shIm);
+    }
     const byGeo = new Map();
     for (const p of parked) { const id = p.type; if (!byGeo.has(id)) byGeo.set(id, []); byGeo.get(id).push(p); }
     for (const l of byGeo.values()) {
       const im = new THREE.InstancedMesh(carGeo(l[0].type, '#ffffff', 3), this.m.car, l.length);
       im.userData.aparcados = true; l.forEach((p, i) => { o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.h, 0); o.scale.setScalar(1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, _tc.set(p.color)); p.mesh = im; p.idx = i; p.m = o.matrix.clone(); });
-      im.computeBoundingSphere(); group.add(im); lods.push({ x: X + 128, z: Z + 128, r: 128, hi: im, d: 210 }); // la sombra la ponen los cercanos
+      im.computeBoundingSphere(); group.add(im); lods.push({ x: X + 128, z: Z + 128, r: 128, hi: im, d: 210 });
     }
     if (this.toca()) yield;
     // nada de esto se mueve: no se recalculan sus matrices en cada fotograma

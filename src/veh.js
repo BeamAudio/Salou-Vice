@@ -4,8 +4,8 @@ import { gunzipSync } from 'fflate';
 import { bytes } from './bin.js';
 // clases de acabado: color base, rugosidad, metal
 export const CLASES = [null,
-  [null, .22, .42], ['#16222b', .03, .0], ['#d3d7db', .14, .95], ['#16181a', .82, .0], ['#eef3f7', .08, .1], ['#8e0b12', .1, .1], ['#07080a', .12, .1], ['#f4f4f0', .4, .0],
-  ['#0e0f10', .9, .0], ['#c2c7cd', .24, .9], ['#2b2e35', .96, .0], ['#2a2d31', .9, .0], ['#dfe9f0', .02, .0], ['#72757a', .42, .8], ['#040404', .95, .0], [null, .25, .35],
+  [null, .16, .52], ['#142029', .03, .0], ['#d8dce0', .14, .95], ['#16181a', .82, .0], ['#eef3f7', .08, .1], ['#8e0b12', .1, .1], ['#07080a', .12, .1], ['#f4f4f0', .4, .0],
+  ['#1c1e22', .78, .08], ['#c8cdd4', .20, .92], ['#2b2e35', .96, .0], ['#2a2d31', .9, .0], ['#dfe9f0', .02, .0], ['#80858c', .34, .85], ['#040404', .95, .0], [null, .20, .42],
   ['#d98a12', .12, .1], ['#5b3b26', .7, .0], ['#1a1c1f', .35, .3], ['#eceff0', .25, .3]];
 export function lee(datos) { // texto base91 de la pagina, o los bytes tal cual
   const raw = gunzipSync(typeof datos === 'string' ? bytes(datos) : datos), n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), cab = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))); let p = 4 + n;
@@ -71,11 +71,11 @@ export function material(uNight, cristal = false, dentro = false) {
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor=acab[G].x; metalnessFactor=acab[G].y;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if(!gl_FrontFacing){ diffuseColor.rgb=vec3(0.012); roughnessFactor=0.95; metalnessFactor=0.0; }
-      if(G==5) totalEmissiveRadiance+=vec3(1.0,0.95,0.82)*(0.05+night*2.2); if(G==6) totalEmissiveRadiance+=vec3(0.9,0.02,0.03)*(0.05+night*1.2);`)
+      if(G==5) totalEmissiveRadiance+=vec3(1.0,0.95,0.82)*(0.05+night*1.55); if(G==6) totalEmissiveRadiance+=vec3(0.95,0.03,0.04)*(0.06+night*1.05);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      float oc=vAo; reflectedLight.indirectDiffuse*=oc; reflectedLight.indirectSpecular*=mix(1.0,oc,0.85); reflectedLight.directDiffuse*=mix(1.0,oc,0.45); reflectedLight.directSpecular*=mix(1.0,oc,0.6);`)
+      float oc=clamp(vAo,0.18,1.0); reflectedLight.indirectDiffuse*=oc; reflectedLight.indirectSpecular*=mix(1.0,oc,0.85); reflectedLight.directDiffuse*=mix(1.0,oc,0.45); reflectedLight.directSpecular*=mix(1.0,oc,0.55);`)
       .replace('#include <opaque_fragment>', cristal ? `#include <opaque_fragment>
-      float fr=pow(1.0-abs(dot(normalize(vViewPosition),normal)),3.0); gl_FragColor.a = G==13 ? 0.16+fr*0.4 : clamp(0.46+fr*0.5,0.0,0.92);` : '#include <opaque_fragment>');
+      float fr=pow(clamp(1.0-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.0); gl_FragColor.a = G==13 ? 0.16+fr*0.42 : clamp(0.48+fr*0.48,0.0,0.92);` : '#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'veh' + cristal + dentro;
   return m;

@@ -48,7 +48,13 @@ export function pavimento(tipo, nt, off) {
       vec2 g=vec2(s/.6,an/.4); g.x+=.5*mod(floor(g.y),2.); vec2 fg=fract(g); vec2 bg=min(fg,1.-fg)*vec2(.6,.4); vec3 gr=mix(vec3(.50,.49,.455),vec3(.60,.585,.545),hh(floor(g)));
       gr*=mix(1.,mix(.62,1.,smoothstep(.003,.003+max(.004,fw),min(bg.x,bg.y))),nit); c=mix(gr,ro,dentro);`}
       c*=1.+.30*m1+.42*m2+.22*m3*nit; float chi=step(.985,hh(floor(vW.xz/.17)))*smoothstep(.075,.03,length(fract(vW.xz/.17)-.5)*.17)*nit; c=mix(c,c*.62,chi*.7);
-      diffuseColor.rgb=c;`).replaceAll('vPmax', '4.0');
+      diffuseColor.rgb=c;`).replaceAll('vPmax', '4.0')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+      { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+        float _fr=pow(clamp(1.-max(dot(normal,_v),0.),0.,1.),4.);
+        totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(normal,_h),0.),30.) * max(dot(normal,_l),0.) * ${tipo === 'rosa' ? '0.20' : '0.16'} * (0.45 + 0.55*_fr); }
+#endif`);
   };
   m.customProgramCacheKey = () => 'pav' + tipo; return m;
 }
@@ -62,27 +68,22 @@ export function cortezaPlatano() {
 }
 // ---------------------------------------------------------------- mobiliario de esta calle, copiado de las fotos
 export function mueblesEje(P, { part, merge, Box, Cyl, Lat, Sph, T3, extr }) {
-  // farola oscura de plato con anilla dorada
-  P.disco = merge([part(Lat([[.13, 0], [.13, .1], [.085, .16], [.08, 1], [.07, 4.25], [0, 4.27]], 12), '#33383b'), part(Cyl(.092, .092, .05, 12), '#b08a3a', 0, 1.35, 0), part(Cyl(.022, .022, .5, 6), '#33383b', .2, 4.32, 0, 0, 0, Math.PI / 2 + .1), part(Lat([[0, 4.3], [.34, 4.33], [.36, 4.37], [.2, 4.45], [0, 4.48]], 20), '#3b4144', .48, 0, 0), part(Cyl(.24, .24, .012, 18), '#fff3cf', .48, 4.312, 0)]);
-  // tres montantes de acero con luminaria en lo alto
-  P.tripode = merge([...[[-.16, .1], [.16, .1], [0, -.16]].map(([x, z]) => part(Box(.07, 5.4, .1), '#6d675d', x, 2.7, z)), part(Box(.5, .75, .38), '#6a4a38', 0, .38, 0), part(Box(.42, .5, .06), '#4f4a43', 0, 4.1, .12), part(Box(.5, .05, .36), '#6d675d', 0, 5.35, 0), part(Lat([[0, 0], [.27, .03], [.24, .14], [0, .2]], 16), '#b9bcb8', .42, 4.75, .1), part(Cyl(.2, .2, .012, 16), '#fff3cf', .42, 4.755, .1)]);
-  P.papnegra = merge([part(Lat([[.24, 0], [.25, .04], [.27, .86], [.275, .9]], 20), '#26292a'), ...Array.from({ length: 12 }, (_, i) => part(Box(.022, .78, .02), '#3b3f40', Math.sin(i * .5236) * .265, .45, Math.cos(i * .5236) * .265, 0, i * .5236)), part(new THREE.TorusGeometry(.262, .022, 6, 20), '#a8843a', 0, .9, 0, Math.PI / 2), part(Cyl(.2, .2, .01, 16), '#0e0f0f', 0, .87, 0)]);
-  P.bola = merge([part(Sph(.27, 16, 12), '#b5b0a5', 0, .27, 0), part(Cyl(.16, .18, .05, 14), '#9c978c', 0, .025, 0)]);
+  P.disco = merge([part(Lat([[.13, 0], [.13, .1], [.085, .16], [.08, 1], [.07, 4.25], [0, 4.27]], 8), '#33383b'), part(Cyl(.092, .092, .05, 8), '#b08a3a', 0, 1.35, 0), part(Cyl(.022, .022, .5, 5), '#33383b', .2, 4.32, 0, 0, 0, Math.PI / 2 + .1), part(Lat([[0, 4.3], [.34, 4.33], [.36, 4.37], [.2, 4.45], [0, 4.48]], 10), '#3b4144', .48, 0, 0), part(Cyl(.24, .24, .012, 10), '#fff3cf', .48, 4.312, 0)]);
+  P.tripode = merge([...[[-.16, .1], [.16, .1], [0, -.16]].map(([x, z]) => part(Box(.07, 5.4, .1), '#6d675d', x, 2.7, z)), part(Box(.5, .75, .38), '#6a4a38', 0, .38, 0), part(Box(.42, .5, .06), '#4f4a43', 0, 4.1, .12), part(Box(.5, .05, .36), '#6d675d', 0, 5.35, 0), part(Lat([[0, 0], [.27, .03], [.24, .14], [0, .2]], 10), '#b9bcb8', .42, 4.75, .1), part(Cyl(.2, .2, .012, 10), '#fff3cf', .42, 4.755, .1)]);
+  P.papnegra = merge([part(Lat([[.24, 0], [.25, .04], [.27, .86], [.275, .9]], 10), '#26292a'), ...Array.from({ length: 8 }, (_, i) => part(Box(.024, .78, .02), '#3b3f40', Math.sin(i * .7854) * .265, .45, Math.cos(i * .7854) * .265, 0, i * .7854)), part(new THREE.TorusGeometry(.262, .022, 4, 12), '#a8843a', 0, .9, 0, Math.PI / 2), part(Cyl(.2, .2, .01, 10), '#0e0f0f', 0, .87, 0)]);
+  P.bola = merge([part(Sph(.27, 10, 8), '#b5b0a5', 0, .27, 0), part(Cyl(.16, .18, .05, 8), '#9c978c', 0, .025, 0)]);
   P.macetero = merge([part(extr([[-.5, 0], [.5, 0], [.62, .82], [-.62, .82]], 1.12, .03), '#bdb8ad'), part(Box(1.06, .02, .98), '#43362a', 0, .83, 0)]);
-  P.aro = merge([part(new THREE.CylinderGeometry(.78, .78, .3, 26, 1, true), '#77726a', 0, .12, 0, 0, 0, .12), part(Cyl(.75, .75, .02, 24), '#4d3f30', 0, .16, 0, 0, 0, .12)]);
-  // marco blanco de escalerilla que sujeta los toldos de las paradas
+  P.aro = merge([part(new THREE.CylinderGeometry(.78, .78, .3, 14, 1, true), '#77726a', 0, .12, 0, 0, 0, .12), part(Cyl(.75, .75, .02, 14), '#4d3f30', 0, .16, 0, 0, 0, .12)]);
   const esc = (x, z) => [part(Box(.05, 2.7, .05), '#e9e8e2', x - .18, 1.35, z), part(Box(.05, 2.7, .05), '#e9e8e2', x + .18, 1.35, z), ...[0, 1, 2, 3, 4, 5].map(i => part(Box(.34, .035, .035), '#e9e8e2', x, .3 + i * .45, z))];
   P.marco = merge([...esc(0, -1.35), ...esc(0, 1.35), part(Box(.06, .06, 2.8), '#e9e8e2', -.18, 2.68, 0), part(Box(.06, .06, 2.8), '#e9e8e2', .18, 2.68, 0), part(Box(1.5, .04, 2.9), '#d9cfb4', .55, 2.62, 0, 0, 0, -.16)]);
-  // expositores de souvenirs, ropa y flotadores
-  const giro = (c, cc) => [part(Cyl(.22, .26, .12, 10), '#efece4', 0, .06, 0), part(Cyl(.02, .02, 1.75, 6), '#cfcabd', 0, .95, 0), ...[0, 1, 2, 3, 4].flatMap(k => Array.from({ length: 8 }, (_, i) => { const a = i * .785 + k * .3; return part(Box(.1, .24, .05), cc[(i * 3 + k * 5) % cc.length], Math.sin(a) * .25, .38 + k * .32, Math.cos(a) * .25, 0, a); })), part(Cyl(.3, .3, .03, 14), c, 0, 1.86, 0)];
+  const giro = (c, cc) => [part(Cyl(.22, .26, .12, 8), '#efece4', 0, .06, 0), part(Cyl(.02, .02, 1.75, 5), '#cfcabd', 0, .95, 0), ...[0, 1, 2, 3, 4].flatMap(k => Array.from({ length: 6 }, (_, i) => { const a = i * 1.047 + k * .3; return part(Box(.1, .24, .05), cc[(i * 3 + k * 5) % cc.length], Math.sin(a) * .25, .38 + k * .32, Math.cos(a) * .25, 0, a); })), part(Cyl(.3, .3, .03, 10), c, 0, 1.86, 0)];
   P.expo = merge(giro('#7fc4b4', ['#7fc4b4', '#f2efe6', '#e98a7a', '#3a5a78', '#d9b36a', '#c9dfe0']));
   P.postales = merge([...giro('#c9302a', ['#4f8fc0', '#e8b84a', '#f3f1ea', '#c9402f', '#3f7f5a', '#e6d9b8'])]);
   const ropa = ['#2f4a6d', '#d8c9b0', '#b8434a', '#4d7f86', '#e6b7bb', '#22262a', '#93a96b', '#e9e4d6', '#c98a3c', '#5b4a7a'];
-  P.perchero = merge([...[-.75, .75].flatMap(x => [part(Cyl(.018, .018, 1.55, 6), '#b9bdbf', x, .78, 0), part(Box(.04, .03, .55), '#b9bdbf', x, .03, 0)]), part(Cyl(.016, .016, 1.52, 6), '#b9bdbf', 0, 1.55, 0, 0, 0, Math.PI / 2), ...ropa.map((c, i) => part(Box(.055, .82 + i % 3 * .1, .42), c, -.66 + i * .146, 1.08 - i % 3 * .05, 0, 0, (i % 4 - 1.5) * .12))]);
-  P.flotas = merge([part(Box(.9, .08, .9), '#8a6b48', 0, .1, 0), part(Cyl(.025, .025, 2.1, 6), '#d5d0c4', 0, 1.1, 0), ...[['#e8564a', .55, .35, .3], ['#37a3c9', .3, -.35, 1.6], ['#f2c53c', -.3, .3, 2.9], ['#e98bb4', -.35, -.32, 4.2], ['#6cc08a', .1, .45, 5.3], ['#f1efe8', .05, -.45, .9]].map(([c, x, z, a], i) => part(T3(.27, .085, 8, 16), c, x * .55, .55 + i * .27, z * .8, 0, a)), ...[0, 1, 2, 3].map(i => part(Cyl(.018, .018, 1.1, 5), ['#e8564a', '#f2c53c', '#37a3c9', '#6cc08a'][i], -.35 + i * .2, .65, .5, .12))]);
-  // parada de madera con toldo
+  P.perchero = merge([...[-.75, .75].flatMap(x => [part(Cyl(.018, .018, 1.55, 5), '#b9bdbf', x, .78, 0), part(Box(.04, .03, .55), '#b9bdbf', x, .03, 0)]), part(Cyl(.016, .016, 1.52, 5), '#b9bdbf', 0, 1.55, 0, 0, 0, Math.PI / 2), ...ropa.map((c, i) => part(Box(.055, .82 + i % 3 * .1, .42), c, -.66 + i * .146, 1.08 - i % 3 * .05, 0, 0, (i % 4 - 1.5) * .12))]);
+  P.flotas = merge([part(Box(.9, .08, .9), '#8a6b48', 0, .1, 0), part(Cyl(.025, .025, 2.1, 5), '#d5d0c4', 0, 1.1, 0), ...[['#e8564a', .55, .35, .3], ['#37a3c9', .3, -.35, 1.6], ['#f2c53c', -.3, .3, 2.9], ['#e98bb4', -.35, -.32, 4.2], ['#6cc08a', .1, .45, 5.3], ['#f1efe8', .05, -.45, .9]].map(([c, x, z, a], i) => part(T3(.27, .085, 5, 10), c, x * .55, .55 + i * .27, z * .8, 0, a)), ...[0, 1, 2, 3].map(i => part(Cyl(.018, .018, 1.1, 4), ['#e8564a', '#f2c53c', '#37a3c9', '#6cc08a'][i], -.35 + i * .2, .65, .5, .12))]);
   P.parada = merge([...[[-1.1, -.7], [1.1, -.7], [-1.1, .7], [1.1, .7]].map(([x, z]) => part(Box(.07, 2.3, .07), '#5d4026', x, 1.15, z)), ...[0, 1, 2, 3, 4, 5, 6].map(i => part(Box(2.2, .11, .03), i % 2 ? '#6f4d30' : '#7c5838', 0, .18 + i * .14, -.7)), part(Box(2.2, .06, .75), '#8a6540', 0, .86, -.25), part(Box(2.6, .05, 2), '#e9d9a6', 0, 2.42, .15, .2), part(Box(2.6, .2, .03), '#dcc98f', 0, 2.12, 1.13), ...Array.from({ length: 14 }, (_, i) => part(Box(.13, .2 + i % 3 * .07, .22), ropa[i % 10], -.95 + i * .146, 1.02, -.2 + (i % 2) * .16)), ...Array.from({ length: 9 }, (_, i) => part(Box(.2, .32, .06), ['#a9743f', '#7a4c2c', '#c9a06a'][i % 3], -.9 + i * .225, 1.75, -.62))]);
-  P.cono = merge([part(new THREE.ConeGeometry(.24, .95, 14), '#cf9450', 0, .72, 0, Math.PI), part(Cyl(.3, .32, .16, 14), '#6b5138', 0, .08, 0), part(Sph(.27, 14, 10), '#4f9fd0', 0, 1.32, 0), part(Sph(.24, 14, 10), '#f0cf52', .14, 1.6, .05), part(Sph(.22, 14, 10), '#eda0b8', -.13, 1.6, -.03)]);
+  P.cono = merge([part(new THREE.ConeGeometry(.24, .95, 10), '#cf9450', 0, .72, 0, Math.PI), part(Cyl(.3, .32, .16, 10), '#6b5138', 0, .08, 0), part(Sph(.27, 10, 7), '#4f9fd0', 0, 1.32, 0), part(Sph(.24, 9, 7), '#f0cf52', .14, 1.6, .05), part(Sph(.22, 9, 7), '#eda0b8', -.13, 1.6, -.03)]);
   P.sillon = merge([part(Box(.5, .04, .46), '#23272a', 0, .44, 0), part(Box(.5, .42, .035), '#23272a', 0, .7, -.22, -.12), ...[[-.22, .2], [.22, .2], [-.22, -.2], [.22, -.2]].map(([x, z]) => part(Box(.035, .44, .035), '#2d3235', x, .22, z)), ...[-.25, .25].map(x => part(Box(.035, .035, .44), '#23272a', x, .64, 0))]);
   P.reclamo = merge([part(Box(.6, 1, .03), '#22282b', 0, .52, .14, -.2), part(Box(.6, 1, .03), '#22282b', 0, .52, -.14, .2), part(Box(.5, .8, .012), '#e8e1cf', 0, .54, .165, -.2), part(Box(.4, .12, .014), '#b5482f', 0, .8, .115, -.2)]);
 }

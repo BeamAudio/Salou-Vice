@@ -245,7 +245,14 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
           const frente = ((p.x - c.x) * Math.sin(c.h) + (p.z - c.z) * Math.cos(c.h)) / (d || 1);
           c.visto = !escondido && d < (estrellas ? 120 : 60) && (estrellas || d < 12 || frente > .25) && veo(c.x, c.z, p.x, p.z); }
         // buscado: te reconocen por la ropa o el vehiculo que dieron, o si te tienen encima
-        if (estrellas && c.visto && (d < 15 || !ultima || ficha.coincide(ultima.desc) || vistos)) { if (c.control) quitaControl(c.control); if (c.modo !== 'corta' && c.modo !== 'bloqueo') c.modo = 'persigue'; if (c.cruzado && d > 25) c.cruzado = false; if (c.cruzado === false && c.modo === 'bloqueo') c.modo = 'persigue'; ultima = { x: p.x, z: p.z, h: p.h, vx: p.vx || 0, vz: p.vz || 0, desc: descripcion() }; visto = vistos = true; }
+        if (estrellas && c.visto && (d < 15 || !ultima || ficha.coincide(ultima.desc) || vistos)) {
+          if (c.control) quitaControl(c.control);
+          if (c.modo !== 'corta' && c.modo !== 'bloqueo') c.modo = 'persigue';
+          if (c.cruzado && d > 25) c.cruzado = false;
+          if (c.cruzado === false && c.modo === 'bloqueo') c.modo = 'persigue';
+          ultima = { x: p.x, z: p.z, h: p.h, vx: p.vx || 0, vz: p.vz || 0, desc: descripcion() };
+          visto = vistos = true;
+        }
         else if (c.modo === 'persigue' && !c.bajados) { c.modo = 'busca'; c.ruta = null; }
         conduce(c, dt, d, estrellas);
         // los agentes bajan cuando vas a pie o estas parado

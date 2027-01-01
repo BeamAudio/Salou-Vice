@@ -13,12 +13,12 @@ export function mosaico(M) {
   return { uMos, uMosR, uHay };
 }
 
-// ---- impostores octaedricos: de cada especie, 8x8 fotos repartidas por la media esfera (octaedro aplanado). Al
-// dibujar se mezclan las tres mas cercanas a la direccion desde la que se mira, asi el arbol lejano cambia al rodearlo
-const N = 8;
+// ---- impostores octaedricos: de cada especie, 6x6 fotos repartidas por la media esfera (octaedro aplanado).
+const N = 6;
 export function creaImpostores(renderer, veg, prop) {
   const hechos = new Map(), luzU = { value: new THREE.Color(1, 1, 1) };
-  const LADO = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4 ? 96 : 128;
+  const LADO = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4 ? 64 : 96;
+  let frameTag = -1, bakedThisTick = 0;
   function foto(t, partes) {
     const escena = new THREE.Scene(), g = new THREE.Group();
     for (const [geo, m] of partes) g.add(new THREE.Mesh(geo, m ? veg.mats[m] : prop));
@@ -33,16 +33,16 @@ export function creaImpostores(renderer, veg, prop) {
       const ex = i / (N - 1) * 2 - 1, ey = j / (N - 1) * 2 - 1, x = (ex + ey) / 2, z = (ex - ey) / 2, d = new THREE.Vector3(x, Math.max(0, 1 - Math.abs(x) - Math.abs(z)), z).normalize();
       cam.position.set(d.x * 60, cy + d.y * 60, d.z * 60); cam.up.set(0, d.y > .999 ? 0 : 1, d.y > .999 ? -1 : 0); cam.lookAt(0, cy, 0);
       rt.viewport.set(i * LADO, j * LADO, LADO, LADO); rt.scissor.set(i * LADO, j * LADO, LADO, LADO);
-      if (i === N - 1 && j === N - 1) rt.texture.generateMipmaps = true; // los niveles reducidos se calculan una sola vez
+      if (i === N - 1 && j === N - 1) rt.texture.generateMipmaps = true;
       renderer.setRenderTarget(rt); renderer.clear(); renderer.render(escena, cam);
     }
     renderer.setRenderTarget(antes); renderer.setClearColor(color, a); renderer.toneMapping = tono; HORNO.hArea.value.w = horno;
     const geo = new THREE.PlaneGeometry(2, 2);
-    const m = new THREE.MeshBasicMaterial({ map: rt.texture, alphaTest: .4, alphaToCoverage: true });
+    const m = new THREE.MeshBasicMaterial({ map: rt.texture, alphaTest: .38 });
     m.onBeforeCompile = s => {
       s.uniforms.uLuz = luzU; s.uniforms.uCy = { value: cy }; s.uniforms.uR = { value: R };
       s.vertexShader = 'uniform float uCy, uR; varying vec2 vQ; varying vec2 vG;\n' + s.vertexShader.replace('#include <project_vertex>', `vec4 base=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
-        float ex=length(instanceMatrix[0].xyz), ey=length(instanceMatrix[1].xyz); vec2 giro=vec2(instanceMatrix[0].x,instanceMatrix[0].z)/ex; // coseno, -seno
+        float ex=length(instanceMatrix[0].xyz), ey=length(instanceMatrix[1].xyz); vec2 giro=vec2(instanceMatrix[0].x,instanceMatrix[0].z)/ex;
         vec3 w=cameraPosition-(base.xyz+vec3(0.,uCy*ey,0.));
         vec3 d=normalize(vec3((w.x*giro.x+w.z*giro.y)/ex, w.y/ey, (-w.x*giro.y+w.z*giro.x)/ex)); d.y=max(d.y,0.); d=normalize(d);
         vec2 t=d.xz/(abs(d.x)+d.y+abs(d.z)); vG=(vec2(t.x+t.y,t.x-t.y)*.5+.5)*${N - 1}.;
@@ -59,13 +59,16 @@ export function creaImpostores(renderer, veg, prop) {
         vec3 k=p*vec3(A.a,B.a,C.a); float al=k.x+k.y+k.z;
         diffuseColor*=vec4((A.rgb*k.x+B.rgb*k.y+C.rgb*k.z)/max(al,1e-4)*uLuz, al);`);
     };
-    m.customProgramCacheKey = () => 'octa';
+    m.customProgramCacheKey = () => 'octa6';
     return { geo, m };
   }
   return { luz: luzU, de(t, partes) {
     let h = hechos.get(t); if (h) return h;
-    // sin las texturas de las hojas cargadas la foto saldria vacia: hasta entonces, el modelo
     if (partes.some(([, m]) => { const im = m && veg.mats[m].map?.image; return m && veg.mats[m].map && !(im && (im.getContext || im.complete && im.width)); })) return null;
+    const f = renderer.info?.render?.frame ?? 0;
+    if (f !== frameTag) { frameTag = f; bakedThisTick = 0; }
+    if (bakedThisTick >= 1) return null;
+    bakedThisTick++;
     hechos.set(t, h = foto(t, partes)); return h;
   } };
 }

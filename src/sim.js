@@ -296,6 +296,7 @@ export class Sim {
       const g = this.target(c), k = Math.min(1, dt * 7);
       if (c.esquiva) { const o = Math.min(1, c.esquiva, 6 - c.esquiva) * 2.8; g.x += Math.cos(g.h) * o; g.z -= Math.sin(g.h) * o; }
       if (c.orilla > .05) { g.x -= Math.cos(g.h) * c.orilla; g.z += Math.sin(g.h) * c.orilla; }
+      if (c.cede > .04) { const side = c.cede * 1.15; g.x -= Math.cos(g.h) * side; g.z += Math.sin(g.h) * side; }
       if (c.con.zigzag) { const w = Math.sin(t * 1.7 + c.look) * .7; g.x += Math.cos(g.h) * w; g.z -= Math.sin(g.h) * w; }
       // como un coche: el volante tiene un giro maximo y no se desliza de lado; al cambiar de tramo toma la curva, no salta
       const ex = g.x - c.x, ez = g.z - c.z, lejos = Math.hypot(ex, ez) > 12; let dh = angDiff(g.h, c.h);

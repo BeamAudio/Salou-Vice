@@ -95,11 +95,10 @@ let ligero = false; // con la resolucion al minimo se recortan adornos que no re
 const PIXELES = touch ? [.9e6, 1.5e6, 2.6e6, 2.6e6] : MODESTA ? [1e6, 1.5e6, 2.3e6, 4e6] : [1.3e6, 2.3e6, 4e6, 9e6];
 let medioEsc = 1, lentoT = 0, rapidoT = 0;
 function ponEscala() {
-  const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, MINIMO ? [.85, 1.2, 1.5][b] : FLOJO ? [1, 1.3, 1.75][b] : [1, 1.5, 2][b]);
-  // en medios, siempre la resolucion completa de la pantalla (hasta 2x): ni tope de pixeles ni rebaja automatica
-  // en medios va a resolucion completa; solo si no llega a 45 fotogramas baja, y nunca de un 72 %
-  renderer.setPixelRatio(quality === 1 && !MINIMO ? Math.min(devicePixelRatio, 2) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * resol.escala * 50) / 50);
-  ligero = resol.paso >= 3; post.muestras = ligero && quality !== 1 ? 2 : ultra ? 8 : 4; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
+  const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, MINIMO ? [.85, 1.15, 1.45][b] : FLOJO ? [1, 1.25, 1.65][b] : [1, 1.5, 2][b]);
+  const esc = quality === 1 && !MINIMO ? Math.min(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]), Math.min(devicePixelRatio, 2)) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * resol.escala * 50) / 50;
+  renderer.setPixelRatio(esc);
+  ligero = resol.paso >= 3; post.muestras = ligero ? 2 : ultra ? 4 : 4; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
   resize();
 }
 let fotograma = 0;
@@ -117,12 +116,12 @@ function setQuality(q, manual) {
   if (!touch && b === 2) { sim.maxCars = 56; sim.maxPeds = 130; } // ordenador: la ciudad mas llena
     sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  const caja = ultra ? 80 : q === 2 ? 48 : 34, /* la sombra viva solo cerca: de lejos ya la pone la luz horneada */ sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1536 : 2048, 2048][b];
-  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .08 : q > 0 ? .11 : .3; sun.shadow.radius = ultra ? 2.4 : 1.5; /* pegada a los pies y a las ruedas */
+  const caja = ultra ? 80 : q === 2 ? 48 : 36, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1024 : 2048, 2048][b];
+  Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .07 : q > 0 ? .10 : .3; sun.shadow.radius = ultra ? 2.4 : 1.9;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  W.sombraR = caja * 1.8; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
+  W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
-  { const an = Math.min(q > 0 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); /* el filtrado apenas cuesta y en bajo es lo que mas se nota */ for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
+  { const an = Math.min(q > 0 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
   $('qual').textContent = 'Gráficos: ' + ['bajos', 'medios', 'altos'][b];
   ponEscala();
