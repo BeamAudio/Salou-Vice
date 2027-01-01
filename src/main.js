@@ -52,7 +52,7 @@ const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668
 // potencia del aparato: FLOJO = movil con 4 GB o menos (un Galaxy S9, por ejemplo); MINIMO = 2 GB o menos, o 4 nucleos o menos.
 // Los navegadores que no dicen su memoria (iPhone, ordenadores con Firefox) se quedan con los ajustes normales.
 const RAM = navigator.deviceMemory, MINIMO = touch && RAM !== undefined && (RAM <= 2 || (navigator.hardwareConcurrency || 8) <= 4), FLOJO = touch && RAM !== undefined && RAM <= 4;
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !MINIMO, powerPreference: 'high-performance' });
 const GPU = (() => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch { return ''; } })(), MODESTA = graficaModesta(GPU);
 const porDefecto = MINIMO ? 0 : touch || MODESTA ? 1 : 2;
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.02;
@@ -83,7 +83,7 @@ const PIXELES = touch ? [.9e6, 1.5e6, 2.6e6, 2.6e6] : MODESTA ? [1e6, 1.5e6, 2.3
 function ponEscala() {
   const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, MINIMO ? [.85, 1.2, 1.5][b] : FLOJO ? [1, 1.3, 1.75][b] : [1, 1.5, 2][b]);
   renderer.setPixelRatio(Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * resol.escala * 50) / 50);
-  ligero = resol.paso >= 3; post.muestras = ligero ? 0 : ultra ? 8 : quality === 2 && !MODESTA ? 4 : 2; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
+  ligero = resol.paso >= 3; post.muestras = ligero || MODESTA ? 2 : ultra ? 8 : 4; post.fino = quality > 1 && resol.paso < 2; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && resol.paso === 0;
   resize();
 }
 let fotograma = 0;

@@ -12,7 +12,7 @@ import { mate, Piezas, rotulo } from '../ocio/piezas.js';
 const $ = id => document.getElementById(id);
 const crono = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const COLES = ['#1f5fc0', '#f0b81c', '#2f9b57', '#e8e8e4', '#7a3fc0'], NOMBRES = ['Núria', 'Pau', 'Ainhoa', 'Marc', 'Júlia'];
-export const MOTOS_AGUA = { x: -700.5, z: 303, salida: [-742, 392], h: 2.6 };
+export const MOTOS_AGUA = { x: -700.5, z: 303, salida: [-742, 392], h: -.44 };
 // circuito de boyas mar adentro, frente al espigon
 export const BOYAS = [[-760, 430], [-700, 480], [-620, 455], [-545, 500], [-470, 450], [-520, 560], [-610, 590], [-700, 575], [-790, 520], [-800, 450]];
 

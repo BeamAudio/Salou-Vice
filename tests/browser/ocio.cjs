@@ -40,7 +40,6 @@ const { abre, cierra, comprueba } = require('./lib.cjs');
   for (let i = 0; i < 3; i++) { await pg.waitForTimeout(700); await pg.evaluate(() => __sv.juego.ocio.usa('bolos')); }
   await pg.waitForFunction(() => __sv.juego.ocio.bolos && __sv.juego.ocio.bolos.T.length === 1, null, { timeout: 120000 }).catch(() => {});
   comprueba('una tirada suma bolos', await pg.evaluate(() => __sv.juego.ocio.bolos?.T.length === 1), await pg.evaluate(() => JSON.stringify(__sv.juego.ocio.bolos?.T)));
-  await pg.screenshot({ path: `${process.env.SV_FOTOS || '.'}/bolera.png` }).catch(() => {});
   comprueba('sin errores de la pagina', errores.length === 0, errores.slice(0, 3).join(' | '));
   await cierra(h); process.exit(process.exitCode || 0);
 })().catch(e => { console.log('FALLA ocio :: ' + e.message.slice(0, 400)); process.exit(1); });
