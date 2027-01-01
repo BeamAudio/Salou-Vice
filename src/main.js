@@ -1,4 +1,6 @@
-import { aplanaVia, cercaDe, despejaVia } from './world/via.js';
+import { aplanaVia, aplanaZona, cercaDe, despejaVia } from './world/via.js';
+import { creaOcupado, recintoKarting } from './world/libre.js';
+import CAMINOS from './caminos.json';
 import { aplanaCalles } from './world/rasante.js';
 import { despeja } from './world/despeje.js';
 import EDIFICIOS_FUERA from './despeje.json';
@@ -51,12 +53,15 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('veg').textContent, det: $('det').textContent, suelo: $('suelo').textContent });
 aceleraMapa(M);
 despeja(M, EDIFICIOS_FUERA); // antes de que nadie mire las plantas (ni el terreno ni el WASM de choques)
+aplanaZona(M, recintoKarting()); // el karting y el circuito de la Maranello, sobre suelo llano
+aplanaVia(M, CAMINOS['Maranello Grand Race']);
 aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
 { // junto a los puentes no se toca (su tablero se calcula con el terreno) ni junto a la via, que ya tiene su rasante
   const via = cercaDe(PUEBLO.tram.p.map(n => n / 10), 22), puente = new Set();
   for (const [, ...q] of PUEBLO.puentes) for (let i = 2; i < q.length; i += 2) for (let t = 0; t <= 1; t += 8 / Math.max(8, Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]))) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) puente.add(Math.floor((q[i - 2] + (q[i] - q[i - 2]) * t) / 16 + a) + ',' + Math.floor((q[i - 1] + (q[i + 1] - q[i - 1]) * t) / 16 + b));
   aplanaCalles(M, (x, z) => via(x, z) || puente.has(Math.floor(x / 16) + ',' + Math.floor(z / 16))); } // y la de las calles
 M.enVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 6);
+M.ocupado = creaOcupado();
 M.sinVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 4.2); // aqui no crece nada ni se pone mobiliario
 despejaVia(M, PUEBLO.tram.p.map(n => n / 10));
 M.puente = creaPuentes(PUEBLO.puentes, M, PUEBLO.tram.p.map(n => n / 10)); // calzadas sobre puentes, a partir de la red de calles

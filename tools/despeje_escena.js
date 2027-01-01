@@ -9,6 +9,7 @@ import { Rusas } from '../src/rusas.js';
 import { creaKarting } from '../src/ocio/karting.js';
 import { creaParque, sueloParque } from '../src/ocio/parque.js';
 import { dentroDe } from '../src/ocio/piezas.js';
+import { creaOcupado, recintoKarting } from '../src/world/libre.js';
 
 const nada = () => new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => 0 : k === 'width' ? 1 : nada(), apply: () => nada(), set: () => true });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => nada() }) };
@@ -24,7 +25,11 @@ export function mide(raiz) {
   }); };
   const W = { m: { asph: {}, talud: {}, prop: new THREE.MeshLambertMaterial() }, P: {}, uT: { value: 0 }, groundY: M.H };
   { const s = new THREE.Scene(), k = creaKarting(s, M, W); malla('karting', k.grupo); }
-  { const s = new THREE.Scene(), p = creaParque(s, M, W); p.paso(0, 1330, -1150); malla('parque', p.grupo.children.length ? sinSuelo(p.grupo) : p.grupo); }
+  const caminos = {};
+  { const s = new THREE.Scene(), p = creaParque(s, M, W);
+    // la planta de cada paseo, un punto cada 2 m como mucho
+    for (const v of p.paseos) { const q = {}, c = []; for (let t = 0; t <= v.dura; t += .05) { v.pon(t, q); const n = c.length; if (!n || Math.hypot(q.x - c[n - 2], q.z - c[n - 1]) >= 2) c.push(Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10); } caminos[v.n] = c; }
+    p.paso(0, 1330, -1150); malla('parque', p.grupo.children.length ? sinSuelo(p.grupo) : p.grupo); }
   { const s = new THREE.Scene(), r = new Rusas(s, M, W.m.prop, false); for (const v of r.V) malla('atracciones', r.hacer(v, true)); }
   for (const h of HITOS) {
     const p = [], col = { v: (x, y, z) => p.push(new THREE.Vector3(x, y, z)) - 1, tri: (a, b, c) => tris.push(['hito ' + h.n, p[a], p[b], p[c]]), quad: (a, b, c, d) => { col.tri(a, b, c); col.tri(a, c, d); } };
@@ -64,7 +69,16 @@ export function mide(raiz) {
     for (let x = c.x0 + .5; x < c.x1; x++) for (let z = c.z0 + .5; z < c.z1; z++) if (dentroDe(x, z, c.q)) { dentro++; if (sueloParque(x, z) >= 4) agua++; }
     if (agua > dentro / 2 && !propios.has(b)) apunta('lago y piscinas', b);
   }
-  return { fuera: [...fuera].sort((a, b) => a - b), porSitio };
+  // y nada donde se pasa: recorridos de karts y atracciones, y todo el recinto del karting
+  const ocupado = creaOcupado(caminos), recinto = recintoKarting();
+  for (let b = 0; b < B.N; b++) {
+    if (propios.has(b) || fuera.has(b)) continue;
+    const c = cajas[b], estorba = (x, z) => ocupado(x, z) || dentroDe(x, z, recinto);
+    let si = c.q.some(([ax, az], i) => { const [bx, bz] = c.q[(i + 1) % c.q.length], n = Math.ceil(Math.hypot(bx - ax, bz - az)) || 1; for (let k = 0; k < n; k++) if (estorba(ax + (bx - ax) * k / n, az + (bz - az) * k / n)) return true; return false; });
+    for (let x = c.x0 + .5; !si && x < c.x1; x++) for (let z = c.z0 + .5; z < c.z1; z++) if (dentroDe(x, z, c.q) && estorba(x, z)) { si = true; break; }
+    if (si) apunta('recorridos', b);
+  }
+  return { fuera: [...fuera].sort((a, b) => a - b), porSitio, caminos };
 }
 const borde = (x, z, q) => { let m = 1e9; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [ax, az] = q[j], ux = q[i][0] - ax, uz = q[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); m = Math.min(m, Math.hypot(x - ax - ux * t, z - az - uz * t)); } return m; };
 // el pavimento del parque se compara aparte (por celdas), no como malla

@@ -30,11 +30,34 @@ export function aplanaVia(M, puntos) {
       if (d < TALUD && (!mejor.has(k) || d < mejor.get(k)[0])) mejor.set(k, [d, h[i]]);
     }
   }
+  return corrige(M, new Map([...mejor].map(([k, [d, y]]) => [k, [y, d <= LLANO ? 1 : (TALUD - d) / (TALUD - LLANO)]])));
+}
+
+// allana lo de dentro de un poligono a un plano (conserva la pendiente general y quita los bultos), con talud alrededor
+export function aplanaZona(M, poli, talud = 24) {
+  const dentro = (x, z) => { let d = false; for (let i = 0, j = poli.length - 1; i < poli.length; j = i++) { const [ax, az] = poli[i], [bx, bz] = poli[j]; if (az > z !== bz > z && x < ax + (z - az) / (bz - az) * (bx - ax)) d = !d; } return d; };
+  const lejos = (x, z) => { let m = 1e9; for (let i = 0, j = poli.length - 1; i < poli.length; j = i++) { const [ax, az] = poli[j], ux = poli[i][0] - ax, uz = poli[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); m = Math.min(m, Math.hypot(x - ax - ux * t, z - az - uz * t)); } return m; };
+  const xs = poli.map(p => p[0]), zs = poli.map(p => p[1]), nodos = [];
+  for (let a = Math.floor((Math.min(...xs) - talud - M.X0) / M.G); a <= Math.ceil((Math.max(...xs) + talud - M.X0) / M.G); a++)
+    for (let b = Math.floor((Math.min(...zs) - talud - M.Z0) / M.G); b <= Math.ceil((Math.max(...zs) + talud - M.Z0) / M.G); b++) {
+      if (a < 0 || b < 0 || a >= M.gw || b >= M.gh) continue;
+      const x = M.X0 + a * M.G, z = M.Z0 + b * M.G, esta = dentro(x, z), d = esta ? 0 : lejos(x, z);
+      if (d < talud) nodos.push({ k: b * M.gw + a, x, z, esta, d });
+    }
+  // plano por minimos cuadrados sobre los nodos de dentro
+  const I = nodos.filter(n => n.esta), media = f => I.reduce((s, n) => s + f(n), 0) / I.length;
+  const mx = media(n => n.x), mz = media(n => n.z), my = media(n => M.hg[n.k]);
+  const xx = media(n => (n.x - mx) ** 2), zz = media(n => (n.z - mz) ** 2), xz = media(n => (n.x - mx) * (n.z - mz)), xy = media(n => (n.x - mx) * (M.hg[n.k] - my)), zy = media(n => (n.z - mz) * (M.hg[n.k] - my));
+  const det = xx * zz - xz * xz || 1, px = (xy * zz - zy * xz) / det, pz = (zy * xx - xy * xz) / det;
+  // el primer anillo (una celda) tambien queda en el plano: si no, los triangulos del borde se levantan dentro
+  return corrige(M, new Map(nodos.map(n => [n.k, [my + px * (n.x - mx) + pz * (n.z - mz), n.d <= M.G ? 1 : (talud - n.d) / (talud - M.G)]])));
+}
+
+function corrige(M, cambios) {
   // la correccion se guarda aparte y se suma a la vez a la malla que se dibuja y a la altura que consulta el juego
   // (el puerto ya trabaja con una copia de la malla, asi que no basta con tocar una de las dos)
   const delta = new Float32Array(M.gw * M.gh);
-  for (const [k, [d, y]] of mejor) {
-    const peso = d <= LLANO ? 1 : (TALUD - d) / (TALUD - LLANO);
+  for (const [k, [y, peso]] of cambios) {
     delta[k] = Math.max(-TOPE, Math.min(TOPE, y - M.hg[k])) * peso;
     M.hg[k] += delta[k];
   }
@@ -47,7 +70,7 @@ export function aplanaVia(M, puntos) {
       : delta[k + gw + 1] + (delta[k + gw] - delta[k + gw + 1]) * (1 - tx) + (delta[k + 1] - delta[k + gw + 1]) * (1 - tz);
     return h0(x, z) + d;
   };
-  return mejor.size;
+  return cambios.size;
 }
 
 // ¿esta (x, z) a menos de r metros del recorrido? Con rejilla de 32 m: se pregunta miles de veces (hierba y arboles)

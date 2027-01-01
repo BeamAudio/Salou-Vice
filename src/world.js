@@ -237,7 +237,7 @@ export class World {
     };
     G.obra = new GB([['uv', 2]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
-    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z))) { this.quitados = (this.quitados || 0) + 1; return; } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz]); };
+    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z)) || M.ocupado?.(x, z)) { this.quitados = (this.quitados || 0) + 1; return; } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz]); };
     // ---- calles
     const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
     if (near && M.cV) { const V = M.cV, q = cz * M.NCX + cx; for (let i = V.off[q]; i < V.off[q + 1]; i++) if (V.k[i] >> 4 !== 3) G.evita.push([X + V.x[i] + hash(i * 1.37), Z + V.z[i] + hash(i * 2.91), .75]); }
@@ -349,6 +349,7 @@ export class World {
     }
     if (this.toca()) yield;
     // coches aparcados
+    for (let i = parked.length - 1; i >= 0; i--) if (M.ocupado?.(parked[i].x, parked[i].z)) parked.splice(i, 1);
     if (parked.length) {
       const shIm = new THREE.InstancedMesh(this.carShGeo, this.m.carSh, parked.length);
       shIm.userData.aparcados = true;
@@ -370,7 +371,7 @@ export class World {
     // nada de esto se mueve: no se recalculan sus matrices en cada fotograma
     group.updateMatrixWorld(true); group.traverse(o => { o.matrixAutoUpdate = false; }); group.matrixWorldAutoUpdate = false;
     this.scene.add(group);
-    return { group, lod, parked, solids: solids.filter(([x, z]) => !M.calzada(x, z, -.3) && !M.sinVia?.(x, z)), cercas: G.cercas, cx, cz, roof, lods };
+    return { group, lod, parked, solids: solids.filter(([x, z]) => !M.calzada(x, z, -.3) && !M.sinVia?.(x, z) && !M.ocupado?.(x, z)), cercas: G.cercas, cx, cz, roof, lods };
   }
 }
 Object.assign(World.prototype, MATERIALES, CALLES, CARGA);

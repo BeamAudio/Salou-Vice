@@ -9,7 +9,10 @@ export function creaLuces(scene, M, red) {
     let w = 2; for (const o of red.rodados(n)) if (o !== e && o.hw > w) w = o.hw;
     const d = Math.min(e.len * .5, w + 1.5), q = M.at(e, dir > 0 ? e.len - d : d);
     // a la derecha de quien llega
-    const x = q.x + q.mx * dir * (e.hw + .45), z = q.z + q.mz * dir * (e.hw + .45);
+    // si ahi cae dentro de otra calzada o de una atraccion, se va apartando; sin sitio libre, ese acceso no lleva poste
+    let x, z, libre = false;
+    for (let o = e.hw + .45; !libre && o < e.hw + 5; o += .5) { x = q.x + q.mx * dir * o; z = q.z + q.mz * dir * o; libre = !M.calzada?.(x, z, 0) && !M.ocupado?.(x, z); }
+    if (!libre) continue;
     accesos.push({ e, n, x, z, h: Math.atan2(-q.dx * dir, -q.dz * dir) });
   }
   const MAX = 64, poste = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .09, 3.4, 6).translate(0, 1.7, 0), new THREE.MeshLambertMaterial({ color: '#2b2f33' }), MAX),
