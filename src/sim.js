@@ -357,7 +357,7 @@ export class Sim {
     const p = this.p, M = this.M, W = this.W; p.aim = Math.max(0, (p.aim || 0) - dt);
     if (p.mode === 'foot') {
       let mx = inp.x, my = inp.y; const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
-      const sp = p.swim ? 2.2 : inp.run ? 6.2 : inp.trote ? 4.2 : 2.5, go = l > .08; p.sv = p.sv || 0; // se anda; para correr, el boton
+      const sp = p.swim ? 2.2 : inp.run ? 7.8 : inp.trote ? 3.6 : 2.5, go = l > .08; p.sv = p.sv || 0; // se anda; para correr, el boton
       if (go) p.dir = camYaw + Math.atan2(-mx, my); p.sv += ((go ? sp * Math.min(1, l) : 0) - p.sv) * Math.min(1, dt * (go ? 6 : 11));
       if (p.sv > .06) {
         const a = p.dir;
