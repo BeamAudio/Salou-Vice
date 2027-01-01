@@ -21,15 +21,13 @@ export const MATERIALES = {
       s.fragmentShader = 'uniform sampler2D oN; uniform float uUltra; varying vec3 vW;\n' + SUELO_GL + s.fragmentShader.replace('#include <map_fragment>', `vec3 _wN=vec3(0.); float _specK=1.;\n#include <map_fragment>
         float m1=(texture2D(oN,vW.xz/9.7).r-0.74)*2.0, m2=(texture2D(oN,vW.zx/37.0).r-0.74)*2.6;
         diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2);
-        if(uUltra>0.05){
-          float _pd=length(vViewPosition);
-          if(_pd<24.){
-            float _gf=1.-smoothstep(9.,24.,_pd);
-            float _g1=texture2D(oN,vW.xz*1.9).r-0.74, _g2=texture2D(oN,vW.zx*0.52).r-0.74;
-            diffuseColor.rgb *= 1.0 + (_g1*${n === 'asph' ? '0.26' : '0.18'} + _g2*0.14)*_gf;
-          }
+        float _pd=length(vViewPosition);
+        if(_pd<24.){
+          float _gf=1.-smoothstep(9.,24.,_pd);
+          float _g1=texture2D(oN,vW.xz*1.9).r-0.74, _g2=texture2D(oN,vW.zx*0.52).r-0.74;
+          diffuseColor.rgb *= 1.0 + (_g1*${n === 'asph' ? '0.32' : '0.24'} + _g2*0.16)*_gf;
         }
-        ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} if(uUltra>0.05){ ${PATRON[n] || ''} }`)
+        ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.14,1.11,1.06);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} if(uUltra>0.05){ ${PATRON[n] || ''} }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if(uUltra>0.05 && dot(_wN,_wN)>1e-5){
           vec3 _nn = normal + mat3(viewMatrix) * (_wN * (.25 + .75 * uUltra));
@@ -45,7 +43,7 @@ export const MATERIALES = {
         }
 #endif` : '#include <lights_fragment_end>');
     };
-    m.customProgramCacheKey = () => 'foto-nm-v2-' + n + spec; return m;
+    m.customProgramCacheKey = () => 'foto-nm-v3-' + n + spec; return m;
   },
   setNight(n) {
     this.uNight.value = n; const m = this.m;
@@ -150,26 +148,26 @@ export const MATERIALES = {
           if(uUltra>0.05 && vd<72.){ vec4 fnO=textureGrad(facNorm,vec3(vF,mc),gx,gy); fnS=mix(fnS,fnO,tw); } }
         _fRough = fnS.a;
         vec3 c = w*mix(vec3(1.),vT,tw)*som; if(jam>0.) c*=.66*jam;
-        if(uUltra>0.05 && vd<28.){ vec2 k1=vec2(2.6,2.45); float gr=textureGrad(ntex,vF*k1,gx*k1,gy*k1).r; c*=1.+(gr-.76)*.44*(1.-smoothstep(11.,28.,vd))*(1.-gl); }
+        if(vd<28.){ vec2 k1=vec2(2.6,2.45); float gr=textureGrad(ntex,vF*k1,gx*k1,gy*k1).r; c*=1.+(gr-.76)*.44*(1.-smoothstep(11.,28.,vd))*(1.-gl); }
         if(gl>0.5 && cell.y>0.5) c *= 0.64+0.72*fract(h*7.0);
         if(ly==31.) c=mix(c,vec3(dot(c,vec3(.34)))*vec3(1.0,.93,.84),gl*.75)*(1.-gl*.45);
-        if(uUltra>0.05 && gl>0.01){ // reflejo cristalino realista: cielo, silueta de edificios enfrente y destello solar
+        if(gl>0.01){ // reflejo cristalino realista: cielo, silueta de edificios enfrente y destello solar
           vec3 Vg=normalize(vWp-cameraPosition), Ng=N, rf=normalize(reflect(Vg,Ng)+vec3(h-.5,(hd-.5)*.5,hd-.5)*.035);
           float cg=max(-dot(Vg,Ng),0.), F0=cell.y<0.5&&((ly>13.5&&ly<20.5)||ly==31.)?.14:.28, ff=F0+(1.-F0)*pow(1.-cg,4.);
           float az=atan(rf.z,rf.x)*5.+vWp.x*.03+vWp.z*.021, ia=floor(az), ha=fract(sin(ia*91.7)*4375.5), linea=max(.03,(.16+.28*ha)-vWp.y*.012), up=smoothstep(linea-.012,linea+.012,rf.y);
           vec3 cielo=fogColor*mix(vec3(1.06),vec3(.30,.54,.98),clamp(rf.y*1.45,0.,1.)) + vec3(1.0,.92,.76)*pow(max(dot(rf,sunD),0.),48.)*(1.-night)*1.4;
           vec3 casa=fogColor*mix(vec3(.58,.52,.44),vec3(.78,.72,.65),fract(ha*7.3))*(.62+.2*step(.45,fract(rf.y*22.))*step(.35,fract(az*6.)));
           vec3 rr=rf.y<0.?fogColor*vec3(.40,.39,.37):mix(casa,cielo,up);
-          c=mix(vec3(dot(c,vec3(.3,.55,.15)))*vec3(.92,1.,1.05),c,.38); c*=1.-ff*gl; totalEmissiveRadiance+=rr*ff*gl*.95; }
+          c=mix(vec3(dot(c,vec3(.3,.55,.15)))*vec3(.92,1.,1.05),c,.38); c*=1.-ff*gl; totalEmissiveRadiance+=rr*ff*gl*(uUltra>0.05?.95:.72); }
         float mg = fract(sin(dot(floor(vF*vec2(1.0,0.34)+sd),vec2(41.3,17.7)))*917.3);
         c *= 1.0-tw*(0.05+0.07*mg)*smoothstep(0.2,1.0,fract(vF.y));
         c *= mix(0.68,1.0,smoothstep(0.0,0.38,vF.y));
         c *= mix(0.84,1.0,smoothstep(0.0,0.08,fract(vF.y)));
-        if(uUltra>0.05 && vd<90.){
-          float u=dot(vWp.xz,vec2(vNw.z,-vNw.x)), lejos=1.-smoothstep(55.,90.,vd);
+        if(vd<82.){
+          float u=dot(vWp.xz,vec2(vNw.z,-vNw.x)), lejos=1.-smoothstep(48.,82.,vd);
           float mancha=textureGrad(ntex,vec2(u,vWp.y)*.045,dFdx(vec2(u,vWp.y))*.045,dFdy(vec2(u,vWp.y))*.045).r;
-          c*=1.-(mancha-.75)*.22*(1.-gl)*lejos;
-          c=mix(c,c*vec3(.74,.70,.64),(1.-smoothstep(.05,.58,vF.y))*.72*lejos);
+          c*=1.-(mancha-.75)*.24*(1.-gl)*lejos;
+          c=mix(c,c*vec3(.72,.68,.62),(1.-smoothstep(.05,.58,vF.y))*.72*lejos);
         }
         // normal real de fachada (ladrillo, revoco, sillar y jamba de ventana) en espacio del mundo -> vista
         if(uUltra>0.05 && vd<72.){
@@ -179,12 +177,18 @@ export const MATERIALES = {
           vec3 _vn = mat3(viewMatrix) * _fwN;
           float _vnl = length(_vn); if(_vnl > 1e-4) normal = _vn / _vnl;
         }
-        if(imp>0.5){ // terraza fingida: forjado, barandilla delantera (con paralaje), paños y sombra del forjado de arriba
+        if(imp>0.5){ // terraza fingida: forjado, barandilla delantera (con paralaje en medios+), paños y sombra del forjado de arriba
           if(uUltra<=0.05){
-            float fy=fract(vF.y), balc=floor((imp-1.)/16.), ancho=mix(1.,step(abs(fu.x-.5),.24),balc);
-            c*=1.-(1.-balc)*0.34*smoothstep(.52,.98,fy);
-            c=mix(c,mix(vT,vec3(.80,.77,.69),0.55),step(fy,.08)*ancho);
-            c=mix(c,vec3(.32,.36,.40),step(.08,fy)*(1.-step(.34,fy))*ancho*0.42);
+            float k=imp-1., est=mod(k,4.), claro=mod(floor(k/8.),2.), balc=floor(k/16.);
+            float fy=fract(vF.y), ancho=mix(1.,step(abs(fu.x-.5),.28),balc);
+            vec3 crema=vec3(.80,.77,.69), cb=mt>.5&&mt<1.5?crema:vT;
+            float forj=step(fy,.09)*ancho, bar=step(.09,fy)*(1.-step(.38,fy))*ancho;
+            float xb=vF.x*10., rejas=step(.70,fract(xb)), pasa=step(.34,fy);
+            vec3 hierro=est<.5?vec3(.04,.045,.05):vec3(.74,.75,.72);
+            vec3 baranda=est>2.5?cb:est>1.5?mix(mix(c,vec3(.30,.44,.50),.48),vec3(.55,.58,.60),pasa):mix(c,hierro,max(rejas,pasa));
+            c*=1.-(1.-balc)*.40*smoothstep(.48,.98,fy);
+            c=mix(c,baranda,bar);
+            c=mix(c,claro>.5?crema:cb,forj);
           } else {
             float k=imp-1., est=mod(k,4.), cada1=mod(floor(k/4.),2.), claro=mod(floor(k/8.),2.), balc=floor(k/16.);
             vec3 Vi=normalize(vWp-cameraPosition); float par=clamp(Vi.y/max(-dot(Vi,N),.25)*mix(.36,.18,balc),-.28,.28);
@@ -220,7 +224,7 @@ export const MATERIALES = {
         }
 #endif`);
     };
-    m.customProgramCacheKey = () => 'fachada-v7';
+    m.customProgramCacheKey = () => 'fachada-v8';
     return m;
   },
   terrainMat() {

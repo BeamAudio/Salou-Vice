@@ -3,8 +3,9 @@ import { lee } from './protocolo.js';
 export function createNet(onStatus) {
   const peers = new Map();
   const id = Math.random().toString(36).slice(2, 10);
-  let send = () => {}, mode = 'solo', avisado = false;
+  let send = () => {}, mode = 'solo', avisado = false, sigCb = null;
   const put = (pid, s) => {
+    if (s && typeof s === 'object' && s.sig === 1) { sigCb?.(pid, s); return; }
     const v = lee(s);
     if (v === 'mas-nuevo' && !avisado) { avisado = true; onStatus(mode, 'mas-nuevo'); }
     if (v !== 'ok' || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return;
@@ -44,7 +45,7 @@ export function createNet(onStatus) {
         if (buf.length < i + len) return;
         const type = buf[0] >> 4, body = buf.subarray(i, i + len); buf = buf.slice(i + len);
         if (type === 2) { so.send(packet(0x82, [0, 1, ...str(base + '+'), 0])); ping = setInterval(() => so.readyState === 1 && so.send(new Uint8Array([0xc0, 0])), 30000); set('internet'); send = s => so.readyState === 1 && so.send(packet(0x30, [...str(base + id), ...enc.encode(JSON.stringify(s))])); }
-        if (type === 3 && len < 2000) { const tl = body[0] << 8 | body[1], pid = dec.decode(body.subarray(2, 2 + tl)).slice(base.length); if (pid !== id) try { put(pid, JSON.parse(dec.decode(body.subarray(2 + tl)))); } catch {} }
+        if (type === 3 && len < 8192) { const tl = body[0] << 8 | body[1], pid = dec.decode(body.subarray(2, 2 + tl)).slice(base.length); if (pid !== id) try { put(pid, JSON.parse(dec.decode(body.subarray(2 + tl)))); } catch {} }
       }
     };
     so.onclose = () => { clearInterval(ping); send = () => {}; set('solo'); setTimeout(mqtt, 5000); };
@@ -53,6 +54,8 @@ export function createNet(onStatus) {
   const net = {
     id, peers, get mode() { return mode; }, myId: id,
     send: s => send(s),
+    sendSig: (to, msg) => send({ pv: 1, sig: 1, to, ...msg }),
+    onSig: fn => { sigCb = fn; },
     prune() { const now = performance.now(); if (mode !== 'sala') for (const [k, q] of peers) if (now - q.t > 6000) peers.delete(k); }
   };
   (async () => {

@@ -8,6 +8,10 @@ import { azar } from './core/semilla.js';
 import { ahoraS } from './core/reloj.js';
 import { proximaLlegada, espera, reloj_ } from './tranvia_horario.js';
 import { estadoPesquisa } from './pesquisa.js';
+import { creaNoticias } from './noticias.js';
+import { creaDelitosNpc } from './delitos_npc.js';
+import { creaVidaCiudad } from './vida_ciudad.js';
+import { ROPA, GORRAS, BOLSOS, normalizaEstilo, estiloServicio } from './personaje.js';
 // La partida: casa, dinero, energia, locales reales, transporte, trabajos, garaje y policia
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -36,14 +40,30 @@ const $ = id => document.getElementById(id), rnd = () => azar.flujo('juego')(), 
 export function creaJuego(x) {
   const { scene, camera, M, W, sim, p, gps, transito, toast, store, geo, vista } = x;
   // lo que comparten los modulos de src/juego/: se lee y se escribe a traves de jg, siempre el valor actual
-  const jg = { get x() { return x; }, get scene() { return scene; }, get M() { return M; }, get W() { return W; }, get sim() { return sim; }, get p() { return p; }, get gps() { return gps; }, get transito() { return transito; }, get toast() { return toast; }, get geo() { return geo; }, get vista() { return vista; }, get E() { return E; }, get guarda() { return guarda; }, get juegoEnMarcha() { return juegoEnMarcha; }, set juegoEnMarcha(v) { juegoEnMarcha = v; }, get ley() { return ley; }, get cobra() { return cobra; }, get paga() { return paga; }, get panel() { return panel; }, get funde() { return funde; }, get POLI() { return POLI; }, get mossos() { return mossos; }, get comisaria() { return comisaria; }, get centro() { return centro; }, get cercana() { return cercana; }, get discos() { return discos; }, get comer() { return comer; }, get pu() { return pu; }, get dentro() { return dentro; }, set dentro(v) { dentro = v; }, get sal() { return sal; }, get enLaPuerta() { return enLaPuerta; }, get encargo() { return encargo; }, get eco() { return eco; }, get esperaTram() { return esperaTram; }, set esperaTram(v) { esperaTram = v; }, get esperando() { return esperando; }, set esperando(v) { esperando = v; }, get modoPrevio() { return modoPrevio; }, set modoPrevio(v) { modoPrevio = v; }, get baja() { return baja; }, get curro() { return curro; }, set curro(v) { curro = v; }, get carrera() { return carrera; }, set carrera(v) { carrera = v; }, get estrellas() { return estrellas; }, set estrellas(v) { estrellas = v; }, get preso() { return preso; }, set preso(v) { preso = v; }, get sirena() { return sirena; }, set sirena(v) { sirena = v; } };
+  const jg = { get x() { return x; }, get scene() { return scene; }, get M() { return M; }, get W() { return W; }, get sim() { return sim; }, get p() { return p; }, get gps() { return gps; }, get transito() { return transito; }, get toast() { return toast; }, get geo() { return geo; }, get vista() { return vista; }, get E() { return E; }, get guarda() { return guarda; }, get juegoEnMarcha() { return juegoEnMarcha; }, set juegoEnMarcha(v) { juegoEnMarcha = v; }, get ley() { return ley; }, get cobra() { return cobra; }, get paga() { return paga; }, get panel() { return panel; }, get funde() { return funde; }, get POLI() { return POLI; }, get mossos() { return mossos; }, get comisaria() { return comisaria; }, get centro() { return centro; }, get cercana() { return cercana; }, get discos() { return discos; }, get comer() { return comer; }, get pu() { return pu; }, get puerta() { return puerta; }, get marcaIcono() { return marcaIcono; }, get vida() { return vida; }, get noticias() { return noticias; }, get dentro() { return dentro; }, set dentro(v) { dentro = v; }, get sal() { return sal; }, get enLaPuerta() { return enLaPuerta; }, get encargo() { return encargo; }, get eco() { return eco; }, get esperaTram() { return esperaTram; }, set esperaTram(v) { esperaTram = v; }, get esperando() { return esperando; }, set esperando(v) { esperando = v; }, get modoPrevio() { return modoPrevio; }, set modoPrevio(v) { modoPrevio = v; }, get baja() { return baja; }, get curro() { return curro; }, set curro(v) { curro = v; }, get carrera() { return carrera; }, set carrera(v) { carrera = v; }, get estrellas() { return estrellas; }, set estrellas(v) { estrellas = v; }, get preso() { return preso; }, set preso(v) { preso = v; }, get sirena() { return sirena; }, set sirena(v) { sirena = v; } };
   // ------------------------------------------------------------ partida guardada
   // una partida guardada nunca se pierde por una actualizacion: hay copia, y si no se puede leer no se pisa sin guardarla antes.
   // Los campos nuevos han de tener valor por defecto y los viejos no cambian de significado (v = version del formato).
   const crudo = store.get('sv_juego'), carga = elige(crudo, store.get('sv_juego_copia')), g = carga.g;
   if (carga.copiar) store.set('sv_juego_copia', carga.copiar); if (carga.apartar) store.set('sv_juego_rota', carga.apartar);
   const E = estado(g);
-  if (Number.isInteger(g.l)) p.look = g.l;
+  let persoRaw = E.perso;
+  if (!persoRaw) { try { persoRaw = JSON.parse(store.get('sv_perso') || 'null'); } catch {} }
+  E.perso = normalizaEstilo(persoRaw || { look: Number.isInteger(g.l) ? g.l : p.look });
+  p.look = E.perso.look;
+  const aplicaEstilo = (base, servicio = null) => {
+    const est = normalizaEstilo(base || E.perso);
+    E.perso = est;
+    p.look = est.look;
+    p.estilo = estiloServicio(est, servicio);
+  };
+  const guardaEstilo = (base) => {
+    const serv = typeof vida !== 'undefined' ? vida.servicio?.tipo || null : null;
+    aplicaEstilo(base, serv);
+    store.set('sv_perso', JSON.stringify(E.perso));
+    guarda();
+  };
+  aplicaEstilo(E.perso, null);
   const foto = () => fotoPartida(E, p.look);
   let ultimo = '';
   const guarda = () => { const d = foto(); ultimo = JSON.stringify(d); d.t = Date.now(); store.set('sv_juego', JSON.stringify(d)); nube.pon(d); };
@@ -163,8 +183,28 @@ export function creaJuego(x) {
   }
   function duerme(hora) { funde(() => { E.energia = 100; p.hp = 100; x.ponHora(hora); guarda(); toast('Has descansado. Partida guardada'); }); }
   function armario() {
-    panel('Armario', 'Cambia de aspecto: se ve al momento', [
-      ['Otro aspecto', () => { p.look = (p.look + 1 + (rnd() * 997 | 0)) % 9999; guarda(); armario(); }]]);
+    const est = normalizaEstilo(E.perso);
+    panel('Armario', 'Personaliza tu ropa y aspecto (cambiar de ropa despista a la policía)', [
+      ['Color de ropa', () => panel('Armario · Ropa', 'Se guarda automáticamente', ROPA.map(([hex, nom]) => [
+        `${nom}${est.ropa === hex ? ' ✓' : ''}`,
+        () => { guardaEstilo({ ...est, ropa: hex }); ficha.borra(); toast('Ropa: ' + nom); armario(); },
+      ]))],
+      ['Gorra', () => panel('Armario · Gorra', 'Elige tu gorra', GORRAS.map(([hex, nom]) => [
+        `${nom}${est.gorra === hex ? ' ✓' : ''}`,
+        () => { guardaEstilo({ ...est, gorra: hex }); toast('Gorra: ' + nom); armario(); },
+      ]))],
+      ['Bolso / riñonera', () => panel('Armario · Bolso', 'Elige complemento', BOLSOS.map(([hex, nom]) => [
+        `${nom}${est.bolso === hex ? ' ✓' : ''}`,
+        () => { guardaEstilo({ ...est, bolso: hex }); toast('Bolso: ' + nom); armario(); },
+      ]))],
+      ['Cambiar personaje base', () => {
+        const next = (est.look + 1) % 32;
+        guardaEstilo({ ...est, look: next });
+        ficha.borra();
+        toast('Personaje #' + (next + 1));
+        armario();
+      }],
+    ]);
   }
   function toma([nombre, precio, salud, energia, alcohol]) { if (!paga(precio)) return; if (alcohol) ley.bebe(alcohol); funde(() => { p.hp = Math.min(100, p.hp + salud); E.energia = Math.min(100, E.energia + energia); guarda(); toast(nombre + ' · ¡buen provecho!'); }); }
   function usaSitio(id) {
@@ -190,8 +230,11 @@ export function creaJuego(x) {
     const t = lienzo(96, 96, c => { c.fillStyle = color; c.beginPath(); c.arc(48, 48, 42, 0, 7); c.fill(); c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = '700 44px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letra, 48, 52); });
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.position.set(q.x, W.groundY(q.x, q.z) + 3.4, q.z); s.scale.set(.75, .75, 1); scene.add(s);
   }
+  const noticias = creaNoticias(E, { toast: m => toast(m), guarda: () => guarda(), hora: () => x.hora() });
+  const delitos = creaDelitosNpc({ sim, M, noticias, dice: (c, t) => x.dice?.(c, t), hora: () => x.hora() });
   const eco = creaEconomia({ E, sim, p, M, W, panel, toast: m => toast(m), guarda: () => guarda(), puerta, marcaIcono, ley, hogar, hogares, portal: h => { portal(h, '#6b4428'); marca('casa', h, 3.5, 1); },
-    encargo, reparar: v => x.repara(v), botar: t => botar(t) });
+    encargo, reparar: v => x.repara(v), botar: t => botar(t), noticias, politica: () => noticias.politica() });
+  const vida = creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEstilo });
   function botar(t) { // el barco comprado, en el agua mas cercana al puerto de Cambrils o de Salou
     const [cx, cz] = geo(p.x < -3000 ? 41.0640 : 41.0715, p.x < -3000 ? 1.0620 : 1.1290);
     for (let r = 10; r < 500; r += 12) for (let a = 0; a < 6.28; a += .4) { const bx = cx + Math.cos(a) * r, bz = cz + Math.sin(a) * r; if (M.H(bx, bz) < -1.5) { const v = sim.vehicle('boat', t, '', bx, bz, 0); v.propio = 'b:' + t; gps.pon(bx, bz, 'Tu barco', p); return; } }
@@ -331,7 +374,7 @@ export function creaJuego(x) {
     if (p.mode !== 'foot' || p.down) return null;
     let mejor = null, md = 1e9; const prueba = (d, max, et, fn) => { if (d < max && d < md) { md = d; mejor = [et, fn]; } }, a = q => Math.hypot(q.x - p.x, q.z - p.z);
     for (const h of hogares) prueba(a(h), 3, 'Tu casa', () => casaFuera(h));
-    eco.contexto(prueba, a); ocio.contexto(prueba, a); historia.contexto(prueba, a);
+    eco.contexto(prueba, a); ocio.contexto(prueba, a); historia.contexto(prueba, a); vida.contexto(prueba, a);
     for (const d of discos) if (Math.abs(d.x - p.x) < 5 && Math.abs(d.z - p.z) < 5) prueba(a(d), 4, 'Discoteca', () => discoFuera(d));
     for (const r of cercanos.slice(0, 8)) prueba(a(pu(r)) + .4, 3.6, 'Restaurante', () => restaurante(r));
     for (const q of transito.paradas) if (Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5) prueba(a(q), 3.6, 'Parada bus', () => paradaBus(q));
@@ -341,16 +384,17 @@ export function creaJuego(x) {
   let actual = null;
   toque('bAct', () => actual?.[1]());
   $('bJobs').onclick = () => { $('menu').classList.add('hide'); trabajos(); };
+  const btnNews = $('bNews'); if (btnNews) btnNews.onclick = () => { $('menu').classList.add('hide'); vida.abreNoticias(); };
   const historia = creaHistoria({ E, sim, M, p, gps, geo, panel, toast: m => toast(m), cobra, guarda: () => guarda(), delito, estrellas: () => estrellas, hogar, comer, discos });
   $('bStory').onclick = () => { $('menu').classList.add('hide'); historia.abre(); };
 
   // ------------------------------------------------------------ cada fotograma
   let lento = 0, locales = 0, avisoCansado = 0;
   let ahora = 0;
-  sim.extras = C => { if (!dentro) pers.dibuja(C); if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 90) tropical.gente(C, ahora * 2, W.uNight.value); if (curro?.tipo === 'taxi' && curro.fase === 0 && !dentro) C.add(curro.x, W.groundY(curro.x, curro.z), curro.z, Math.atan2(p.x - curro.x, p.z - curro.z), 0, 0, curro.look, 0, 0, 0, Math.hypot(p.x - curro.x, p.z - curro.z) < 60 ? 1 : 0); };
+  sim.extras = C => { if (!dentro) { pers.dibuja(C); vida.dibuja(C, ahora); } if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 90) tropical.gente(C, ahora * 2, W.uNight.value); if (curro?.tipo === 'taxi' && curro.fase === 0 && !dentro) C.add(curro.x, W.groundY(curro.x, curro.z), curro.z, Math.atan2(p.x - curro.x, p.z - curro.z), 0, 0, curro.look, 0, 0, 0, Math.hypot(p.x - curro.x, p.z - curro.z) < 60 ? 1 : 0); };
 
   return {
-    hogar, hogares, discos, comer, E,
+    hogar, hogares, discos, comer, E, vida, noticias, delitos, aplicaEstilo, guardaEstilo,
     get dentro() { return dentro; }, get estrellas() { return estrellas; }, get viajando() { return !!transito.via && !transito.via.esperando; },
     // radio del coche: apagada o una de las emisoras (musica original, sintetizada)
     cambiaRadio() { radio = radio + 1 >= EMISORAS.length ? -1 : radio + 1; toast(radio < 0 ? 'Radio apagada' : '📻 ' + EMISORAS[radio]); return radio; }, get radio() { return radio < 0 ? '' : EMISORAS[radio]; },
@@ -385,7 +429,7 @@ export function creaJuego(x) {
     despues(dt, T) {
       if ((locales -= dt) < 0) { locales = .8; repasaLocales(); }
       ahora = T; if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 400) tropical.anima(T, W.uNight.value, Math.hypot(p.x - 801, p.z - 497) < 180 ? null : { distanceToSquared: () => 1e9 }); if (!dentro && Math.hypot(p.x - 486, p.z + 58) < 400) flash.anima(T, W.uNight.value); if (!dentro && Math.hypot(p.x - 612, p.z - 461) < 400) kiss.anima(T, W.uNight.value); if (!dentro) for (const d of discos) if (d.frente && Math.abs(d.x - p.x) < 400 && Math.abs(d.z - p.z) < 400) d.frente.anima(W.uNight.value);
-      pasoPolicia(dt, T); if (!dentro) historia.paso(dt);
+      pasoPolicia(dt, T); noticias.paso(dt); if (!dentro) { delitos.paso(dt); historia.paso(dt); } vida.paso(dt, T);
       const m = sonido();
       if (m) {
         if (dentro?.tipo === 'disco') m.pon(estilo, 1, false);
@@ -395,7 +439,7 @@ export function creaJuego(x) {
       }
       if ((lento -= dt) < 0) {
         lento = .15; actual = contexto(); const b = $('bAct'); b.classList.toggle('hide', !actual); if (actual) b.textContent = actual[0];
-        let t = textoCurro() || historia.texto();
+        let t = textoCurro() || vida.textoServicio() || historia.texto();
         if (esperaTram) {
           const falta = esperaTram.hora - ahoraS(), que = espera(falta, Math.hypot(p.x - esperaTram.a.x, p.z - esperaTram.a.z));
           if (que === 'esperar') t = `Tranvía a ${esperaTram.destino} en ${reloj_(falta)} · espera en el andén`;
@@ -413,9 +457,9 @@ export function creaJuego(x) {
       if (q.v > .3) dentro.baila = false;
       const golpe = musica && dentro.tipo === 'disco' ? musica.golpe(T) : T * 2; S.anima(dt, T, golpe);
       const C = sim.crowd; C.begin(q.x, q.z);
-      if (vista.modo !== 2) C.add(q.x, 0, q.z, q.h, q.phase, q.v, p.look, 0, 0, 0, 0, 0, dentro.baila ? golpe : null);
+      if (vista.modo !== 2) C.add(q.x, 0, q.z, q.h, q.phase, q.v, p.look, 0, 0, 0, 0, 0, dentro.baila ? golpe : null, false, '', false, p.estilo || null);
       for (const n of S.gente) C.add(n.x, n.y || 0, n.z, n.h, 0, 0, n.look, 0, 0, 0, 0, 0, n.baila ? golpe + n.fase : null);
-      for (const o of pares) if (o.dentro === S.clave) C.add(o.ix, 0, o.iz, o.ih, o.iphase, o.iv, o.look, 0, 0, 0, 0, 0, o.baila ? golpe : null);
+      for (const o of pares) if (o.dentro === S.clave) C.add(o.ix, 0, o.iz, o.ih, o.iphase, o.iv, o.look, 0, 0, 0, 0, 0, o.baila ? golpe : null, false, '', false, o.estilo || null);
       C.end(); miraDentro(S, camera, q, vista.yaw, vista.pitch, vista.modo === 2);
       return S.s;
     },
@@ -430,6 +474,7 @@ export function creaJuego(x) {
       for (const h of hogares) punto(h, '#e0762a', 8, 'Tu casa');
       for (const c of polis) if (Math.hypot(c.x - p.x, c.z - p.z) < 250) punto(c, c.modo === 'patrulla' || c.modo === 'control' ? '#2f7bff' : Date.now() % 500 < 250 ? '#2f7bff' : '#ff3040', 4.5, '');
       ocio.mapa(punto, m);
+      vida.mapa(punto, m);
       for (const q of puestos) punto(q, q.tipo === 'policia' ? '#1d4fd0' : '#d8323c', 7, m > .5 ? q.n : '');
     },
   };

@@ -10,10 +10,11 @@ const rnd = () => azar.flujo('trafico')();
 const TIPOS = {
   vecino: { v: 1, T: 1.3, a: 2.2, b: 3 }, turista: { v: .8, T: 1.9, a: 1.6, b: 3.5 }, prisas: { v: 1.18, T: .9, a: 3.2, b: 4.2, ambar: true },
   taxi: { v: 1.05, T: 1.1, a: 2.5, b: 3.2 }, reparto: { v: .9, T: 1.5, a: 1.5, b: 3 }, borracho: { v: 1.1, T: .8, a: 2.6, b: 2, zigzag: 1 },
+  temerario: { v: 1.42, T: .75, a: 3.8, b: 2.6, ambar: true, saltaRojo: true },
 };
 export function conductor(tipoVehiculo, hora) {
   const r = rnd();
-  const n = (hora >= 1 && hora < 6) && r < .07 ? 'borracho' : tipoVehiculo === 'van' && r < .7 ? 'reparto' : r < .5 ? 'vecino' : r < .72 ? 'turista' : r < .88 ? 'prisas' : 'taxi';
+  const n = (hora >= 1 && hora < 6) && r < .07 ? 'borracho' : r > .94 ? 'temerario' : tipoVehiculo === 'van' && r < .7 ? 'reparto' : r < .5 ? 'vecino' : r < .72 ? 'turista' : r < .88 ? 'prisas' : 'taxi';
   return { quien: n, ...TIPOS[n], f: .92 + rnd() * .16 };
 }
 
@@ -63,6 +64,7 @@ export function creaTrafico(M, red) {
     if (col !== null) {
       if (col === 0) return libreSalida(c, n);
       if (col === 1) return d < c.v * c.v / (2 * c.con.b) + 1 || !!c.con.ambar && d < c.v * 1.5; // ambar: pasa quien ya no puede parar
+      if (c.con.saltaRojo && d < Math.max(7, c.v * 2.2)) return true;
       return false;
     }
     const R = red.rodados(n); if (R.length < 3) return true;

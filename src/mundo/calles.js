@@ -88,12 +88,20 @@ export const CALLES = {
         flat(gb, [pt(Q[i], a, dy), pt(Q[i], b, dy), pt(Q[i + 1], b, dy), pt(Q[i + 1], a, dy)], p => [[p[3] / sc, p[4] / sc]]);
       }
     };
-    const disc = (gb, s, r, dy, sc) => { const q = M.at(e, s), y = Math.max(M.puente?.eje(e, s) ?? -1e9, M.H(q.x, q.z)) + dy, l = []; for (let a = 0; a < 10; a++) l.push([q.x + Math.cos(a * .6283) * r, y, q.z + Math.sin(a * .6283) * r]); flat(gb, l, p => [[p[0] / sc, p[2] / sc]]); };
+    const disc = (gb, s, r, dy, sc) => { const q = M.at(e, s), br = M.puente?.eje(e, s) ?? -1e9, l = []; for (let a = 0; a < 10; a++) { const x = q.x + Math.cos(a * .6283) * r, z = q.z + Math.sin(a * .6283) * r; l.push([x, Math.max(br, M.H(x, z)) + dy, z]); } flat(gb, l, p => [[p[0] / sc, p[2] / sc]]); };
     // distancia real del borde de la calle a la fachada
     const fachada = (q, side, o0, max) => { for (let d = .2; d <= max; d += .4) if (M.inBuilding(q.x + q.mx * side * (o0 + d), q.z + q.mz * side * (o0 + d)) >= 0) return d; return -1; };
     if (e.eje && e.eje.peatonal) {
       const W2 = Q.map(q => [-1, 1].map(sd => { const f = near ? fachada(q, sd, hw - 1.6, 5) : 1.6; return hw - 1.6 + (f < 0 ? 1.6 : f + .3); }));
-      for (let i = 0; i < Q.length - 1; i++) flat(G.rosa, [pt(Q[i], -W2[i][0], .06), pt(Q[i], W2[i][1], .06), pt(Q[i + 1], W2[i + 1][1], .06), pt(Q[i + 1], -W2[i + 1][0], .06)], p => [[p[4], p[3]]]);
+      for (let i = 0; i < Q.length - 1; i++) {
+        const wMax = Math.max(W2[i][0] + W2[i][1], W2[i + 1][0] + W2[i + 1][1]), ns = Math.max(1, Math.ceil(wMax / 2.4));
+        for (let k = 0; k < ns; k++) {
+          const t0 = k / ns, t1 = (k + 1) / ns;
+          const o00 = -W2[i][0] + (W2[i][0] + W2[i][1]) * t0, o01 = -W2[i][0] + (W2[i][0] + W2[i][1]) * t1;
+          const o10 = -W2[i + 1][0] + (W2[i + 1][0] + W2[i + 1][1]) * t0, o11 = -W2[i + 1][0] + (W2[i + 1][0] + W2[i + 1][1]) * t1;
+          flat(G.rosa, [pt(Q[i], o00, .06), pt(Q[i], o01, .06), pt(Q[i + 1], o11, .06), pt(Q[i + 1], o10, .06)], p => [[p[4], p[3]]]);
+        }
+      }
       if (!near) return; this.escaparate(G, e, s0, s1, put, [hw - 1.2, hw - 1.2]);
       for (let t = Math.ceil(s0 / 15) * 15; t < s1; t += 15) { const sd = (t / 15 | 0) % 2 ? 1 : -1, q = M.at(e, t), x = q.x + q.mx * sd * 2.5, z = q.z + q.mz * sd * 2.5; if (M.inBuilding(x, z) >= 0 || M.insideRoad(x, z, e, 1) || G.evita.some(v => Math.hypot(v[0] - x, v[1] - z) < 1)) continue; put(e.eje.farola, x, M.H(x, z) + .06, z, Math.atan2(q.mz * sd, -q.mx * sd)); G.sol.push([x, z, .3]); if (hash(t + e.i) < .5) for (const d of [1.7, 2.5]) put('sillon', x + q.dx * d, M.H(x, z) + .06, z + q.dz * d, Math.atan2(-q.mx * sd, -q.mz * sd)); }
       return;
@@ -136,9 +144,14 @@ export const CALLES = {
         const a = Q[i], b = Q[i + 1], wa = Math.abs(an[i]), wb = Math.abs(an[i + 1]), mw = (wa + wb) / 2, mx = (a.x + b.x) / 2 + a.mx * side * (in_ + mw / 2), mz = (a.z + b.z) / 2 + a.mz * side * (in_ + mw / 2);
         if (M.insideRoad(mx, mz, e, Math.min(sw, mw) / 2 - .1) || M.insideRoad(a.x + a.mx * side * (in_ + .4), a.z + a.mz * side * (in_ + .4), e, .1)) continue;
         const A = pt(a, side * in_, .2), B = pt(b, side * in_, .2);
-        const Lq = [A, pt(a, side * (in_ + wa), .2), pt(b, side * (in_ + wb), .2), B];
-        if (e.eje && e.eje.acera) { const ros = M.rosas.some(r => Math.hypot(r[0] - mx, r[1] - mz) < 11.5); flat(ros ? G.rosa : G.losa, Lq, p => [ros ? [0, p[3]] : [Math.abs(p[4]) - in_, p[3]]]); }
-        else flat(G.pave, Lq, p => [[p[3] / 1.6, p[4] / 1.6]]);
+        const ros = e.eje && e.eje.acera && M.rosas.some(r => Math.hypot(r[0] - mx, r[1] - mz) < 11.5);
+        const ns = Math.max(1, Math.ceil(Math.max(wa, wb) / 2.2));
+        for (let k = 0; k < ns; k++) {
+          const t0 = k / ns, t1 = (k + 1) / ns;
+          const Lq = [pt(a, side * (in_ + wa * t0), .2), pt(a, side * (in_ + wa * t1), .2), pt(b, side * (in_ + wb * t1), .2), pt(b, side * (in_ + wb * t0), .2)];
+          if (e.eje && e.eje.acera) flat(ros ? G.rosa : G.losa, Lq, p => [ros ? [0, p[3]] : [Math.abs(p[4]) - in_, p[3]]]);
+          else flat(G.pave, Lq, p => [[p[3] / 1.6, p[4] / 1.6]]);
+        }
         flat(G.col, [pt(a, side * in_, .203), pt(a, side * (in_ + .18), .203), pt(b, side * (in_ + .18), .203), pt(b, side * in_, .203)], () => [CURB]);
         const nx = -a.mx * side, nz = -a.mz * side;
         G.col.quad(G.col.v(A[0], A[1] - .16, A[2], nx, 0, nz, CURB), G.col.v(B[0], B[1] - .16, B[2], nx, 0, nz, CURB), G.col.v(B[0], B[1], B[2], nx, 0, nz, CURB), G.col.v(A[0], A[1], A[2], nx, 0, nz, CURB));

@@ -42,7 +42,7 @@ export const CARGA = {
       const good = r.filter(Boolean).length;
       if (good) this.orthoOk = true; else if (!baked && !this.orthoOk && (this.orthoBad = (this.orthoBad || 0) + 1) > 5) this.ortho = null; // sin red o bloqueado: suelo dibujado
       if (good < r.length * (baked ? 1 : .8)) return null;
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = this.R <= 1 ? 1 : 8;
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = Math.min(this.R <= 1 ? 2 : 4, this.aniso || 4);
       const m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 });
       m.onBeforeCompile = s => {
         s.uniforms.oTex = { value: t }; s.uniforms.oOrg = { value: new THREE.Vector2(x0, z0) };
@@ -67,10 +67,10 @@ export const CARGA = {
   },
   orthoStep(cx, cz) {
     if (!this.ortho) return;
-    const R = this.R;
+    const R = this.R, lowQ = R <= 1 || this.modesta;
     for (let ring = 0; ring <= R && this.orthoBusy < 2; ring++) for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
       if (Math.max(Math.abs(i), Math.abs(j)) !== ring || this.orthoBusy >= 2) continue;
-      const a = cx + i, b = cz + j, k = key(a, b), res = ring === 0 && !window.SV_TILES ? 1536 : ring <= 1 ? 768 : 384;
+      const a = cx + i, b = cz + j, k = key(a, b), res = ring === 0 && !window.SV_TILES ? (R >= 3 && !this.modesta ? 1024 : 512) : ring <= 1 ? (lowQ ? 384 : 512) : 256;
       let e = this.orthoC.get(k);
       if (!e) this.orthoC.set(k, e = { a, b, res: 0 });
       if (e.res >= res || e.loading) continue;
@@ -82,7 +82,7 @@ export const CARGA = {
       });
     }
     for (const [k, e] of this.orthoC) {
-      const far = Math.max(Math.abs(e.a - cx), Math.abs(e.b - cz)) > R + 1;
+      const far = Math.max(Math.abs(e.a - cx), Math.abs(e.b - cz)) > R;
       const t = this.terr.get(k), c = this.chunks.get(k);
       if (t?.m) t.m.material = !far && e.m ? e.m : this.m.terr;
       if (c?.roof) c.roof.material = !far && e.r ? e.r : this.m.roof;

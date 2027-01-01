@@ -26,7 +26,7 @@ export class Crowd {
     const B = this.B = meta.bones.length; this.max = max; this.n = 0; this.todos = []; this.bi = Object.fromEntries(meta.bones.map((b, i) => [b.replace('Bip01_', ''), i]));
     this.uUltra = uUltra; this.texs = []; this.mats = []; this.loDist = (typeof window !== 'undefined' && window.SV_Q === 0) ? 8 : 16;
     const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-    const aniso = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4;
+    const aniso = (typeof window !== 'undefined' && window.SV_Q === 0) ? (touch ? 2 : 4) : 4;
     this.data = new Float32Array(B * 3 * 4 * max);
     this.tex = new THREE.DataTexture(this.data, B * 3, max, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
     const HEAD = `uniform highp sampler2D bones; attribute vec4 joints, wts; attribute float row;
@@ -41,7 +41,16 @@ export class Crowd {
       const rows = () => new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage), g2 = new THREE.BufferGeometry(); for (const a in g.attributes) g2.setAttribute(a, g.attributes[a]);
       g.setIndex(new THREE.BufferAttribute(at(Uint16Array, p.x, p.i), 1)); g2.setIndex(new THREE.BufferAttribute(at(Uint16Array, p.xl, p.il), 1));
       const row = rows(), row2 = rows(); g.setAttribute('row', row); g2.setAttribute('row', row2);
-      const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = aniso; this.texs.push(t); const im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; mesh.visible = lo.visible = true; }; im.src = 'data:image/webp;base64,' + b64(tex[p.name]);
+      const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = aniso; this.texs.push(t);
+      const maxP = (typeof window !== 'undefined' && window.SV_Q === 3 && !touch) ? 768 : 512;
+      const im = new Image(); im.onload = () => {
+        if (Math.max(im.width, im.height) > maxP) {
+          const k = maxP / Math.max(im.width, im.height), cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+          cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); t.image = cv;
+        } else t.image = im;
+        t.needsUpdate = true; mesh.visible = lo.visible = true;
+      }; im.src = 'data:image/webp;base64,' + b64(tex[p.name]);
       const mat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .35, alphaToCoverage: !touch && !(typeof window !== 'undefined' && window.SV_Q === 0), side: THREE.DoubleSide }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
       this.mats.push(mat);
       mat.onBeforeCompile = s => {
@@ -85,16 +94,16 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     this.street = this.kinds.filter(k => !k.use); this.beach = this.kinds.filter(k => k.use);
     // accesorios: gorra con marca inventada y riñonera
     const lam = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), W = '#ffffff';
-    const dome = new THREE.SphereGeometry(.108, 16, 8, 0, TAU, 0, Math.PI * .5); dome.scale(.93, .92, 1.1);
-    const brim = new THREE.CylinderGeometry(.088, .092, .008, 14, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 1.05);
-    const cap = mergeGeometries([part(dome, W, 0, 0, 0), part(brim, W, 0, -.002, .085, .16), part(new THREE.SphereGeometry(.009, 6, 5), W, 0, .1, 0)]);
+    const dome = new THREE.SphereGeometry(.108, 10, 6, 0, TAU, 0, Math.PI * .5); dome.scale(.93, .92, 1.1);
+    const brim = new THREE.CylinderGeometry(.088, .092, .008, 9, 1, false, -Math.PI / 2, Math.PI); brim.scale(1, 1, 1.05);
+    const cap = mergeGeometries([part(dome, W, 0, 0, 0), part(brim, W, 0, -.002, .085, .16), part(new THREE.SphereGeometry(.009, 5, 4), W, 0, .1, 0)]);
     const logo = mergeGeometries([part(new THREE.BoxGeometry(.05, .026, .004), '#e8d9a6', 0, .045, .106, -.42), part(new THREE.BoxGeometry(.034, .005, .006), '#1c1c1c', 0, .05, .106, -.42), part(new THREE.BoxGeometry(.022, .005, .006), '#8d1f2a', 0, .04, .109, -.42)]);
-    const bagBody = new THREE.SphereGeometry(.1, 14, 10); bagBody.scale(1.15, .62, .5);
-    const strap = new THREE.TorusGeometry(.15, .013, 6, 20); strap.scale(1.02, .82, 1.6);
+    const bagBody = new THREE.SphereGeometry(.1, 8, 6); bagBody.scale(1.15, .62, .5);
+    const strap = new THREE.TorusGeometry(.15, .013, 4, 12); strap.scale(1.02, .82, 1.6);
     const bag = mergeGeometries([part(bagBody, W, 0, 0, .15), part(new THREE.BoxGeometry(.15, .005, .006), '#c4c7cc', 0, .022, .197), part(new THREE.BoxGeometry(.012, .02, .008), '#c4c7cc', .06, .014, .195), part(strap, '#1b1b1d', 0, .012, .01, Math.PI / 2)]);
     // casco: obligatorio en moto y en vespa
-    const casco = new THREE.SphereGeometry(.138, 16, 10, 0, TAU, 0, Math.PI * .72); casco.scale(.96, 1.02, 1.1);
-    const visor = new THREE.SphereGeometry(.141, 12, 6, Math.PI * .08, Math.PI * .84, Math.PI * .36, Math.PI * .2); visor.scale(.96, 1.02, 1.11);
+    const casco = new THREE.SphereGeometry(.138, 10, 6, 0, TAU, 0, Math.PI * .72); casco.scale(.96, 1.02, 1.1);
+    const visor = new THREE.SphereGeometry(.141, 8, 4, Math.PI * .08, Math.PI * .84, Math.PI * .36, Math.PI * .2); visor.scale(.96, 1.02, 1.11);
     const helmet = mergeGeometries([part(casco, W, 0, 0, 0), part(visor, '#10141a', 0, 0, 0)]);
     const espalda = new THREE.PlaneGeometry(.27, .118); espalda.rotateY(Math.PI); espalda.translate(0, .05, -.158); const poli = espalda;
     const movilG = mergeGeometries([part(new THREE.BoxGeometry(.012, .14, .07), '#15161a', 0, 0, 0), part(new THREE.BoxGeometry(.004, .12, .06), '#5fd0ff', -.009, 0, 0)]), movil = movilG;
@@ -102,7 +111,19 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const pistola = mergeGeometries([part(new THREE.BoxGeometry(.034, .2, .045), hierro, 0, -.06, .012), part(new THREE.BoxGeometry(.03, .045, .105), '#2a2c31', 0, .012, -.05), part(new THREE.BoxGeometry(.012, .02, .012), '#8a8f96', 0, -.15, .04)]);
     const escopeta = mergeGeometries([part(new THREE.BoxGeometry(.03, .62, .03), hierro, .012, -.27, .03), part(new THREE.BoxGeometry(.03, .62, .03), hierro, -.018, -.27, .03), part(new THREE.BoxGeometry(.05, .22, .05), madera, 0, -.16, -.005), part(new THREE.BoxGeometry(.045, .3, .075), madera, 0, .2, -.015), part(new THREE.BoxGeometry(.03, .04, .09), madera, 0, .01, -.05)]);
     const cigarro = mergeGeometries([part(new THREE.BoxGeometry(.009, .075, .009), '#f4f1ea', 0, -.035, 0), part(new THREE.BoxGeometry(.011, .012, .011), '#ff6a1f', 0, -.078, 0)]);
-    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, cigarro, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = false; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); }
+    // peinados y barbas para barberia (bajo numero de triangulos, sin shaders extra)
+    const domeH = (sy = .86, r = .106, y = .04) => { const d = new THREE.SphereGeometry(r, 8, 5, 0, TAU, 0, Math.PI * .48); d.scale(.96, sy, 1.08); d.translate(0, y, -.004); return d; };
+    const pelo_rapado = part(domeH(.78, .103, .042), W, 0, 0, 0);
+    const pelo_degradado = mergeGeometries([part(domeH(.86, .106, .046), W, 0, 0, 0), part(new THREE.BoxGeometry(.16, .055, .16), W, 0, .09, .01)]);
+    const pelo_pompadour = mergeGeometries([part(domeH(.85, .106, .042), W, 0, 0, 0), part(new THREE.BoxGeometry(.13, .08, .15), W, 0, .125, .045, -.28)]);
+    const pelo_largo = mergeGeometries([part(domeH(.88, .109, .04), W, 0, 0, 0), part(new THREE.BoxGeometry(.19, .24, .08), W, 0, -.04, -.078), part(new THREE.BoxGeometry(.045, .21, .09), W, -.09, -.035, -.02), part(new THREE.BoxGeometry(.045, .21, .09), W, .09, -.035, -.02)]);
+    const pelo_rizado = mergeGeometries([part(new THREE.IcosahedronGeometry(.078, 0), W, 0, .105, 0), part(new THREE.IcosahedronGeometry(.065, 0), W, -.068, .085, .01), part(new THREE.IcosahedronGeometry(.065, 0), W, .068, .085, .01), part(new THREE.IcosahedronGeometry(.068, 0), W, 0, .08, -.065)]);
+    const pelo_trenzados = mergeGeometries([part(domeH(.85, .106, .042), W, 0, 0, 0), part(new THREE.BoxGeometry(.04, .24, .04), W, -.06, -.05, -.085), part(new THREE.BoxGeometry(.04, .25, .04), W, 0, -.055, -.092), part(new THREE.BoxGeometry(.04, .24, .04), W, .06, -.05, -.085)]);
+    const pelo_mohicano = mergeGeometries([part(domeH(.68, .101, .038), W, 0, 0, 0), part(new THREE.BoxGeometry(.048, .10, .19), W, 0, .135, -.005, -.08)]);
+    const barba_corta = part(new THREE.BoxGeometry(.135, .055, .06), W, 0, -.045, .082);
+    const barba_completa = mergeGeometries([part(new THREE.BoxGeometry(.14, .09, .075), W, 0, -.062, .08), part(new THREE.BoxGeometry(.032, .085, .08), W, -.075, -.025, .035), part(new THREE.BoxGeometry(.032, .085, .08), W, .075, -.025, .035)]);
+    const barba_bigote = part(new THREE.BoxGeometry(.11, .026, .032), W, 0, -.018, .108);
+    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, cigarro, pelo_rapado, pelo_degradado, pelo_pompadour, pelo_largo, pelo_rizado, pelo_trenzados, pelo_mohicano, barba_corta, barba_completa, barba_bigote, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = false; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); }
     ['POLICIA|SALOU', 'MOSSOS|D’ESQUADRA', 'POLICIA|CAMBRILS', 'POLICIA|VILA-SECA', 'POLICIA|REUS'].forEach((txt, i) => { // letras de la espalda, sin escudos
       const c = document.createElement('canvas'); c.width = 256; c.height = 112; const g = c.getContext('2d'); g.fillStyle = ['#0c1834', '#0a1024', '#5d86b4', '#8ea61c', '#0c0d12'][i]; g.fillRect(0, 0, 256, 112); g.fillStyle = i === 3 ? '#0c1834' : '#f2f4f6'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const [l1, l2] = txt.split('|'); g.font = '900 54px system-ui,sans-serif'; g.fillText(l1, 128, 36, 244); g.font = '800 38px system-ui,sans-serif'; g.fillText(l2, 128, 84, 236); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; this.texs.push(t); this.acc['poli' + (i + 1)].material = new THREE.MeshLambertMaterial({ map: t });
@@ -150,7 +171,20 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     return A;
   }
   begin(ex = 0, ez = 0) { this.ex = ex; this.ez = ez; this.n = 0; for (const k of this.kinds) k.mesh.count = k.lo.count = 0; for (const k in this.acc) this.acc[k].count = 0; }
-  traits(look, beach) {
+  traits(look, beach, estilo = null) {
+    if (estilo) {
+      const base = this.traits(estilo.uniforme ? UNIFORME * estilo.uniforme + look : (estilo.look ?? look), beach);
+      return {
+        ...base,
+        tint: estilo.uniforme ? base.tint : (estilo.ropa || base.tint),
+        cap: estilo.gorra !== undefined ? (estilo.gorra || null) : base.cap,
+        logo: estilo.gorra ? false : base.logo,
+        bag: estilo.bolso !== undefined ? (estilo.bolso || null) : base.bag,
+        pelo: estilo.pelo && estilo.pelo !== 'natural' ? 'pelo_' + estilo.pelo : null,
+        colorPelo: estilo.colorPelo || '#4f3422',
+        barba: estilo.barba && estilo.barba !== 'ninguna' ? 'barba_' + estilo.barba : null,
+      };
+    }
     const id = look * 2 + beach; let T = this.looks.get(id); if (T) return T;
     if (look >= UNIFORME) { // agentes: 1 Salou, 2 Mossos, 3 Cambrils, 4 Vila-seca, 5 Reus (por UNIFORME); el color fuera de rango avisa al material
       const n = Math.floor(look / UNIFORME), l = this.street.filter(k => k.cap), L = l.length ? l : this.street, K = L[look % L.length];
@@ -171,8 +205,8 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     this.m3.multiplyMatrices(inst, this.m2).multiply(this.m2.makeTranslation((b === this.bi.R_Hand || b === this.bi.L_Hand ? j[0] : 0) + x, j[1] + y, j[2] + z)); m.setMatrixAt(m.count, this.m3); m.setColorAt(m.count++, _c.set(color));
   }
   // v en m/s; aim: apunta con el brazo derecho
-  add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null, movil = false, arma = '', nada = false) {
-    if (this.n >= this.max) return; const T = this.traits(look, beach ? 1 : 0), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, t = performance.now() / 1000 + T.t;
+  add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null, movil = false, arma = '', nada = false, estilo = null) {
+    if (this.n >= this.max) return; const T = this.traits(look, beach ? 1 : 0, estilo), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, t = performance.now() / 1000 + T.t;
     const monta = typeof sit === 'string';
     if (sit && !fallen) D.set(monta ? K.poses[sit] : K.sit, o);
     else {
@@ -217,6 +251,8 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const casco = sit === 'moto' || sit === 'vespa';
     if (casco) this.place('helmet', i.Head, T, M, 0, .075, .012, CAPS[look % CAPS.length]);
     else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }
+    else if (T.pelo && this.acc[T.pelo]) this.place(T.pelo, i.Head, T, M, 0, .06, 0, T.colorPelo);
+    if (T.barba && this.acc[T.barba] && !fallen) this.place(T.barba, i.Head, T, M, 0, .04, 0, T.colorPelo);
     if (T.poli && !fallen) this.place(T.poli, i.Spine2 ?? i.Spine1 ?? i.Spine, T, M, 0, 0, 0, '#ffffff');
     if ((arma === 'pistola' || arma === 'escopeta') && !fallen) this.place(arma, i.R_Hand, T, M, 0, -.075, .015, '#ffffff');
     if (arma === 'cigarro' && !fallen) this.place('cigarro', i.R_Hand, T, M, 0, -.09, .02, '#ffffff');
@@ -224,9 +260,9 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     if (T.bag && !sit) this.place('bag', i.Pelvis, T, M, 0, .06, 0, T.bag);
   }
   // dibuja un muneco fisico: cada hueso sigue a la parte del cuerpo que le toca, sin animacion
-  muneco(m, look, beach = 0) {
+  muneco(m, look, beach = 0, estilo = null, props = null) {
     if (this.n >= this.max) return;
-    const T = this.traits(look, beach ? 1 : 0), K = T.K, row = this.n++, o = row * this.B * 12, D = this.data, c = m.posicion();
+    const T = this.traits(look, beach ? 1 : 0, estilo), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, c = m.posicion();
     for (const [nombre, b] of Object.entries(this.bi)) {
       const h = this.hueso(K, nombre, b), cuerpo = (/Foot|Toe/.test(nombre) && m.cuerpos['pie' + h.parte.slice(-1)]) || m.cuerpos[h.parte], p = cuerpo.translation(), q = cuerpo.rotation();
       _q.set(q.x, q.y, q.z, q.w); _v.set(h.art[0], h.art[1], h.art[2]).applyQuaternion(_q); _v.x += p.x - c.x; _v.y += p.y - c.y; _v.z += p.z - c.z;
@@ -236,6 +272,17 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       const e = _m.elements; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) D[o + b * 12 + r * 4 + k] = e[k * 4 + r];
     }
     const mesh = K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m.makeTranslation(c.x, c.y, c.z)); mesh.setColorAt(i, _c.set(T.tint)); K.row.array[i] = row;
+    const bi = this.bi; _m.makeTranslation(c.x, c.y, c.z);
+    if (T.cap) { this.place('cap', bi.Head, T, _m, 0, .115, .018, T.cap); if (T.logo) this.place('logo', bi.Head, T, _m, 0, .115, .018, '#ffffff'); }
+    else if (T.pelo && this.acc[T.pelo]) this.place(T.pelo, bi.Head, T, _m, 0, .06, 0, T.colorPelo);
+    if (T.barba && this.acc[T.barba]) this.place(T.barba, bi.Head, T, _m, 0, .04, 0, T.colorPelo);
+    if (T.poli) this.place(T.poli, bi.Spine2 ?? bi.Spine1 ?? bi.Spine, T, _m, 0, 0, 0, '#ffffff');
+    if (T.bag) this.place('bag', bi.Pelvis, T, _m, 0, .06, 0, T.bag);
+    if (props && !props.caido) {
+      if (props.arma === 'pistola' || props.arma === 'escopeta') this.place(props.arma, bi.R_Hand, T, _m, 0, -.075, .015, '#ffffff');
+      if (props.cigarro) this.place('cigarro', bi.R_Hand, T, _m, 0, -.09, .02, '#ffffff');
+      else if (props.movil) this.place('movil', bi.Head, T, _m, -.095, .045, .02, '#ffffff');
+    }
   }
   // a que parte pertenece cada hueso, donde esta su articulacion respecto al centro de la parte y como girar su postura base
   hueso(K, nombre, b) {

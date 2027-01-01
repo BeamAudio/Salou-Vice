@@ -49,10 +49,10 @@ export class World {
         #endif`);
       s.fragmentShader = 'uniform float uUltra; uniform sampler2D oN; varying vec3 vPropW; varying float vPropY;\n' + s.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
-        if(uUltra>0.05){
+        {
           float _pg = texture2D(oN, vPropW.xz * 0.28 + vPropW.y * 0.17).r - 0.72;
-          float _contact = mix(0.70, 1.0, smoothstep(0.0, 0.42, vPropY));
-          diffuseColor.rgb *= _contact * (1.0 + _pg * 0.20);
+          float _contact = mix(0.68, 1.0, smoothstep(0.0, 0.42, vPropY));
+          diffuseColor.rgb *= _contact * (1.0 + _pg * 0.22);
         }`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
@@ -61,16 +61,16 @@ export class World {
           totalEmissiveRadiance += min(directionalLights[0].color * (pow(max(dot(normal,_h),0.),28.) * max(dot(normal,_l),0.) * 0.16 + _fr * 0.045), vec3(2.5)); }
 #endif`);
     };
-    propMat.customProgramCacheKey = () => 'prop-weather-v3';
+    propMat.customProgramCacheKey = () => 'prop-weather-v4';
     const colMat = L({ vertexColors: true, side: THREE.DoubleSide });
     colMat.onBeforeCompile = s => {
       s.uniforms.oN = { value: nt }; s.uniforms.uUltra = this.uUltra;
       s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
       s.fragmentShader = 'uniform sampler2D oN; uniform float uUltra; varying vec3 vW;\n' + s.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
-        if(uUltra>0.05 && distance(cameraPosition,vW)<48.){
+        if(distance(cameraPosition,vW)<42.){
           float g1=texture2D(oN,vW.xz/2.4+vW.y*.37).r-.74, g2=texture2D(oN,vW.zx/9.5+vW.y*.13).r-.74;
-          diffuseColor.rgb *= 1.0 + g1*.32 + g2*.22;
+          diffuseColor.rgb *= 1.0 + g1*.30 + g2*.20;
         }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if(uUltra>0.05 && distance(cameraPosition,vW)<36.){
@@ -85,14 +85,22 @@ export class World {
           totalEmissiveRadiance += min(directionalLights[0].color * pow(max(dot(normal,_h),0.),22.) * max(dot(normal,_l),0.) * 0.085, vec3(2.)); }
 #endif`);
     };
-    colMat.customProgramCacheKey = () => 'col-stone';
+    colMat.customProgramCacheKey = () => 'col-stone-v2';
     const shCv = document.createElement('canvas'); shCv.width = 64; shCv.height = 128;
     const sg = shCv.getContext('2d'), gr = sg.createRadialGradient(32, 64, 10, 32, 64, 58);
-    gr.addColorStop(0, 'rgba(6,8,14,0.72)'); gr.addColorStop(0.55, 'rgba(6,8,14,0.42)'); gr.addColorStop(1, 'rgba(6,8,14,0)');
+    gr.addColorStop(0, 'rgba(6,8,14,0.80)'); gr.addColorStop(0.55, 'rgba(6,8,14,0.48)'); gr.addColorStop(1, 'rgba(6,8,14,0)');
     sg.save(); sg.scale(0.55, 1); sg.fillStyle = gr; sg.fillRect(0, 0, 128, 128); sg.restore();
     const shTex = new THREE.CanvasTexture(shCv); shTex.colorSpace = THREE.SRGBColorSpace;
-    this.carShGeo = new THREE.PlaneGeometry(2.35, 4.9).rotateX(-Math.PI / 2);
-    this.carShGeo.translate(0, .035, 0);
+    this.carShGeo = new THREE.PlaneGeometry(2.45, 5.0).rotateX(-Math.PI / 2);
+    this.carShGeo.translate(0, .038, 0);
+    const tShCv = document.createElement('canvas'); tShCv.width = tShCv.height = 64;
+    const tg = tShCv.getContext('2d'), tgr = tg.createRadialGradient(32, 32, 4, 32, 32, 31);
+    tgr.addColorStop(0, 'rgba(8,10,16,0.48)'); tgr.addColorStop(0.55, 'rgba(8,10,16,0.28)'); tgr.addColorStop(1, 'rgba(8,10,16,0)');
+    tg.fillStyle = tgr; tg.fillRect(0, 0, 64, 64);
+    const treeShTex = new THREE.CanvasTexture(tShCv); treeShTex.colorSpace = THREE.SRGBColorSpace;
+    this.treeShGeo = new THREE.PlaneGeometry(5.6, 5.6).rotateX(-Math.PI / 2);
+    this.treeShGeo.translate(0, .055, 0);
+    this.treeShMat = new THREE.MeshBasicMaterial({ map: treeShTex, transparent: true, depthWrite: false, ...off(-3) });
     const horm = TX.hormigon(), cesp = TX.cesped();
     this.m = {
       asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', nt, off(-1), this.uUltra), rosa: pavimento('rosa', nt, off(-1), this.uUltra),
@@ -154,6 +162,8 @@ export class World {
     for (const c of this.chunks.values()) c.group.traverse(o => {
       if (o.isInstancedMesh && o.userData.treePart) {
         o.castShadow = !!o.userData.origSh && (q >= 2 || (q === 1 && !o.userData.isLeaf));
+      } else if (o.isInstancedMesh && o.userData.treeBlob) {
+        o.visible = q === 0;
       }
     });
   }
@@ -303,6 +313,11 @@ export class World {
         const r = M.nearRoad(p.x, p.z, 7, e => e.cls < 10); if (!r) continue; const q = (a, b) => [r.x + r.dx * a - r.dz * b, 0, r.z + r.dz * a + r.dx * b], hw = r.e.hw, pw = this.parkW(r.e);
         if (zona(p.x, p.z) === 'salou') { const c = [q(-1.75, -hw), q(-1.75, hw + pw), q(1.75, hw + pw), q(1.75, -hw)]; c.forEach(v => v[1] = M.H(v[0], v[2]) + .072); flat(G.pint, c, () => [ROJO]); }
         for (let o = -hw + .35; o < hw + pw - .2; o += 1) { const c = [q(-1.7, o), q(-1.7, o + .5), q(1.7, o + .5), q(1.7, o)]; c.forEach(v => v[1] = M.H(v[0], v[2]) + .085); flat(G.mark, c, v => [[v[0] / 2, v[2] / 2]]); }
+        if (r.e.cls <= 6) {
+          const stop = (s0, s1, o0, o1) => { const c = [q(s0, o0), q(s0, o1), q(s1, o1), q(s1, o0)]; c.forEach(v => v[1] = M.H(v[0], v[2]) + .086); flat(G.mark, c, v => [[v[0] / 2, v[2] / 2]]); };
+          stop(-3.3, -2.95, 0, hw - .2);
+          if (!r.e.one) stop(2.95, 3.3, -hw + .2, 0);
+        }
         if (near && r.e.cls < 8) for (const sg of [1, -1]) { const v = q(-2.1 * sg, sg * (hw + (sg > 0 ? pw : 0) + .5)); if (M.inBuilding(v[0], v[2]) < 0 && !M.insideRoad(v[0], v[2], r.e, .3)) put('paso', v[0], M.H(v[0], v[2]) + .2, v[2], Math.atan2(-r.dx * sg, -r.dz * sg)); }
       } else if (near) {
         const r = M.nearRoad(p.x, p.z, 12, e => e.cls < 10);
@@ -367,7 +382,7 @@ export class World {
       if (this.toca()) yield;
     }
     if (G.rot.length) { // rotulos con el nombre real de cada local
-      const { T, uv } = yield* TX.rotulos(G.rot, window.SV_TEX > 300 ? 72 : 52, () => this.toca()), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });
+      const { T, uv } = yield* TX.rotulos(G.rot, window.SV_TEX > 512 ? 40 : window.SV_TEX > 384 ? 32 : 24, () => this.toca()), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });
       const m = new THREE.MeshLambertMaterial({ map: T, emissive: 0xffffff, emissiveMap: T, emissiveIntensity: this.uNight.value * .75, side: THREE.FrontSide }), me = g.mesh(m); me.userData.rot = m; this.rotM.add(m); group.add(me);
     }
     const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond', 'h_platano', 'h_pino', 'h_olivo', 'h_adelfa', 'h_ficus', 'h_almez']);
@@ -386,8 +401,17 @@ export class World {
         else if (this.R <= 1) { const lo = mk(v.lo, false); if (far) far.visible = false;
           lods.push({ x: c.x, z: c.z, r, hi: lo, mid: null, lo, far, d: 45, max: t === 'bush' || t === 'adelfa' ? 180 : 1e9 }); }
         else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush' && t !== 'adelfa'); hi.visible = false; if (far) far.visible = false;
-          lods.push({ x: c.x, z: c.z, r, hi, mid: null, lo, far, d: t === 'seto' ? 60 : t === 'bush' || t === 'adelfa' ? 45 : 75, max: t === 'bush' || t === 'adelfa' ? 240 : 1e9 }); }
+          lods.push({ x: c.x, z: c.z, r, hi, mid: null, lo, far, d: t === 'seto' ? 48 : t === 'bush' || t === 'adelfa' ? 38 : 55, max: t === 'bush' || t === 'adelfa' ? 240 : 1e9 }); }
       } else { const im = manada(this.P[t], this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }
+    }
+    if (near && this.treeShGeo && this.treeShMat) {
+      const ts = [];
+      for (const t in inst) if (CON_ALCORQUE.has(t)) for (const v of inst[t]) ts.push([v[0], this.groundY(v[0], v[2]), v[2], Math.max(.65, Math.min(1.45, v[4] * .95))]);
+      if (ts.length) {
+        const shIm = new THREE.InstancedMesh(this.treeShGeo, this.treeShMat, ts.length);
+        ts.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, 0, 0); o.scale.set(v[3], 1, v[3]); o.updateMatrix(); shIm.setMatrixAt(i, o.matrix); });
+        shIm.userData.treeBlob = true; shIm.visible = (this.treeShadowQ ?? 2) === 0; shIm.computeBoundingSphere(); group.add(shIm);
+      }
     }
     if (this.toca()) yield;
     // luz de las farolas

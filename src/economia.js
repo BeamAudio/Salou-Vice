@@ -27,48 +27,100 @@ export function creaEconomia(x) {
   const { E, sim, p, M, W, panel, toast, guarda, puerta, marcaIcono, ley, hogar, hogares, portal, encargo, reparar } = x;
   const eco = E.eco || (E.eco = {});
   eco.t ??= 0; eco.mes ??= 0; eco.casas ??= []; eco.alquiler ??= { eur: 60, impagos: 0 }; eco.carnets ??= {}; eco.veh ??= {}; eco.prestamo ??= 0; eco.xp ??= {}; eco.negocios ??= []; eco.gas ??= {}; eco.sinSeguro ??= [];
+  eco.mercado ??= { ronda: 0, t: 0, indices: { 'Salou Centro': 1, 'Carles Buïgas': 1.08, 'Ponent': 1.03, 'Cap Salou': 1.15, 'Cambrils': 1.05, 'La Pineda': .98 } };
   const sitios = NEGOCIOS.map(([tipo, n, dir, px, pz]) => { const q = puerta(px, pz); return Math.hypot(q.x - px, q.z - pz) < 90 ? { ...q, tipo, n, dir } : null; }).filter(Boolean);
   for (const s of sitios) marcaIcono(s, ...ICONO[s.tipo]);
 
-  // ---- pisos: cada agencia ofrece tres portales de sus alrededores, siempre los mismos
+  const ESTADOS = [['a reformar', .82], ['bueno', 1], ['reformado', 1.16], ['lujo', 1.38]];
+  const VISTAS = [['interior', .94], ['calle', 1], ['plaza', 1.06], ['mar', 1.24]];
+  const barrioDe = (px, pz) => {
+    const lon = px / 83916.68 + 1.14, lat = 41.0765 - pz / 111132;
+    if (lon < 1.10) return 'Cambrils';
+    if (lon > 1.17) return 'La Pineda';
+    if (lon > 1.152) return 'Cap Salou';
+    if (px > 420 && pz > 350 && pz < 780) return 'Carles Buïgas';
+    return lon < 1.135 ? 'Ponent' : 'Salou Centro';
+  };
+  const indice = b => (eco.mercado.indices[b] || 1) * (x.politica?.().inmoK || 1);
+  function rotaMercado(silencio = false) {
+    const r = azar.flujo('inmo')();
+    eco.mercado.ronda = (eco.mercado.ronda || 0) + 1;
+    let mayorBarrio = '', mayorDelta = 0;
+    for (const b of Object.keys(eco.mercado.indices)) {
+      const prev = eco.mercado.indices[b];
+      const delta = (r - .46) * .12 + (azar.flujo('inmo')() - .5) * .1;
+      const next = Math.max(.76, Math.min(1.44, +(prev + delta).toFixed(3)));
+      eco.mercado.indices[b] = next;
+      if (Math.abs(next - prev) > Math.abs(mayorDelta)) { mayorDelta = next - prev; mayorBarrio = b; }
+    }
+    ofertas.clear();
+    if (!silencio && Math.abs(mayorDelta) >= .04) {
+      x.noticias?.registra(mayorDelta > 0 ? 'mercado_sube' : 'mercado_baja', { barrio: mayorBarrio, pct: Math.round(Math.abs(mayorDelta) * 100) }, { enfriar: 90 });
+    }
+  }
+
+  // ---- pisos: cada agencia ofrece inmuebles reales variados que rotan con el mercado
   const ofertas = new Map();
   function pisos(s) {
     const i = sitios.indexOf(s); if (ofertas.has(i)) return ofertas.get(i); const L = [];
-    for (let k = 0; k < 3; k++) for (let r = 25 + k * 30, t = 0; t < 40; t++) {
-      const a = (i * 2.4 + k * 2.1 + t * .7) % 6.283, q = puerta(s.x + Math.cos(a) * (r + t * 4), s.z + Math.sin(a) * (r + t * 4));
-      if (!q.pared || L.some(o => Math.hypot(o.x - q.x, o.z - q.z) < 25)) continue;
+    const ronda = eco.mercado.ronda || 0;
+    const rn = (k) => { const v = Math.sin((i + 1) * 73.1 + ronda * 19.7 + k * 41.3) * 43758.5453; return v - Math.floor(v); };
+    const TIPOS = [['Estudio', 35], ['Apartamento playa', 52], ['Piso familiar', 72], ['Ático con terraza', 105], ['Chalet adosado', 135]];
+    for (let k = 0; k < 4; k++) for (let r = 25 + k * 34, t = 0; t < 40; t++) {
+      const a = (i * 2.4 + ronda * .9 + k * 1.7 + t * .7) % 6.283, q = puerta(s.x + Math.cos(a) * (r + t * 5), s.z + Math.sin(a) * (r + t * 5));
+      if (!q.pared || L.some(o => Math.hypot(o.x - q.x, o.z - q.z) < 22)) continue;
       const b = M.inBuilding(q.pared.x + Math.sin(q.h) * .3, q.pared.z + Math.cos(q.h) * .3); if (b < 0 || M.hito.has(b)) continue;
-      const via = M.nearRoad(q.x, q.z, 30, e => !!e.name), [tipo, m2] = PISOS[k];
-      L.push({ ...q, id: s.tipo + i + ':' + k, tipoPiso: tipo, m2, calle: via ? M.names[via.e.name] : s.n, n: 'Salou' }); break;
+      const via = M.nearRoad(q.x, q.z, 30, e => !!e.name), [tipo, m2] = TIPOS[(k + ronda) % TIPOS.length];
+      const [estadoNom, estadoK] = ESTADOS[Math.floor(rn(k * 3 + 1) * ESTADOS.length)];
+      const [vistasNom, vistasK] = VISTAS[Math.floor(rn(k * 3 + 2) * (M.H(q.x, q.z) < 6 ? 4 : 3))];
+      const barrio = barrioDe(q.x, q.z);
+      const mult = +(estadoK * vistasK * indice(barrio)).toFixed(3);
+      L.push({ ...q, id: `${s.tipo}${i}:${ronda}:${k}`, tipoPiso: tipo, m2, barrio, estado: estadoNom, vistas: vistasNom, mult, calle: via ? M.names[via.e.name] : s.n, n: barrio }); break;
     }
     ofertas.set(i, L); return L;
   }
-  const precio = c => c.m2 * M2, renta = c => Math.round(c.m2 * ALQ_M2);
+  const precio = c => Math.round(c.m2 * M2 * (c.mult || indice(c.barrio || barrioDe(c.x, c.z))));
+  const renta = c => Math.round(c.m2 * ALQ_M2 * (c.mult || 1));
   function alta(c) { if (!hogares.some(h => h.id === c.id)) { const h = { ...c }; hogares.push(h); portal(h); } }
   for (const c of eco.casas) alta(c);
-  const resumen = c => ({ id: c.id, x: c.x, z: c.z, h: c.h, pared: c.pared, calle: c.calle, n: c.n, m2: c.m2, tipoPiso: c.tipoPiso });
+  const resumen = c => ({ id: c.id, x: c.x, z: c.z, h: c.h, pared: c.pared, calle: c.calle, n: c.n, m2: c.m2, tipoPiso: c.tipoPiso, barrio: c.barrio, estado: c.estado, vistas: c.vistas, mult: c.mult });
 
   function comprar(c) {
-    const entrada = Math.round(precio(c) * .3); // 20% de entrada mas un 10% de impuestos y gastos
+    const pTot = precio(c), entrada = Math.round(pTot * .3); // 20% entrada + 10% gastos
     if (E.dinero < entrada) return toast('Para la entrada y los gastos necesitas ' + entrada + ' €');
     if (E.deuda > 0) return toast('El banco no da hipotecas con deudas pendientes');
-    E.dinero -= entrada; eco.casas.push({ ...resumen(c), regimen: 'propia', hipoteca: Math.round(precio(c) * .8), impagos: 0 }); alta(c); guarda(); toast('¡Ya es tuyo! ' + c.calle);
+    E.dinero -= entrada; eco.casas.push({ ...resumen(c), regimen: 'propia', hipoteca: Math.round(pTot * .8), compraEur: pTot, impagos: 0 }); alta(c); guarda();
+    x.noticias?.registra('casa_compra', { calle: c.calle, barrio: c.barrio || 'Salou', tipoPiso: c.tipoPiso, eur: pTot }, { enfriar: 10 });
+    toast('¡Ya es tuyo! ' + c.calle);
   }
   function alquilar(c) {
     if (E.dinero < renta(c) * 2) return toast('Mes y fianza: necesitas ' + renta(c) * 2 + ' €');
     E.dinero -= renta(c) * 2; eco.casas = eco.casas.filter(o => o.regimen !== 'alquiler'); eco.casas.push({ ...resumen(c), regimen: 'alquiler', eur: renta(c), impagos: 0 }); alta(c); guarda(); toast('Alquilado: ' + c.calle + ' · ' + renta(c) + ' €/mes');
   }
   function agencia(s) {
-    panel(s.n, 'Tienes ' + E.dinero + ' € · precios del juego', [
-      ...pisos(s).map(c => { const mio = eco.casas.find(o => o.id === c.id); return [c.tipoPiso + ' ' + c.m2 + ' m² · ' + c.calle + (mio ? ' · ya es ' + (mio.regimen === 'alquiler' ? 'tu alquiler' : 'tuyo') : ''), () => mio ? gestiona(mio) : panel(c.tipoPiso + ' · ' + c.calle, c.m2 + ' m²', [
-        ['Alquilar · ' + renta(c) + ' €/mes (más fianza)', () => alquilar(c)], ['Comprar · ' + precio(c) + ' € (entrada ' + Math.round(precio(c) * .3) + ' €)', () => comprar(c)]])]; }),
+    const b = barrioDe(s.x, s.z), ix = indice(b), pct = Math.round((ix - 1) * 100);
+    const trend = pct >= 0 ? `▲ +${pct}%` : `▼ ${pct}%`;
+    const resumenBarrios = Object.entries(eco.mercado.indices).slice(0, 4).map(([k, v]) => `${k}: ${Math.round((v * (x.politica?.().inmoK || 1) - 1) * 100) >= 0 ? '+' : ''}${Math.round((v * (x.politica?.().inmoK || 1) - 1) * 100)}%`).join(' · ');
+    const ENER = ['A', 'B', 'C', 'D', 'E', 'F'];
+    panel(s.n, `Tienes ${E.dinero} € · ${b}: ${trend} · ${resumenBarrios}`, [
+      ...pisos(s).map((c, idx) => {
+        const mio = eco.casas.find(o => o.id === c.id), pr = precio(c), rt = renta(c);
+        const yld = ((rt * 12 / Math.max(1, pr)) * 100).toFixed(1), cuota = Math.round(pr * .8 / 36 + pr * .0024);
+        const ce = ENER[(idx + (c.estado === 'lujo' ? 0 : c.estado === 'reformado' ? 1 : c.estado === 'bueno' ? 2 : 4)) % ENER.length];
+        return [`${c.tipoPiso} ${c.m2} m² · Cert. ${ce} · ${c.estado}, ${c.vistas} · ${c.calle} · ${pr} € (${yld}%/año)` + (mio ? ' · ' + (mio.regimen === 'alquiler' ? 'tu alquiler' : 'tuyo') : ''), () => mio ? gestiona(mio) : panel(c.tipoPiso + ' · ' + c.calle, `${c.m2} m² · ${c.barrio} · Estado: ${c.estado} · Vistas: ${c.vistas} · Cert. ${ce} · Cuota hipoteca ~${cuota} €/mes · Rentabilidad ${yld}%/año`, [
+          ['Alquilar · ' + rt + ' €/mes (más fianza)', () => alquilar(c)], ['Comprar · ' + pr + ' € (entrada ' + Math.round(pr * .3) + ' €)', () => comprar(c)]])];
+      }),
+      ['Actualizar cartera del mercado', () => { rotaMercado(false); agencia(s); }],
+      ['Mis propiedades (' + eco.casas.length + ')', () => panel('Mis propiedades', eco.casas.length ? 'Gestiona, reforma o vende tus inmuebles' : 'Aún no tienes pisos propios', eco.casas.map(c => [`${c.tipoPiso} · ${c.calle} (${c.regimen}, ${precio(c)} €)`, () => gestiona(c)]))],
       ['Negocios en traspaso', () => negocios(s)], ['Trabajar aquí: ' + EMPLEOS.inmo[0], () => trabaja('inmo', s)]]);
   }
   function gestiona(c) {
     if (c.regimen === 'alquiler') return panel(c.calle, 'Alquiler de ' + c.eur + ' €/mes', [['Dejar el alquiler', () => { quitaCasa(c); toast('Has dejado el piso'); }]]);
-    panel(c.calle, 'Tuyo · hipoteca pendiente ' + c.hipoteca + ' €', [
+    const val = precio(c), ventaNeto = Math.round(val * .93 - c.hipoteca);
+    panel(c.calle, `Tuyo (${c.estado || 'bueno'}) · Valor actual ${val} € · Hipoteca ${c.hipoteca} €`, [
       [c.regimen === 'arrendada' ? 'Dejar de alquilarlo a otros' : 'Ponerlo en alquiler (cobras ' + Math.round(renta(c) * .9) + ' €/mes, más en verano)', () => { c.regimen = c.regimen === 'arrendada' ? 'propia' : 'arrendada'; guarda(); }],
-      ['Vender por ' + Math.round(precio(c) * .93 - c.hipoteca) + ' € netos', () => { E.dinero += Math.max(0, Math.round(precio(c) * .93 - c.hipoteca)); quitaCasa(c); toast('Vendido'); }]]);
+      c.estado !== 'lujo' && ['Reformar inmueble · ' + Math.round(c.m2 * 45) + ' € (+20% valor)', () => { const cost = Math.round(c.m2 * 45); if (E.dinero < cost) return toast('Necesitas ' + cost + ' €'); E.dinero -= cost; c.estado = c.estado === 'a reformar' ? 'bueno' : c.estado === 'bueno' ? 'reformado' : 'lujo'; c.mult = +((c.mult || 1) * 1.2).toFixed(3); guarda(); toast('Reforma completada: valor actualizado a ' + precio(c) + ' €'); }],
+      ['Vender por ' + ventaNeto + ' € netos', () => { E.dinero += Math.max(0, ventaNeto); x.noticias?.registra('casa_venta', { calle: c.calle, eur: val }, { enfriar: 10 }); quitaCasa(c); toast('Vendido por ' + val + ' €'); }]]);
   }
   function quitaCasa(c) { eco.casas.splice(eco.casas.indexOf(c), 1); const i = hogares.findIndex(h => h.id === c.id); if (i >= 0) hogares.splice(i, 1); guarda(); }
   function negocios(s) {
@@ -132,6 +184,7 @@ export function creaEconomia(x) {
   // ---- fin de mes: lo que se cobra y lo que se paga
   function liquida() {
     eco.mes++; let entra = 0, sale = 0; const avisos = [], alta_ = temporada();
+    rotaMercado(false);
     const paga = n => { n = Math.round(n); if (E.dinero >= n) { E.dinero -= n; sale += n; return true; } E.deuda += n; return false; };
     if (!eco.casas.some(c => c.regimen === 'alquiler' || c.regimen === 'propia')) { // la habitacion del principio
       if (paga(eco.alquiler.eur)) eco.alquiler.impagos = 0; else { eco.alquiler.impagos++; avisos.push('No has pagado la habitación'); }
@@ -154,12 +207,14 @@ export function creaEconomia(x) {
   const abierto = t => { const h = HORARIO[t], ahora = sim.hora ?? 12; return !h || ahora >= h[0] && ahora < h[1]; };
   let xa = p.x, za = p.z, aviso = 0;
   return {
-    sitios, eco, carnet: k => !!eco.carnets[k], temporada, liquida, pisos, comprar, alquilar, examen, trabaja,
+    sitios, eco, carnet: k => !!eco.carnets[k], temporada, liquida, pisos, comprar, alquilar, examen, trabaja, rotaMercado,
     contexto(prueba, a) { for (const s of sitios) if (Math.abs(s.x - p.x) < 5 && Math.abs(s.z - p.z) < 5) prueba(a(s), 3.8, BOTON[s.tipo], () => !abierto(s.tipo) ? toast(s.n + ' está cerrado · horario de ' + HORARIO[s.tipo].join(' a ') + ' h') : s.tipo === 'inmo' ? agencia(s) : VEHICULOS[s.tipo] ? concesionario(s) : s.tipo === 'banco' ? banco(s) : s.tipo === 'taller' ? taller(s) : gasolinera(s)); },
     // ¿puede entrar en este portal? (la habitacion se cierra con dos meses sin pagar)
     abierta(h) { if (h !== hogar || eco.alquiler.impagos < 2) return true; if (E.dinero >= eco.alquiler.eur * 2) { E.dinero -= eco.alquiler.eur * 2; eco.alquiler.impagos = 0; guarda(); toast('Has pagado los atrasos'); return true; } toast('Cerradura cambiada: debes ' + eco.alquiler.eur * 2 + ' € de atrasos'); return false; },
     paso(dt) {
       eco.t += dt; if (eco.t >= MES) { eco.t -= MES; liquida(); }
+      eco.mercado.t = (eco.mercado.t || 0) + dt;
+      if (eco.mercado.t >= 240) { eco.mercado.t = 0; rotaMercado(false); }
       // gasolina: se gasta con la distancia; sin ella el motor no tira
       const v = p.veh;
       if (p.mode === 'car' && v && v.type !== 'patin' && !v.viaje) {

@@ -55,7 +55,7 @@ export function photo(n, aniso = 8) {
   const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
   load(n).then(im => { t.image = im; t.needsUpdate = true; }); return t;
 }
-const initAniso = () => (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4;
+const initAniso = () => (typeof window !== 'undefined' && window.SV_Q === 0) ? (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 2 : 4) : 4;
 function layers(n, cols, count, S, fill, mask) {
   const data = new Uint8Array(S * S * 4 * count).fill(fill), T = new THREE.DataArrayTexture(data, S, S, count);
   T.colorSpace = THREE.SRGBColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = initAniso(); T.needsUpdate = true;
@@ -97,7 +97,7 @@ export function photoNormal(n, strength = 2.8, aniso = 4) {
   const k = n + ':' + strength; if (_normC.has(k)) return _normC.get(k);
   const t = mkNormTex(new Uint8Array([128, 128, 255, 180]), 1, aniso);
   load(n).then(im => {
-    const S = Math.min(512, im.width || 512), [, g] = cv(S);
+    const S = Math.min(256, im.width || 256), [, g] = cv(S);
     g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(im, 0, 0, S, S); g.restore();
     t.image = { data: normData(g.getImageData(0, 0, S, S).data, S, strength), width: S, height: S };
     t.needsUpdate = true;
@@ -105,7 +105,7 @@ export function photoNormal(n, strength = 2.8, aniso = 4) {
   _normC.set(k, t); return t;
 }
 export function canvasNormal(c, strength = 2.4, aniso = 4) {
-  const S = Math.min(512, c.width || 512), [, g] = cv(S);
+  const S = Math.min(256, c.width || 256), [, g] = cv(S);
   g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(c, 0, 0, S, S); g.restore();
   return mkNormTex(normData(g.getImageData(0, 0, S, S).data, S, strength), S, aniso);
 }
@@ -132,8 +132,8 @@ function normalArray(n, cols, count, S, strength = 2.8) {
   if (typeof window !== 'undefined' && window.SV_Q > 0) T.userData.load();
   return T;
 }
-export const ground = () => layers('suelo', 3, 6, Math.min(768, (window.SV_TEX || 384) * 2), 150);
-export const groundNormal = () => normalArray('suelo', 3, 6, Math.min(512, window.SV_TEX || 384), 3.5);
+export const ground = () => layers('suelo', 3, 6, Math.min(512, window.SV_TEX || 384), 150);
+export const groundNormal = () => normalArray('suelo', 3, 6, Math.min(256, window.SV_TEX || 384), 3.5);
 export function paint() {
   const [c, g] = cv(256); g.fillStyle = '#e9e7df'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1400; i++) { g.fillStyle = 'rgba(90,90,92,.4)'; g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1 + rnd() * 2); }
@@ -157,11 +157,11 @@ export function noiseTex() {
   noise(g, 256, 256, 80); const t = tex(c, 4); t.colorSpace = THREE.NoColorSpace; return t;
 }
 export function sign(text, bg = '#fbfaf4', fg = '#123b63') {
-  const [c, g] = cv(512, 112);
-  g.fillStyle = bg; g.fillRect(0, 0, 512, 112); g.strokeStyle = fg; g.lineWidth = 7; g.strokeRect(9, 9, 494, 94);
+  const [c, g] = cv(256, 56);
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 56); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(5, 5, 246, 46);
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  let s = 50; do { g.font = `600 ${s}px sans-serif`; s -= 3; } while (g.measureText(text).width > 466 && s > 16);
-  g.fillText(text, 256, 59); const t = tex(c, 4); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+  let s = 26; do { g.font = `600 ${s}px sans-serif`; s -= 2; } while (g.measureText(text).width > 232 && s > 10);
+  g.fillText(text, 128, 30); const t = tex(c, Math.min(2, initAniso())); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
 }
 
 // ---- rotulos reales: todos los de una manzana en una sola textura. [texto, letra, fondo, esquinas, normal, tipografia]
@@ -176,10 +176,16 @@ const DIB = {
   escut(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = a; g.lineWidth = w * .05; g.beginPath(); g.moveTo(w * .25, h * .15); g.lineTo(w * .75, h * .15); g.lineTo(w * .75, h * .55); g.quadraticCurveTo(w * .72, h * .8, w / 2, h * .9); g.quadraticCurveTo(w * .28, h * .8, w * .25, h * .55); g.closePath(); g.stroke(); g.fillRect(w * .46, h * .25, w * .08, h * .5); g.fillRect(w * .33, h * .38, w * .34, h * .07); },
   pendon(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.fillStyle = a; g.textAlign = 'center'; g.save(); g.translate(w * .62, h / 2); g.rotate(-Math.PI / 2); g.font = `800 ${w * .42}px sans-serif`; g.fillText('TORRE VELLA', 0, 0, h * .86); g.restore(); g.fillStyle = '#f2b632'; g.fillRect(0, h * .94, w, h * .06); },
 };
-export function* rotulos(l, px = 64, toca = () => false) {
-  const W = 1024, it = l.map((r, i) => { const [a, b, , d] = r[3], w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), k = Math.min(px * (h > 1.2 ? .7 : 1.35), 500 / w, 330 / h); return { i, w: Math.max(8, w * k | 0), h: Math.max(8, h * k | 0) }; });
-  it.sort((a, b) => b.h - a.h); let x = 0, y = 0, rh = 0; for (const t of it) { if (x + t.w + 2 > W) { x = 0; y += rh + 2; rh = 0; } t.x = x; t.y = y; x += t.w + 2; rh = Math.max(rh, t.h); }
-  const H = Math.min(4096, Math.max(16, y + rh + 1)), [c, g] = cv(W, H), uv = [];
+export function* rotulos(l, px = 40, toca = () => false) {
+  const W = 1024, H_MAX = px <= 28 ? 512 : 1024;
+  const pack = s => {
+    const it = l.map((r, i) => { const [a, b, , d] = r[3], w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), k = Math.min(px * (h > 1.2 ? .55 : 1.0), 240 / w, 96 / h) * s; return { i, w: Math.max(8, w * k | 0), h: Math.max(8, h * k | 0) }; });
+    it.sort((a, b) => b.h - a.h); let x = 0, y = 0, rh = 0; for (const t of it) { if (x + t.w + 2 > W) { x = 0; y += rh + 2; rh = 0; } t.x = x; t.y = y; x += t.w + 2; rh = Math.max(rh, t.h); }
+    return { it, H: Math.max(16, y + rh + 1) };
+  };
+  let sc = 1, pk = pack(sc);
+  for (let tries = 0; pk.H > H_MAX && tries < 4; tries++) { sc *= Math.max(.45, Math.sqrt(H_MAX / pk.H) * .94); pk = pack(sc); }
+  const it = pk.it, H = Math.min(H_MAX, pk.H), [c, g] = cv(W, H), uv = [];
   for (const t of it) {
     const [s, fg, bg, , , f] = l[t.i]; g.save(); g.beginPath(); g.rect(t.x, t.y, t.w, t.h); g.clip(); g.translate(t.x, t.y);
     if (s[0] === '§') DIB[s.slice(1)](g, t.w, t.h, fg, bg);
@@ -211,8 +217,8 @@ export const HUECOS = (() => {
   return { r, d: Array.from({ length: NL }, (_, i) => d[i] || .22) };
 })();
 // ---- fachadas: capa = 1 vano (3,2 m) x 1 planta (3 m). alfa: 255 tintable, 128 color fijo, 0 cristal
-export const facades = (S = 384) => layers('fac', 6, NL, S, 200, 'facm');
-export const facadesNormal = (S = 384) => normalArray('fac', 6, NL, Math.min(384, S), 3.4);
+export const facades = (S = 384) => layers('fac', 6, NL, Math.min(512, S), 200, 'facm');
+export const facadesNormal = (S = 384) => normalArray('fac', 6, NL, Math.min(256, S), 3.4);
 export function glow(inner = 'rgba(255,236,190,1)') {
   const [c, g] = cv(64), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, inner); gr.addColorStop(.35, 'rgba(255,205,120,.45)'); gr.addColorStop(1, 'rgba(255,190,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);

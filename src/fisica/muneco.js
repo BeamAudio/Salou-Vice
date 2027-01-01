@@ -33,13 +33,15 @@ const enX = a => ({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }), enZ =
 const haciaD = (x, y, z) => { const l = Math.hypot(x, y, z) || 1, w = 1 - y / l, qx = -z / l, qz = x / l, n = Math.hypot(qx, qz, w); return n < 1e-6 ? { x: 1, y: 0, z: 0, w: 0 } : { x: qx / n, y: 0, z: qz / n, w: w / n }; };
 const GRUPO = 0x00020001; // las partes chocan con el mundo y los coches, no entre si
 
-export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 } }) {
+export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 }, desde = null }) {
   const giro = qy(h), cuerpos = {}, uniones = [];
   for (const [n, [padre, c, medio, radio, masa, art]] of Object.entries(PARTES)) {
-    const p = suma({ x, y, z }, rota(giro, { x: c[0], y: c[1], z: c[2] }));
-    const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(giro).setLinvel(vel.x, vel.y, vel.z)
-      .setLinearDamping(.05).setAngularDamping(1.5).setCanSleep(false));
-    world.createCollider(R.ColliderDesc.capsule(medio, radio).setMass(masa).setFriction(.8).setCollisionGroups(GRUPO), b);
+    const src = desde?.cuerpos?.[n];
+    const p = src ? src.translation() : suma({ x, y, z }, rota(giro, { x: c[0], y: c[1], z: c[2] }));
+    const rq = src ? src.rotation() : giro;
+    const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(rq).setLinvel(vel.x, vel.y, vel.z)
+      .setLinearDamping(.08).setAngularDamping(1.6).setCanSleep(false));
+    world.createCollider(R.ColliderDesc.capsule(medio, radio).setMass(masa).setFriction(.82).setCollisionGroups(GRUPO), b);
     cuerpos[n] = b;
     if (!padre) continue;
     const pc = PARTES[padre][1], a1 = { x: art[0] - pc[0], y: art[1] - pc[1], z: art[2] - pc[2] }, a2 = { x: art[0] - c[0], y: art[1] - c[1], z: art[2] - c[2] };
@@ -49,7 +51,8 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     j.setContactsEnabled(false);
     uniones.push({ n, padre, bisagra: !!lim });
   }
-  let tono = .35, quieto = 0, enPie = 0, t = 0, sube = -1, muerto = false;
+  let tono = .45, quieto = 0, enPie = 0, t = 0, sube = -1, muerto = false;
+  let tropiezo = 0, intentosSube = 0, ultimoImpacto = 0, vPrev = { x: vel.x, y: vel.y, z: vel.z }, fase = 'pie';
   const pelvis = cuerpos.pelvis;
 
   // par que lleva un cuerpo hacia una orientacion (musculo: muelle y amortiguador angular)
@@ -74,29 +77,49 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     b.applyTorqueImpulse(T, true); contra.applyTorqueImpulse(por(T, -1), true);
   };
 
+  const rumboActual = () => {
+    const f = rota(cuerpos.pecho.rotation(), { x: 0, y: 0, z: 1 });
+    return Math.hypot(f.x, f.z) > .2 ? Math.atan2(f.x, f.z) : h;
+  };
+
   function paso(dt, suelo) {
     t += dt;
     const c = pelvis.translation(), v = pelvis.linvel(), rap = Math.hypot(v.x, v.y, v.z), piso = suelo(c.x, c.z, c.y);
+    const dv = Math.hypot(v.x - vPrev.x, v.y - vPrev.y, v.z - vPrev.z);
+    if (dv > 3.2 && t > .08) ultimoImpacto = Math.max(ultimoImpacto, dv);
+    vPrev = { x: v.x, y: v.y, z: v.z };
     const pecho = cuerpos.pecho.rotation(), erguido = rota(pecho, { x: 0, y: 1, z: 0 }).y;
-    quieto = rap < .7 ? quieto + dt : Math.max(0, quieto - dt * 3);
+    quieto = rap < .75 ? quieto + dt : Math.max(0, quieto - dt * 3);
+    if (tropiezo > 0) tropiezo = Math.max(0, tropiezo - dt);
     // de pie o tambaleandose intenta guardar el equilibrio; tumbado, cuando se calma se levanta por fases: se
     // recoge sobre las piernas y luego se estira
-    const enPieAhora = erguido > .65 && c.y - piso > .6 && rap < 2.8;
-    if (sube < 0 && !enPieAhora && quieto > 1.3 && !muerto) sube = 0;
-    if (sube >= 0) { sube += dt; if (rap > 3 || sube > 5 || enPieAhora && sube > 2.2) sube = -1; }
+    const enPieAhora = erguido > .62 && c.y - piso > .58 && rap < 3.2;
+    if (sube < 0 && !enPieAhora && quieto > 1.2 && !muerto) {
+      sube = 0; intentosSube++;
+      if (intentosSube >= 2) {
+        // si quedo encajado bajo un coche o bordillo, rueda ligeramente para liberarse
+        pelvis.applyImpulse({ x: Math.sin(h + intentosSube) * MASA * 1.4, y: MASA * 2.2, z: Math.cos(h + intentosSube) * MASA * 1.4 }, true);
+      }
+    }
+    if (sube >= 0) {
+      sube += dt;
+      if (rap > 3.5 || sube > 5 || (enPieAhora && sube > 2.2)) sube = -1;
+    }
     const aguanta = !muerto && (enPieAhora || sube >= 0);
-    tono += ((muerto ? .06 : aguanta ? 1 : rap > 2 ? .3 : .45) - tono) * Math.min(1, dt * (aguanta ? 1.6 : 6));
+    const metaTono = muerto ? .04 : aguanta ? (tropiezo > 0 ? .82 : 1) : rap > 2.2 ? .28 : .42;
+    tono += (metaTono - tono) * Math.min(1, dt * (aguanta ? 1.9 : 6));
+    fase = muerto ? 'muerto' : sube >= 0 ? 'levanta' : enPieAhora ? (tropiezo > 0 ? 'tropiezo' : 'pie') : rap > 1.4 ? 'caida' : 'suelo';
     // musculos: cada articulacion tiende a la postura de reposo, con rozamiento y sin pasarse de sus limites
     for (const u of uniones) {
       const hijo = cuerpos[u.n], padre = cuerpos[u.padre], qp = padre.rotation();
       // caido o de pie, cada miembro guarda algo de holgura natural en codos, rodillas y hombros
-      const reposo = u.n.startsWith('pierna') ? mulq(qp, enX(!aguanta ? .7 : .12))
-        : u.n.startsWith('ante') ? mulq(qp, enX(-.22))
-        : u.n.startsWith('brazo') ? mulq(qp, enZ(u.n.endsWith('I') ? .14 : -.14))
+      const reposo = u.n.startsWith('pierna') ? mulq(qp, enX(muerto ? .35 : !aguanta ? .82 : tropiezo > 0 ? .32 : .12))
+        : u.n.startsWith('ante') ? mulq(qp, enX(muerto ? -.18 : -.32))
+        : u.n.startsWith('brazo') ? mulq(qp, enZ(u.n.endsWith('I') ? .16 : -.16))
         : qp;
       // pasada de sus limites, la articulacion vuelve con mucha mas fuerza que la del musculo
       const L = LIMITES[u.n];
-      let meta = reposo, fuerza = (u.bisagra ? 90 : 120) * tono, freno = 9;
+      let meta = reposo, fuerza = (u.bisagra ? 92 : 122) * tono, freno = 9.5;
       if (L) {
         const v3 = aVector(mulq(conj(qp), hijo.rotation())), tope = v3.map((a, i) => Math.max(L[i][0], Math.min(L[i][1], a)));
         if (tope.some((a, i) => Math.abs(a - v3[i]) > .02)) { meta = mulq(qp, deVector(tope)); fuerza = 1200; freno = 35; }
@@ -104,19 +127,30 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
       musculo(u.n, meta, fuerza, freno, dt, padre);
     }
     if (aguanta) {
-      const f = rota(pecho, { x: 0, y: 0, z: 1 }), rumbo = Math.abs(erguido) > .3 ? Math.atan2(f.x, f.z) : h, meta = qy(rumbo);
-      const k = sube < 0 ? 1 : Math.min(1, sube / 2), q = k * k * (3 - 2 * k), falta_ = 1 - q;
-      const postura = { pelvis: 0, pecho: .75 * falta_, cabeza: .2 * falta_, musloI: -1.5 * falta_, musloD: -1.1 * falta_, piernaI: .45 * falta_, piernaD: .7 * falta_ };
-      for (const [n, a] of Object.entries(postura)) par(cuerpos[n], a ? mulq(meta, enX(a)) : meta, 30 * tono, 4, dt);
-      const falta = piso + .42 + .55 * q - c.y, F = Math.max(0, Math.min(MASA * 9.81 * 1.7, MASA * (falta * 40 - v.y * 9 + 9.81 * .85) * tono));
-      pelvis.applyImpulse({ x: -v.x * MASA * 2.5 * tono * dt, y: F * dt, z: -v.z * MASA * 2.5 * tono * dt }, true);
+      const rumbo = Math.abs(erguido) > .3 ? rumboActual() : h, meta = qy(rumbo);
+      const k = sube < 0 ? 1 : Math.min(1, sube / 1.9), q = k * k * (3 - 2 * k), falta_ = 1 - q;
+      const incT = tropiezo > 0 ? Math.min(.28, rap * .08) : 0;
+      const postura = { pelvis: 0, pecho: .78 * falta_ + incT, cabeza: .2 * falta_ + incT * .3, musloI: -1.52 * falta_ - incT * .5, musloD: -1.12 * falta_, piernaI: .48 * falta_, piernaD: .72 * falta_ };
+      for (const [n, a] of Object.entries(postura)) par(cuerpos[n], a ? mulq(meta, enX(a)) : meta, 32 * tono, 4.4, dt);
+      // pasos de recuperacion y brazos abriendo equilibrio durante un tropiezo
+      if (tropiezo > 0 && rap > .5) {
+        const d = Math.hypot(v.x, v.z) || 1, wx = v.x / d, wz = v.z / d;
+        const wMeta = haciaD(wx * .8 + Math.sin(t * 14) * .35, -.15, wz * .8 + Math.cos(t * 14) * .35);
+        musculo('brazoI', wMeta, 110, 9, dt, cuerpos.pecho);
+        musculo('brazoD', haciaD(wx * .8 - Math.sin(t * 14) * .35, -.15, wz * .8 - Math.cos(t * 14) * .35), 110, 9, dt, cuerpos.pecho);
+        const paso = Math.sin(t * 11) > 0 ? 'piernaI' : 'piernaD';
+        cuerpos[paso].applyImpulse({ x: wx * 12 * dt, y: 8 * dt, z: wz * 12 * dt }, true);
+      }
+      const falta = piso + .42 + .55 * q - c.y, F = Math.max(0, Math.min(MASA * 9.81 * 1.75, MASA * (falta * 42 - v.y * 9.2 + 9.81 * .85) * tono));
+      pelvis.applyImpulse({ x: -v.x * MASA * 2.6 * tono * dt, y: F * dt, z: -v.z * MASA * 2.6 * tono * dt }, true);
       for (const n of ['piernaI', 'piernaD']) cuerpos[n].applyImpulse({ x: 0, y: -MASA * .8 * tono * dt * q, z: 0 }, true);
-    } else if (rap > 1.2 && c.y - piso < 1.3) {
-      // protegerse: los brazos buscan el suelo por delante de la caida (solo musculo, sin empujes de la nada)
-      // y el cuello recoge la cabeza
-      const d = Math.hypot(v.x, v.z) || 1, meta = haciaD(v.x / d, -.35, v.z / d);
-      for (const n of ['brazoI', 'brazoD']) musculo(n, meta, 90, 10, dt, cuerpos.pecho);
-      musculo('cabeza', mulq(cuerpos.pecho.rotation(), enX(.45)), 120, 12, dt, cuerpos.pecho);
+    } else if (!muerto && rap > 1.1 && c.y - piso < 1.5) {
+      // reflejo de proteccion: los brazos buscan el suelo por delante de la caida y el cuello recoge la cabeza
+      const d = Math.hypot(v.x, v.z) || 1, meta = haciaD(v.x / d, -.4, v.z / d);
+      for (const n of ['brazoI', 'brazoD']) musculo(n, meta, 115, 11, dt, cuerpos.pecho);
+      musculo('anteI', mulq(cuerpos.brazoI.rotation(), enX(-.9)), 75, 10, dt, cuerpos.brazoI);
+      musculo('anteD', mulq(cuerpos.brazoD.rotation(), enX(-.9)), 75, 10, dt, cuerpos.brazoD);
+      musculo('cabeza', mulq(cuerpos.pecho.rotation(), enX(.55)), 145, 13, dt, cuerpos.pecho);
     }
     // el terreno no es un colisionador: empuja cada extremo de cada capsula que se hunde, y roza contra el; asi las
     // piezas se asientan planas, ruedan y resbalan
@@ -126,18 +160,34 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
         const r = por(eje, s * medio), punta = suma(p, r), hondo = suelo(punta.x, punta.z, c.y + .5) - (punta.y - radio);
         if (hondo <= 0) continue;
         const w = suma(lin, cruz(ang, r));
-        const fy = Math.max(0, Math.min(hondo, .2) * m * 800 - w.y * m * 18 + m * 4.9), roce = Math.min(1 / Math.max(dt, 1e-3) * .2, 7);
+        const fy = Math.max(0, Math.min(hondo, .2) * m * 800 - w.y * m * 18 + m * 4.9), roce = Math.min(1 / Math.max(dt, 1e-3) * .2, 7.2);
         b.applyImpulseAtPoint({ x: -w.x * m * roce * .5 * dt, y: fy * dt, z: -w.z * m * roce * .5 * dt }, punta, true);
       }
     }
-    enPie = erguido > .9 && c.y - piso > .8 && rap < .5 && t > .6 ? enPie + dt : 0;
+    enPie = erguido > .88 && c.y - piso > .78 && rap < .55 && t > .6 && tropiezo < .2 ? enPie + dt : 0;
   }
   return {
     cuerpos, paso,
     get recuperado() { return enPie > .5; },
     get tono() { return tono; },
-    mata() { if (!muerto) { muerto = true; sube = -1; tono = .08; } },
-    golpea(nombre, impulso) { cuerpos[nombre].applyImpulse(impulso, true); tono = .15; quieto = 0; },
+    get fase() { return fase; },
+    get ultimoImpacto() { return ultimoImpacto; },
+    rumbo: rumboActual,
+    mata() { if (!muerto) { muerto = true; sube = -1; tono = .04; fase = 'muerto'; } },
+    golpea(nombre, impulso, opts = null) {
+      const b = cuerpos[nombre] || pelvis;
+      b.applyImpulse(impulso, true);
+      const mag = Math.hypot(impulso.x || 0, impulso.y || 0, impulso.z || 0);
+      if (opts?.fuerte === false || (opts?.fuerte !== true && mag < 110)) {
+        tono = Math.min(tono, .65);
+        tropiezo = Math.max(tropiezo, 1.35);
+      } else {
+        tono = .14;
+        tropiezo = 0;
+      }
+      quieto = 0;
+      ultimoImpacto = Math.max(ultimoImpacto, mag / 35);
+    },
     posicion() { return pelvis.translation(); },
     quita() { for (const b of Object.values(cuerpos)) world.removeRigidBody(b); },
   };

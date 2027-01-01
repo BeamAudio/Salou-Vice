@@ -31,7 +31,7 @@ function leafTex(kind) {
       else { g.fillStyle = `hsl(${80 + rnd() * 34},${42 + rnd() * 24}%,${li}%)`; g.beginPath(); g.ellipse(x, y, 11 + rnd() * 5, 5 + rnd() * 3, rnd() * 3.14, 0, 7); g.fill(); }
     }
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 2 : 4) : 4; return t;
 }
 // ramillete de hojas dibujado una a una: tallos, hojas con nervio y las de atras en sombra (asi la copa tiene fondo y volumen)
 function ramo(tipo) {
@@ -69,7 +69,7 @@ function ramo(tipo) {
       g.strokeStyle = `hsla(${tono - 14},${sat}%,${luz + 19}%,.65)`; g.lineWidth = 1.25; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L * .8, 0); g.stroke(); g.restore();
     }
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 2 : 4) : 4; return t;
 }
 // lamina curva con textura de hojas
 function card(w, h, x, y, z, rx, ry, rz, center, tint, bend = .22) {
@@ -97,7 +97,7 @@ function card(w, h, x, y, z, rx, ry, rz, center, tint, bend = .22) {
 // tronco y ramas: [x0,y0,z0, x1,y1,z1, r0, r1], corteza fotografica
 function limbs(l) {
   return merge(l.map(([ax, ay, az, bx, by, bz, r0, r1]) => {
-    const fina = r0 < .075, d = new THREE.Vector3(bx - ax, by - ay, bz - az), h = d.length(), g = new THREE.CylinderGeometry(r1, r0, h, fina ? 4 : r0 < .14 ? 6 : 8, fina ? 1 : 2, true), p = g.attributes.position, u = g.attributes.uv;
+    const fina = r0 < .075, d = new THREE.Vector3(bx - ax, by - ay, bz - az), h = d.length(), g = new THREE.CylinderGeometry(r1, r0, h, fina ? 4 : r0 < .14 ? 5 : 6, 1, true), p = g.attributes.position, u = g.attributes.uv;
     for (let i = 0; i < p.count; i++) { const k = 1 + .11 * Math.sin(p.getY(i) * 3.1 + Math.atan2(p.getZ(i), p.getX(i)) * 2); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); u.setXY(i, u.getX(i) * 1.5, u.getY(i) * h * .8); }
     g.computeVertexNormals(); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)));
     const q = g.attributes.position, e = new Float32Array(q.count * 3), A = new THREE.Vector3(ax, ay, az), P = new THREE.Vector3(); for (let i = 0; i < q.count; i++) { P.fromBufferAttribute(q, i).sub(A); const t = P.dot(d); e.set([ax + d.x * t, ay + d.y * t, az + d.z * t], i * 3); } g.setAttribute('eje', new THREE.BufferAttribute(e, 3)); return g;
@@ -134,7 +134,7 @@ function crece({ h, r, tuerce = .2, ramas = 5, abre = 1.5, sube = 1.6, hijas = 2
   }
   if (centro) L.push([top[0], h + sube * 1.25, top[2], masa * 1.25 * centro, masa * chata * 1.15 * centro]);
   const R = Math.max(...L.map(q => Math.hypot(q[0], q[2]) + q[3]));
-  return { hi: [[limbs(M), corteza], [fronda(L, cartas, lado), hoja]], lo: [[limbs([[0, 0, 0, ...top, r, r * .6]]), corteza], [fronda(L, 26, Math.max(1.1, R * .62), .6), hoja]] };
+  return { hi: [[limbs(M), corteza], [fronda(L, cartas, lado), hoja]], lo: [[limbs([[0, 0, 0, ...top, r, r * .6]]), corteza], [fronda(L, 16, Math.max(1.25, R * .68), .6), hoja]] };
 }
 export function vegetation(uUltra = { value: .75 }) {
   // hojas con translucidez a contraluz, viento suave y sin cross(dFdx,dFdy) degenerados que metian NaN en HalfFloat
@@ -233,17 +233,17 @@ export function vegetation(uUltra = { value: .75 }) {
     washi: dual({ h: 11, r: .16, lean: .5, n: 16, len: 1.9, wd: 1.55, lifts: [1.5, .9, .3, -.4], flare: .9, skirt: .85 }, 7),
     canaria: dual({ h: 5.2, r: .34, lean: .1, n: 24, len: 4, wd: 1.55, lifts: [1.4, 1, .6, .2, -.3], flare: .25 }, 9),
     // porte y hoja de lo que de verdad crece aqui: platano de sombra, almez, pino piñonero y carrasco, olivo, ficus y adelfa
-    tree: crece({ h: 2.5, r: .15, tuerce: .14, ramas: 5, abre: 1.15, sube: 1.15, hijas: 1, masa: .85, chata: .82, cartas: 170, lado: .62, hoja: 'h_almez', corteza: 'tbark' }),
-    arbolon: crece({ h: 3.3, r: .27, tuerce: .25, ramas: 6, abre: 2.3, sube: 2.6, hijas: 2, masa: 1.4, chata: .85, cartas: 290, lado: .95, hoja: 'h_platano', corteza: 'plbark' }),
-    pinon: crece({ h: 6.6, r: .32, tuerce: .7, ramas: 8, abre: 3.1, sube: 1.75, hijas: 2, masa: 1.45, chata: .42, centro: .9, cartas: 270, lado: 1.05, hoja: 'h_pino', corteza: 'pibark' }),
-    platan: crece({ h: 3.1, r: .18, tuerce: .1, ramas: 5, abre: 1.25, sube: 2.3, hijas: 2, masa: 1, chata: 1, cartas: 230, lado: .74, hoja: 'h_platano', corteza: 'plbark' }),
-    magnolia: crece({ h: 2, r: .12, tuerce: .06, ramas: 4, abre: .75, sube: 1.3, hijas: 1, masa: .75, chata: 1.15, cartas: 150, lado: .56, hoja: 'h_ficus', corteza: 'tbark' }),
-    ficus: crece({ h: 2.2, r: .12, tuerce: .05, ramas: 5, abre: .62, sube: .8, hijas: 1, masa: .68, chata: .9, cartas: 150, lado: .5, hoja: 'h_ficus', corteza: 'tbark' }),
-    olivo: crece({ h: 1.15, r: .24, tuerce: .35, ramas: 4, abre: .85, sube: 1.15, hijas: 2, masa: .68, chata: .8, cartas: 190, lado: .5, hoja: 'h_olivo', corteza: 'olbark' }),
-    pine: crece({ h: 4.4, r: .22, tuerce: .5, ramas: 6, abre: 1.7, sube: 1.5, hijas: 2, masa: 1, chata: .6, cartas: 210, lado: .8, hoja: 'h_pino', corteza: 'pibark' }),
-    pirodo: crece({ h: 3.4, r: .62, tuerce: .5, ramas: 11, abre: 6, sube: 2.6, hijas: 3, masa: 2.5, chata: .85, centro: 1.5, cartas: 620, lado: 1.35, hoja: 'h_pino', corteza: 'pibark' }),
-    bush: { hi: [[fronda([[0, .5, 0, .62, .46], [.42, .4, .2, .42, .34], [-.38, .42, -.24, .44, .36]], 62, .42, .5), 'h_ficus']], lo: [[fronda([[0, .5, 0, .8, .5]], 18, .8, .6), 'h_ficus']] },
-    adelfa: { hi: [[fronda([[0, .95, 0, .62, .72], [.4, .8, .25, .42, .5], [-.38, .85, -.22, .44, .55]], 84, .46, .45), 'h_adelfa']], lo: [[fronda([[0, .95, 0, .85, .85]], 20, .95, .6), 'h_adelfa']] },
+    tree: crece({ h: 2.5, r: .15, tuerce: .14, ramas: 5, abre: 1.15, sube: 1.15, hijas: 1, masa: .85, chata: .82, cartas: 92, lado: .77, hoja: 'h_almez', corteza: 'tbark' }),
+    arbolon: crece({ h: 3.3, r: .27, tuerce: .25, ramas: 6, abre: 2.3, sube: 2.6, hijas: 2, masa: 1.4, chata: .85, cartas: 148, lado: 1.18, hoja: 'h_platano', corteza: 'plbark' }),
+    pinon: crece({ h: 6.6, r: .32, tuerce: .7, ramas: 8, abre: 3.1, sube: 1.75, hijas: 2, masa: 1.45, chata: .42, centro: .9, cartas: 140, lado: 1.30, hoja: 'h_pino', corteza: 'pibark' }),
+    platan: crece({ h: 3.1, r: .18, tuerce: .1, ramas: 5, abre: 1.25, sube: 2.3, hijas: 2, masa: 1, chata: 1, cartas: 120, lado: .92, hoja: 'h_platano', corteza: 'plbark' }),
+    magnolia: crece({ h: 2, r: .12, tuerce: .06, ramas: 4, abre: .75, sube: 1.3, hijas: 1, masa: .75, chata: 1.15, cartas: 82, lado: .70, hoja: 'h_ficus', corteza: 'tbark' }),
+    ficus: crece({ h: 2.2, r: .12, tuerce: .05, ramas: 5, abre: .62, sube: .8, hijas: 1, masa: .68, chata: .9, cartas: 82, lado: .63, hoja: 'h_ficus', corteza: 'tbark' }),
+    olivo: crece({ h: 1.15, r: .24, tuerce: .35, ramas: 4, abre: .85, sube: 1.15, hijas: 2, masa: .68, chata: .8, cartas: 100, lado: .63, hoja: 'h_olivo', corteza: 'olbark' }),
+    pine: crece({ h: 4.4, r: .22, tuerce: .5, ramas: 6, abre: 1.7, sube: 1.5, hijas: 2, masa: 1, chata: .6, cartas: 108, lado: 1.0, hoja: 'h_pino', corteza: 'pibark' }),
+    pirodo: crece({ h: 3.4, r: .62, tuerce: .5, ramas: 11, abre: 6, sube: 2.6, hijas: 3, masa: 2.5, chata: .85, centro: 1.5, cartas: 300, lado: 1.65, hoja: 'h_pino', corteza: 'pibark' }),
+    bush: { hi: [[fronda([[0, .5, 0, .62, .46], [.42, .4, .2, .42, .34], [-.38, .42, -.24, .44, .36]], 32, .52, .5), 'h_ficus']], lo: [[fronda([[0, .5, 0, .8, .5]], 12, .9, .6), 'h_ficus']] },
+    adelfa: { hi: [[fronda([[0, .95, 0, .62, .72], [.4, .8, .25, .42, .5], [-.38, .85, -.22, .44, .55]], 44, .56, .45), 'h_adelfa']], lo: [[fronda([[0, .95, 0, .85, .85]], 12, 1.05, .6), 'h_adelfa']] },
     seto: { hi: [[setoG(), 'deep'], [cajaS, null]], lo: [[cajaS, null]] },
   };
   return V;

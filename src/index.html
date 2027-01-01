@@ -157,6 +157,55 @@ body.dentro #barras,body.dentro #velo,body.dentro #lugar #zone{display:none}
 /* caratula de la pantalla de carga: la vineta con el nombre ya esta dibujada en la imagen */
 #carga{background:#0c080e url(data:image/jpeg;base64,/*PORTADA*/) center/cover no-repeat;justify-content:flex-end;gap:8px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}#carga::before{content:none}#carga b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#carga p,#carga small{background:rgba(12,8,14,.82);padding:2px 12px;border-radius:999px}#carga .barra{background:#0c080ecc;border:2px solid #0c080e;height:10px}#carga .barra i{background:linear-gradient(90deg,#ff5496,#ffb048)}
 @media(orientation:portrait){#carga{background-size:auto 56%;background-position:50% 36%}}
+#bVoz{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(152px + env(safe-area-inset-top));display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:6px 13px;border-radius:999px;font:700 13px/1 system-ui,sans-serif;z-index:3;user-select:none;-webkit-user-select:none;touch-action:none}
+#bVoz svg{width:17px;height:17px;flex:0 0 auto;fill:currentColor}
+#bVoz.off{opacity:.52}
+#bVoz.on{background:#18995a;border-color:#fff;color:#fff;box-shadow:0 0 0 4px rgba(24,153,90,.42),0 0 18px rgba(72,255,160,.65);animation:vozPulso .9s ease-in-out infinite}
+body.pc #bVoz{top:auto;left:16px;bottom:206px;min-height:36px;padding:5px 12px}
+body.pc #bVoz::after{content:' · V';opacity:.72;font-weight:600}
+@keyframes vozPulso{50%{box-shadow:0 0 0 7px rgba(24,153,90,.2),0 0 22px rgba(72,255,160,.9)}}
+#charPick{display:flex;flex-direction:column;gap:6px;background:rgba(4,28,48,.66);border:1.5px solid rgba(244,230,198,.45);border-radius:14px;padding:8px 10px;font-size:13px}
+.cpRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cpRow label{min-width:66px;font-weight:700;color:var(--arena);font-size:12px}
+.cpRow button{min-height:30px;padding:2px 10px;font-size:12px;border-radius:999px;touch-action:auto}
+.cpSw{width:24px;height:24px;min-height:24px!important;padding:0!important;border-radius:50%!important;border:2px solid rgba(255,255,255,.55)!important}
+.cpSw.on{border-color:var(--grog)!important;box-shadow:0 0 0 2px #06395c,0 0 0 4px var(--grog)!important}
+#cpVal{font-weight:600;min-width:86px;text-align:center}
+#cpWrap{display:flex;gap:10px;align-items:center}
+#cpPreview{width:76px;height:96px;flex:0 0 76px;border-radius:12px;background:radial-gradient(circle at 50% 35%,#1d6b96,#082840);border:2px solid var(--arena);box-shadow:0 4px 12px #0006}
+#cpCtrls{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.cpSwMini{width:19px;height:19px;min-height:19px!important;padding:0!important;border-radius:50%!important;border:2px solid rgba(255,255,255,.55)!important}
+.cpSwMini.on{border-color:var(--grog)!important;box-shadow:0 0 0 2px #06395c,0 0 0 3.5px var(--grog)!important}
+#bVoz .vozEq{display:none;align-items:flex-end;gap:2px;height:14px}
+#bVoz.on .vozEq{display:inline-flex}
+#bVoz .vozEq i{display:block;width:3px;height:5px;border-radius:2px;background:#fff;animation:eqBar .55s ease-in-out infinite alternate}
+#bVoz .vozEq i:nth-child(2){animation-delay:.18s;height:11px}#bVoz .vozEq i:nth-child(3){animation-delay:.32s;height:7px}
+@keyframes eqBar{from{transform:scaleY(.35)}to{transform:scaleY(1.15)}}
+#diario{position:fixed;inset:0;z-index:12;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(4,20,34,.78);backdrop-filter:blur(3px)}
+#diario.hide{display:none!important}
+.dPaper{width:min(680px,100%);max-height:88vh;overflow:auto;touch-action:pan-y;background:#f5efe0;color:#1a1814;border:3px solid #2b241c;border-radius:10px;padding:14px 16px;box-shadow:0 18px 46px #000b;font-family:Georgia,'Times New Roman',serif}
+.dTop{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:4px double #1a1814;padding-bottom:8px;margin-bottom:10px;gap:10px}
+.dMast{font:900 clamp(24px,4.5vw,38px)/1 Georgia,serif;letter-spacing:.04em;color:#161310}
+.dSub{font:600 11px/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.12em;color:#6d121a;margin-top:3px}
+#dClose{min-width:36px;min-height:36px;padding:0;border-radius:50%;background:#1a1814;color:#f5efe0;border:0;font:700 22px system-ui}
+.dBars{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:9px;font-family:system-ui,sans-serif}
+.dCard{background:#ebe2cd;border:1px solid #c9bc9e;border-radius:7px;padding:7px 10px;font-size:12px}
+.dMeter{height:7px;background:#d2c6ab;border-radius:99px;overflow:hidden;margin:4px 0}
+.dMeter span{display:block;height:100%;background:#6d28d9;border-radius:99px}.dMeter.seg span{background:#15803d}
+.dOrd{background:#fff8ea;border-left:4px solid #6d121a;padding:8px 10px;border-radius:4px;font-family:system-ui,sans-serif;font-size:12.5px;margin-bottom:9px}
+.dPills{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.dPills span{background:#6d121a;color:#fff;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700}
+.dGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:10px;font:600 11px system-ui,sans-serif}
+.dGrid>div{display:flex;justify-content:space-between;background:#ebe2cd;border-radius:5px;padding:4px 7px}
+.dIdx.up{color:#15803d;font-weight:800}.dIdx.dn{color:#b91c1c;font-weight:800}
+.dLead{background:#fffdf7;border:1.5px solid #2b241c;padding:10px 12px;border-radius:6px;margin-bottom:8px}
+.dLead h3{font:800 19px/1.2 Georgia,serif;margin-top:4px;color:#111}
+.dCat{display:inline-block;color:#fff;font:800 10px/1 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;padding:3px 7px;border-radius:4px;margin-right:6px}
+.dLead small,.dItem small{font:600 11px system-ui,sans-serif;color:#57534e}
+.dList{display:flex;flex-direction:column;gap:6px}
+.dItem{border-bottom:1px solid #d5c9ad;padding-bottom:6px;font-size:13px;line-height:1.35}
+.dItem p{margin-top:3px;color:#292524}
+@media(max-width:520px){.dBars,.dGrid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body data-mode="foot">
@@ -175,6 +224,7 @@ body.dentro #barras,body.dentro #velo,body.dentro #lugar #zone{display:none}
   <div id="gps" class="hide"><span id="gpsF" aria-hidden="true">↑</span><div><div id="gpsT"></div><div id="gpsD"></div></div><button id="gpsX" aria-label="Quitar la ruta">×</button></div>
   <div id="speed"></div>
   <div id="obj" class="hide"><span id="objT" role="status"></span><button id="objX" aria-label="Cancelar">×</button></div>
+  <button id="bVoz" type="button" class="off" aria-label="Mantén pulsado para hablar por proximidad" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/></svg><span>Hablar</span><span class="vozEq" aria-hidden="true"><i></i><i></i><i></i></span></button>
 </div>
 <div id="pad">
   <button id="bAct" class="hide">Entrar</button>
@@ -189,8 +239,8 @@ body.dentro #barras,body.dentro #velo,body.dentro #lugar #zone{display:none}
 </div>
 <div id="stick"><div id="knob"></div></div>
 <div id="teclas" class="hide"></div>
-<div id="menu" class="hide"><button id="bStory" type="button">Historia</button><button id="bJobs">Trabajos</button><button id="bStuck" type="button">Desatascar</button><button id="qual">Gráficos</button><div id="gfx" hidden></div><button id="tod">Hora</button>
-<button id="clima" type="button">Tiempo: automático</button><button id="colorBtn" type="button">Color: cámara 2000</button><button id="medidorBtn" type="button">Medidor: apagado</button><div id="chat"></div><claude-share></claude-share></div>
+<div id="menu" class="hide"><button id="bStory" type="button">Historia</button><button id="bJobs">Trabajos</button><button id="bNews" type="button">Noticias (J)</button><button id="bStuck" type="button">Desatascar</button><button id="qual">Gráficos</button><div id="gfx" hidden></div><button id="tod">Hora</button>
+<button id="clima" type="button">Tiempo: automático</button><button id="colorBtn" type="button">Color: cámara 2000</button><button id="vozBtn" type="button">Voz: sí</button><button id="medidorBtn" type="button">Medidor: apagado</button><div id="chat"></div><claude-share></claude-share></div>
 <div id="panel" class="hide" role="dialog" aria-labelledby="pt"><div id="pbox"><div id="phead"><h2 id="pt"></h2><button id="pc">Cerrar</button></div><p id="ps"></p><div id="pl"></div></div></div>
 <div id="fade"></div>
 <div id="toast" role="status"></div>
@@ -200,6 +250,17 @@ body.dentro #barras,body.dentro #velo,body.dentro #lugar #zone{display:none}
     <h1>SALOU VICE</h1>
     <p id="sub">Un solo mapa continuo a tamaño real: de Salou a Cambrils, La Pineda o el aeropuerto se va por carretera, sin cortes. Ponte el móvil en horizontal.</p>
     <input id="name" maxlength="14" placeholder="Tu apodo" aria-label="Tu apodo" autocomplete="off">
+    <div id="charPick" role="group" aria-label="Tu personaje y ropa">
+      <div id="cpWrap">
+        <canvas id="cpPreview" width="152" height="192" aria-label="Vista previa de tu personaje"></canvas>
+        <div id="cpCtrls">
+          <div class="cpRow"><label>Personaje</label><button type="button" id="cpPrev" aria-label="Anterior">◀</button><span id="cpVal">Aspecto #1</span><button type="button" id="cpNext" aria-label="Siguiente">▶</button></div>
+          <div class="cpRow"><label>Ropa</label><div id="cpRopa" style="display:flex;gap:4px;flex-wrap:wrap"></div></div>
+          <div class="cpRow"><label>Pelo</label><button type="button" id="cpPeloP" aria-label="Peinado anterior">◀</button><span id="cpPeloV" style="min-width:68px;text-align:center;font-weight:600">Natural</span><button type="button" id="cpPeloN" aria-label="Peinado siguiente">▶</button><button type="button" id="cpGorra">Sin gorra</button></div>
+          <div class="cpRow"><label>Tono</label><div id="cpColorPelo" style="display:flex;gap:4px;flex-wrap:wrap"></div><button type="button" id="cpBarba">Afeitado</button></div>
+        </div>
+      </div>
+    </div>
     <p id="lbl">¿En qué punto empiezas?</p>
     <div id="spawns" role="group" aria-labelledby="lbl"></div>
     <button id="go" type="submit" disabled>Jugar</button>

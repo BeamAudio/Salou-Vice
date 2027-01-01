@@ -11,16 +11,16 @@ const azar = s => { let k = s % 2147483647 || 1; return () => (k = k * 48271 % 2
 const rgb = c => new THREE.Color(c);
 
 // ------------------------------------------------------------------ rotulos
-const rotulo = (texto, coda, w = 1024, h = 256) => lienzo(w, h, g => {
+const rotulo = (texto, coda, w = 512, h = 128) => lienzo(w, h, g => {
   g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
   g.font = `700 ${h * .6}px Georgia,"Times New Roman",serif`; const a = g.measureText(texto).width; g.font = `italic 600 ${h * .3}px Georgia,serif`; const b = coda ? g.measureText(coda).width : 0;
-  const k = Math.min(1, (w - 40) / (a + b)), x = (w - (a + b) * k) / 2, y = h * .68; g.save(); g.translate(x, y); g.scale(k, 1);
+  const k = Math.min(1, (w - 20) / (a + b)), x = (w - (a + b) * k) / 2, y = h * .68; g.save(); g.translate(x, y); g.scale(k, 1);
   g.font = `700 ${h * .6}px Georgia,"Times New Roman",serif`; g.shadowColor = '#ff3b2a'; g.shadowBlur = h * .12; g.strokeStyle = '#fff6ee'; g.lineWidth = h * .055; g.strokeText(texto, 0, 0); g.fillStyle = '#e02a1c'; g.fillText(texto, 0, 0);
   if (coda) { g.font = `italic 600 ${h * .3}px Georgia,serif`; g.shadowBlur = 0; g.strokeStyle = '#10243c'; g.lineWidth = h * .05; g.strokeText(coda, a + 6, -h * .14); g.shadowColor = '#7fd0ff'; g.shadowBlur = h * .08; g.fillStyle = '#fff'; g.fillText(coda, a + 6, -h * .14); }
   g.shadowColor = '#ff3b2a'; g.fillStyle = '#ff5a3c'; g.fillRect(0, h * .08, a * .96, h * .035); g.shadowColor = '#35c8ff'; g.fillStyle = '#35c8ff'; g.fillRect(a * .08, h * .17, a * .9 + b, h * .03); g.restore();
 });
-const rotuloRojo = (texto, w = 1024, h = 128) => lienzo(w, h, g => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${h * .5}px system-ui,sans-serif`; g.shadowColor = '#ff2a20'; g.shadowBlur = h * .18; g.fillStyle = '#ff5348'; const t = texto.split('').join(String.fromCharCode(8202)); g.fillText(t, w / 2, h / 2, w - 40); g.shadowBlur = 0; g.fillStyle = '#ffd9d2'; g.globalAlpha = .55; g.fillText(t, w / 2, h / 2, w - 40); });
-export const cartel = (texto, color) => lienzo(512, 96, g => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 46px system-ui,sans-serif'; g.shadowColor = color; g.shadowBlur = 16; g.fillStyle = color; g.fillText(texto, 256, 48, 490); g.shadowBlur = 0; g.fillStyle = '#fff'; g.globalAlpha = .7; g.fillText(texto, 256, 48, 490); });
+const rotuloRojo = (texto, w = 512, h = 64) => lienzo(w, h, g => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${h * .5}px system-ui,sans-serif`; g.shadowColor = '#ff2a20'; g.shadowBlur = h * .18; g.fillStyle = '#ff5348'; const t = texto.split('').join(String.fromCharCode(8202)); g.fillText(t, w / 2, h / 2, w - 20); g.shadowBlur = 0; g.fillStyle = '#ffd9d2'; g.globalAlpha = .55; g.fillText(t, w / 2, h / 2, w - 20); });
+export const cartel = (texto, color) => lienzo(256, 48, g => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 24px system-ui,sans-serif'; g.shadowColor = color; g.shadowBlur = 8; g.fillStyle = color; g.fillText(texto, 128, 24, 244); g.shadowBlur = 0; g.fillStyle = '#fff'; g.globalAlpha = .7; g.fillText(texto, 128, 24, 244); });
 
 // ------------------------------------------------------------------ fachada: rotulos, tiras de led, pantalla y cristal
 export function fachadaTropical(scene, M) {
@@ -30,25 +30,25 @@ export function fachadaTropical(scene, M) {
   const letras = t => luzPropia({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false });
   const azotea = letras(rotulo('TROPICAL', 'Salou'));
   pon(T, Plano(7.2, 1.8), azotea, 0, 15.15, .38); pon(T, Plano(7.2, 1.8), azotea, 3.98, 15.15, -6.35, Math.PI / 2);
-  const fusion = lienzo(1024, 128, g => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 66px "Century Gothic",system-ui,sans-serif'; g.fillStyle = '#2a1b12'; g.fillRect(150, 18, 724, 92); g.fillStyle = '#f4efe4'; g.fillText('TROPICAL  FUSION', 512, 66, 690); });
+  const fusion = lienzo(512, 64, g => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 34px "Century Gothic",system-ui,sans-serif'; g.fillStyle = '#2a1b12'; g.fillRect(75, 9, 362, 46); g.fillStyle = '#f4efe4'; g.fillText('TROPICAL  FUSION', 256, 33, 345); });
   pon(A, Plano(8, 1.0), letras(fusion), 3.6, 4.95, .22);
   const led = luzPropia({ color: '#fff2dc' }), tiras = [];
   for (let p = 0; p < 4; p++) { const y = 3.5 + p * 3.583 + .19; tiras.push(pon(T, Box(7.4, .05, .04), led, 0, y, .26), pon(T, Box(.04, .05, 12.7), led, 3.91, y, -6.35)); }
   tiras.push(pon(A, Box(18.2, .05, .04), led, 0, 4.68, .22));
   // pantalla gigante, animada
-  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 192; const g = cv.getContext('2d'), tv = new THREE.CanvasTexture(cv); tv.colorSpace = THREE.SRGBColorSpace;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const g = cv.getContext('2d'), tv = new THREE.CanvasTexture(cv); tv.colorSpace = THREE.SRGBColorSpace; tv.generateMipmaps = false; tv.minFilter = THREE.LinearFilter;
   pon(T, Box(6.1, 3.0, .2), lambert({ color: '#121214' }), .2, 5.3, .5); pon(T, Plano(5.6, 2.55), luzPropia({ map: tv, color: '#e8e8e8' }), .2, 5.34, .61);
   let ultima = -1;
   const pinta = t => {
-    const f = t * 3 | 0; if (f === ultima) return; ultima = f; const tono = (f * 3) % 360;
-    const c = g.createLinearGradient(0, 0, 0, 192); c.addColorStop(0, `hsl(${tono},85%,45%)`); c.addColorStop(1, `hsl(${(tono + 70) % 360},80%,16%)`); g.fillStyle = c; g.fillRect(0, 0, 384, 192);
-    for (let i = 0; i < 6; i++) { g.strokeStyle = `hsla(${(tono + i * 40) % 360},95%,80%,.5)`; g.lineWidth = 7; g.beginPath(); g.moveTo(30 + i * 66, -10); g.lineTo(30 + i * 66 + Math.sin(f * .4 + i) * 120, 190); g.stroke(); }
-    g.fillStyle = '#140a18'; for (let i = 0; i < 22; i++) { const x = i * 18 + Math.sin(i * 7) * 6, y = 150 + Math.sin(f * 1.3 + i * 2) * 8; g.beginPath(); g.arc(x, y, 10, 0, 7); g.fill(); g.fillRect(x - 13, y + 8, 26, 60); if (i % 3 === 0) g.fillRect(x + 8, y - 30, 6, 40); }
-    g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '700 48px Georgia,serif'; g.fillText('TROPICAL', 192, 70, 360); g.font = '600 19px system-ui,sans-serif'; g.fillText((f >> 3) % 2 ? 'MAIN ROOM · HOUSE · SKY GARDEN' : 'TONIGHT · SALOU', 192, 102, 370); tv.needsUpdate = true;
+    const f = t * 2 | 0; if (f === ultima) return; ultima = f; const tono = (f * 4) % 360;
+    const c = g.createLinearGradient(0, 0, 0, 128); c.addColorStop(0, `hsl(${tono},85%,45%)`); c.addColorStop(1, `hsl(${(tono + 70) % 360},80%,16%)`); g.fillStyle = c; g.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 6; i++) { g.strokeStyle = `hsla(${(tono + i * 40) % 360},95%,80%,.5)`; g.lineWidth = 5; g.beginPath(); g.moveTo(20 + i * 44, -6); g.lineTo(20 + i * 44 + Math.sin(f * .5 + i) * 80, 128); g.stroke(); }
+    g.fillStyle = '#140a18'; for (let i = 0; i < 18; i++) { const x = i * 15 + Math.sin(i * 7) * 4, y = 100 + Math.sin(f * 1.4 + i * 2) * 5; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.fillRect(x - 9, y + 6, 18, 40); if (i % 3 === 0) g.fillRect(x + 5, y - 20, 4, 28); }
+    g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '700 32px Georgia,serif'; g.fillText('TROPICAL', 128, 48, 240); g.font = '600 13px system-ui,sans-serif'; g.fillText((f >> 3) % 2 ? 'MAIN ROOM · HOUSE · SKY GARDEN' : 'TONIGHT · SALOU', 128, 68, 246); tv.needsUpdate = true;
   };
   pinta(0);
   // caja de cristal
-  const cristal = new THREE.MeshPhongMaterial({ color: '#9fc8d8', transparent: true, opacity: .2, specular: '#ffffff', shininess: 120, depthWrite: false, side: THREE.DoubleSide });
+  const cristal = new THREE.MeshLambertMaterial({ color: '#9fc8d8', transparent: true, opacity: .24, depthWrite: false, side: THREE.DoubleSide });
   pon(T, Box(1.9, 2.86, 1.1), cristal, -2.47, 12.16, .57);
   const luzCaja = pon(T, Box(1.8, .05, .9), luzPropia({ color: '#ff3fae' }), -2.47, 13.55, .57);
   const y0 = T.position.y, ry = T.rotation.y, local = (x, z) => [TROPICAL_TORRE.o[0] + TROPICAL_TORRE.F[1] * x + TROPICAL_TORRE.F[0] * z, TROPICAL_TORRE.o[1] - TROPICAL_TORRE.F[0] * x + TROPICAL_TORRE.F[1] * z];

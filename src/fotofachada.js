@@ -15,7 +15,21 @@ export const FOTOS = [{
 export function aristasFoto() { const m = new Map(); for (const [i, k] of MUROS) { if (!m.has(i)) m.set(i, new Set()); m.get(i).add(k); } return m; }
 
 const material = tex => new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: .12, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const carga = url => { const t = new THREE.TextureLoader().load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+const carga = (url, maxDim) => {
+  const q = typeof window !== 'undefined' ? (window.SV_Q ?? 2) : 2;
+  const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  const lim = maxDim ?? (q === 0 && touch ? 512 : 1024);
+  const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = q === 0 ? (touch ? 2 : 4) : 4;
+  const im = new Image(); im.onload = () => {
+    if (im.width > lim || im.height > lim) {
+      const k = lim / Math.max(im.width, im.height), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); t.image = c;
+    } else t.image = im;
+    t.needsUpdate = true;
+  };
+  im.src = url; return t;
+};
 
 // muros con foto proyectada: mismas cotas que usa el correlador (suelo del primer vertice -1 m, mas la altura medida)
 function proyectadas(scene, M, W) {
@@ -32,6 +46,7 @@ function proyectadas(scene, M, W) {
     for (const [p, yy, u, v] of [[a, y0, u0, v0], [b, y0, u1, v0], [b, y1, u1, v1], [a, y0, u0, v0], [b, y1, u1, v1], [a, y1, u0, v1]]) { g.pos.push(p[0] + nx * .06, yy, p[1] + nz * .06); g.nor.push(nx, 0, nz); g.uv.push(u, v); }
   }
   G.forEach((d, h) => {
+    if (!d.pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
     scene.add(new THREE.Mesh(g, material(carga(HOJAS[h]))));
@@ -41,7 +56,7 @@ function proyectadas(scene, M, W) {
 export function fotofachadas(scene, M, W) {
   proyectadas(scene, M, W);
   for (const f of FOTOS) {
-    const tex = new THREE.TextureLoader().load(f.img); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const tex = carga(f.img, typeof window !== 'undefined' && window.SV_Q === 0 ? 512 : 1024); tex.wrapS = THREE.RepeatWrapping;
     const B = M.bld, pos = [], uv = [], nor = [], dx = -f.F[1], dz = f.F[0];
     for (const i of f.b) {
       const o = B.off[i], n = B.off[i + 1] - o, top = M.bTop(i), P = [];

@@ -166,6 +166,7 @@ export function creaCiudadLejana(scene, M, U) {
   }
   return {
     mallas,
+    mat,
     // cerca: los trozos con detalle que ya estan cargados; radio en trozos
     paso(cx, cz, radio, cerca, aire, low = false) {
       // la de lejos solo se quita cuando la de cerca ya se ve: recien construida llega vacia y sube a trozos

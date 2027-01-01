@@ -10,21 +10,31 @@ export class Piezas {
   static Esfera = THREE.SphereGeometry;
   constructor() { this.L = []; }
   caja(w, h, d, c, x, y, z, ry = 0, rx = 0, rz = 0) { this.L.push(partCaja(w, h, d, c, x, y, z, rx, ry, rz)); return this; }
-  cil(r, h, c, x, y, z, n = 12, r2 = r, rx = 0, rz = 0) { this.L.push(part(Cil(r, h, n, r2), c, x, y, z, rx, 0, rz)); return this; }
+  cil(r, h, c, x, y, z, n = 8, r2 = r, rx = 0, rz = 0) { this.L.push(part(Cil(r, h, n, r2), c, x, y, z, rx, 0, rz)); return this; }
   geo(g, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { this.L.push(part(g, c, x, y, z, rx, ry, rz)); return this; }
   // barra entre dos puntos
   barra(a, b, r, c, n = 6) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length(); if (L < .01) return this; const g = Cil(r, L, n); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); this.L.push(part(g, c, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)); return this; }
   junta() { const g = mergeGeometries(this.L); for (const q of this.L) q.dispose(); this.L = []; return g; }
   malla(sombra = true) { const m = new THREE.Mesh(this.junta(), mate()); m.castShadow = sombra; m.receiveShadow = true; return m; }
 }
+const _rotCache = new Map();
 // rotulo: panel con texto, para carteles y marquesinas
-export function rotulo(texto, { w, h, fondo = '#14233c', color = '#fff', fuente = '800', luz = false, borde }) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = Math.max(48, Math.round(512 * h / w)); const g = c.getContext('2d');
-  g.fillStyle = fondo; g.fillRect(0, 0, c.width, c.height); if (borde) { g.strokeStyle = borde; g.lineWidth = 10; g.strokeRect(5, 5, c.width - 10, c.height - 10); }
-  const l = texto.split('\n'); g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${fuente} ${c.height / l.length * .68}px system-ui,sans-serif`;
-  l.forEach((t, i) => g.fillText(t, 256, c.height * (i + .54) / l.length, 480));
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return new THREE.Mesh(Plano(w, h), luz ? new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, toneMapped: false }) : new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
+export function rotulo(texto, { w, h, fondo = '#14233c', color = '#fff', fuente = '800', luz = false, borde, shared = false }) {
+  const key = shared ? `${texto}|${fondo}|${color}|${fuente}|${luz ? 1 : 0}|${borde || ''}` : null;
+  let mat = key ? _rotCache.get(key) : null;
+  if (!mat) {
+    const cw = Math.min(256, Math.max(96, Math.round(w * 48))), ch = Math.max(32, Math.round(cw * h / w));
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch; const g = c.getContext('2d');
+    g.fillStyle = fondo; g.fillRect(0, 0, cw, ch); if (borde) { g.strokeStyle = borde; g.lineWidth = Math.max(3, Math.round(cw * 10 / 512)); g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, cw - g.lineWidth, ch - g.lineWidth); }
+    const l = texto.split('\n'); g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${fuente} ${ch / l.length * .68}px system-ui,sans-serif`;
+    l.forEach((t, i) => g.fillText(t, cw / 2, ch * (i + .54) / l.length, cw * .93));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1;
+    mat = luz ? new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, toneMapped: false }) : new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide });
+    if (key) _rotCache.set(key, mat);
+  }
+  const mesh = new THREE.Mesh(Plano(w, h), mat);
+  if (key) mesh.userData.shared = true;
+  return mesh;
 }
 // recorrido cerrado por puntos [x, z]: muestras cada "paso" metros con tangente, normal y curvatura
 export function recorrido(P, paso = 2, suave = .5) {

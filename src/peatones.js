@@ -3,12 +3,16 @@ import { azar } from './core/semilla.js';
 // no se atraviesan unos a otros, huyen de los disparos y se apartan de un coche que se les echa encima.
 import { stride } from './people.js';
 import { angDiff } from './angulo.js';
+import { rolDe } from './mente.js';
 
 const rnd = () => azar.flujo('peatones')();
 // clase de grupo: cuantos acompañantes y cuanto corren
 const GRUPOS = [[.46, 0, 1], [.66, 1, .85], [.8, 2, 1], [.92, 3, .8], [1, 4, .9]];
+const VEL_ROL = { deportista: 2.85, trabajador: 1.55, turista: 1.05, nocturno: 1.25, residente: 1.28 };
 
 export function acompanantes(sim, lider, hueco) {
+  const rol = rolDe(lider.look);
+  if (rol === 'deportista') { lider.grupo = 0; return; }
   const r = rnd(), [, n, ritmo] = GRUPOS.find(g => r < g[0]);
   lider.v *= ritmo; lider.grupo = 0;
   for (let i = 0; i < Math.min(n, hueco); i++) {
@@ -25,95 +29,231 @@ export function panico(sim, x, z, radio = 45) {
 }
 
 function anda(c, dt, h, v, M) {
-  c.h += angDiff(h, c.h) * Math.min(1, dt * 7);
-  const nx = c.x + Math.sin(c.h) * v * dt, nz = c.z + Math.cos(c.h) * v * dt;
+  const giroMax = c.susto > 0 ? 9.5 : 5.2;
+  c.h += angDiff(h, c.h) * Math.min(1, dt * giroMax);
+  // inercia humana: acelera y frena con suavidad en lugar de cambiar de velocidad en seco
+  const accel = c.susto > 0 ? 7.5 : 3.2;
+  const targetV = Math.max(0, v * (0.65 + 0.35 * Math.max(0, Math.cos(angDiff(h, c.h)))));
+  c.curV = (c.curV ?? targetV) + Math.max(-accel * dt * 1.4, Math.min(accel * dt, targetV - (c.curV ?? targetV)));
+  const vv = c.curV;
+  const nx = c.x + Math.sin(c.h) * vv * dt, nz = c.z + Math.cos(c.h) * vv * dt;
   const px = c.x, pz = c.z;
-  c.x = nx; c.z = nz; c.phase += v * dt * stride(v); c.av = v;
+  c.x = nx; c.z = nz; c.phase += vv * dt * stride(Math.max(.35, vv)); c.av = vv;
   if (M.collide(c, .32)) {
-    // deslizamiento suave evitando quedar clavado en esquinas
     const alt = c.susto > 0 ? c.huye : h;
-    const tx = px + Math.cos(alt) * v * dt * .6, tz = pz - Math.sin(alt) * v * dt * .6;
+    const tx = px + Math.cos(alt) * vv * dt * .65, tz = pz - Math.sin(alt) * vv * dt * .65;
     if (M.inBuilding(tx, tz) < 0) { c.x = tx; c.z = tz; }
     c.huye += ((c.look || 0) % 2 ? 1 : -1) * 1.35 * Math.min(1, dt * 6);
   }
 }
 
 // ¿puede empezar a cruzar al llegar al final de su tramo?
-function puedeCruzar(sim, c, n, t) {
+function puedeCruzar(sim, c, n, t, impaciente = false) {
   const red = sim.red, calles = red.rodados(n); if (calles.length < 2 || calles.length < 3 && c.e.cls < 9) return true;
   const col = red.color(c.e, n, t);
-  if (col !== null) return col === 0; // con semaforo: se cruza cuando el trafico paralelo tiene verde
-  for (const o of sim.traffic) if (o.v > 1.2 && Math.abs(o.x - c.x) < 16 && Math.abs(o.z - c.z) < 16 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > 0) return false;
-  return true;
+  if (col !== null && col === 0) return true;
+  const margen = impaciente ? 11 : 18;
+  let libre = true;
+  for (const o of sim.traffic) if (o.v > 1.2 && Math.abs(o.x - c.x) < margen && Math.abs(o.z - c.z) < margen && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > 0) { libre = false; break; }
+  if (col !== null) return impaciente && libre; // si tiene poca paciencia y no viene nadie cerca, cruza igual
+  return libre;
 }
 
 export function pasoPeatones(sim, dt, t) {
   const M = sim.M, p = sim.p, presentes = new Set(sim.peds);
+  const hora = sim.hora ?? 12;
+  const ritmoHora = hora >= 7 && hora < 12 ? 1.12 : hora >= 13 && hora < 17 ? .88 : hora >= 21 || hora < 4 ? .95 : 1.0;
+
+  // rejilla espacial O(N) reutilizada tanto para esquivar peatones/caidos como para evitar solapes y girar al charlar
+  const grid = new Map(), caidos = [], CS = 1.6;
+  const keyC = (ix, iz) => ((ix + 8192) << 14) ^ (iz + 8192);
+  for (let i = 0; i < sim.peds.length; i++) {
+    const a = sim.peds[i];
+    if (a.down) { caidos.push(a); continue; }
+    if (a.beach || a.cola || a.fijo || a.sit) continue;
+    const ck = keyC(Math.floor(a.x / CS), Math.floor(a.z / CS));
+    let b = grid.get(ck); if (!b) grid.set(ck, b = []); b.push(a);
+  }
+
+  // vector de esquiva social anticipatoria (pasa por la derecha, rodea caidos, deja paso a otros peatones y al jugador)
+  const esquiva = (c, dirH) => {
+    let sx = 0, sz = 0;
+    const fx = Math.sin(dirH), fz = Math.cos(dirH);
+    const ix = Math.floor(c.x / CS), iz = Math.floor(c.z / CS);
+    for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+      const buck = grid.get(keyC(ix + ox, iz + oz));
+      if (!buck) continue;
+      for (const b of buck) {
+        if (b === c) continue;
+        const dx = b.x - c.x, dz = b.z - c.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 5.76 || d2 < 1e-4) continue; // > 2.4 m
+        const d = Math.sqrt(d2), fwd = dx * fx + dz * fz;
+        if (fwd < -.15) continue;
+        const lat = dx * fz - dz * fx;
+        if (Math.abs(lat) < .98) {
+          // paso lateral educado (preferencia a la derecha si va casi de frente)
+          const lado = Math.abs(lat) < .08 ? 1 : -Math.sign(lat);
+          const peso = (1 - d / 2.4) * .72;
+          sx += fz * lado * peso; sz -= fx * lado * peso;
+        }
+      }
+    }
+    // rodea a quien este caido en el suelo en lugar de pisarlo
+    for (let i = 0; i < caidos.length; i++) {
+      const b = caidos[i], dx = b.x - c.x, dz = b.z - c.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 9 || d2 < 1e-4) continue;
+      const d = Math.sqrt(d2), lado = (dx * fz - dz * fx) >= 0 ? -1 : 1, peso = (1 - d / 3) * 1.1;
+      sx += fz * lado * peso; sz -= fx * lado * peso;
+      if (d < 2.8 && !c.susto) c.miraA = Math.atan2(dx, dz);
+    }
+    if (p.mode === 'foot') {
+      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+      if (d > .1 && d < 2.3) {
+        const fwd = dx * fx + dz * fz;
+        if (fwd > 0) {
+          const lat = dx * fz - dz * fx;
+          if (Math.abs(lat) < 1.05) {
+            const lado = lat >= 0 ? -1 : 1, peso = (1 - d / 2.3) * .8;
+            sx += fz * lado * peso; sz -= fx * lado * peso;
+          }
+        }
+      }
+    }
+    return [sx, sz];
+  };
+
   for (const c of sim.peds) {
-    if (c.down) { c.gone += dt; continue; }
-    if (c.fijo || c.quieto > 0) { if (!c.susto) continue; }
-    c.av = 0;
+    if (c.down) { c.gone += dt; c.av = 0; c.gesto = 0; continue; }
+    if (c.cojeaT > 0) { c.cojeaT -= dt; if (c.cojeaT <= 0) c.cojea = 0; else c.cojea = Math.min(1, c.cojeaT / 14); }
+    const rol = c.mente?.rol || rolDe(c.look);
+    const limpK = c.cojea > 0 ? (1 - c.cojea * .42) : 1;
+    c.gesto = 0;
+
+    if (c.fijo || c.quieto > 0) {
+      if (c.quieto > 0 && !c.susto) {
+        c.quieto -= dt;
+        c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 6);
+        c.av = c.curV;
+        if (c.mente?.confronta || c.mente?.enfado > .35) c.gesto = .85;
+        if (c.miraA !== undefined && c.miraA !== null) c.h += angDiff(c.miraA, c.h) * Math.min(1, dt * 4);
+      }
+      if (!c.susto) continue;
+    }
     if (c.susto > 0) { // huida: corriendo, esquivando fachadas y buscando calles abiertas
-      anda(c, dt, c.huye, 4.4, M);
-      if ((c.susto -= dt) <= 0) { const r = M.nearRoad(c.x, c.z, 30, e => e.cls >= 3 && e.cls !== 10); if (r) { Object.assign(c, { ped: true, e: r.e, dir: rnd() < .5 ? 1 : -1, side: c.side || 1, v: 1.2 + rnd() * .5, sigue: null }); c.s = c.dir > 0 ? r.s : r.e.len - r.s; } else c.gone = 6; }
+      const [ex, ez] = esquiva(c, c.huye);
+      const tx = Math.sin(c.huye) + ex * .6, tz = Math.cos(c.huye) + ez * .6;
+      c.miraA = null;
+      anda(c, dt, Math.atan2(tx, tz), (c.delito === 'hurto' ? 4.9 : 4.4) * limpK, M);
+      if ((c.susto -= dt) <= 0) { const r = M.nearRoad(c.x, c.z, 30, e => e.cls >= 3 && e.cls !== 10); if (r) { Object.assign(c, { ped: true, e: r.e, dir: rnd() < .5 ? 1 : -1, side: c.side || 1, v: VEL_ROL[rol] * (.85 + rnd() * .3), sigue: null }); c.s = c.dir > 0 ? r.s : r.e.len - r.s; } else c.gone = 6; }
       continue;
     }
     // un coche rapido encima: paso atras lateral hacia la acera
-    if ((c.ped || c.sigue) && !c.salto) for (const o of sim.traffic) if (o.v > 3.5 && Math.abs(o.x - c.x) < 4.2 && Math.abs(o.z - c.z) < 4.2) { const fx = Math.sin(o.h), fz = Math.cos(o.h), f = (c.x - o.x) * fx + (c.z - o.z) * fz, l = (c.x - o.x) * fz - (c.z - o.z) * fx; if (f > 0 && f < 4.2 && Math.abs(l) < 1.45) { c.salto = .36; c.saltoH = Math.atan2(fz * Math.sign(l || 1), -fx * Math.sign(l || 1)); } }
-    if (c.salto > 0) { c.salto -= dt; c.x += Math.sin(c.saltoH) * 3.1 * dt; c.z += Math.cos(c.saltoH) * 3.1 * dt; if (c.salto <= 0) c.salto = 0; continue; }
+    if ((c.ped || c.sigue) && !c.salto) for (const o of sim.traffic) if (o.v > 3.5 && Math.abs(o.x - c.x) < 4.8 && Math.abs(o.z - c.z) < 4.8) { const fx = Math.sin(o.h), fz = Math.cos(o.h), f = (c.x - o.x) * fx + (c.z - o.z) * fz, l = (c.x - o.x) * fz - (c.z - o.z) * fx; if (f > 0 && f < 4.8 && Math.abs(l) < 1.55) { c.salto = .36; c.saltoH = Math.atan2(fz * Math.sign(l || 1), -fx * Math.sign(l || 1)); c.miraA = Math.atan2(o.x - c.x, o.z - c.z); } }
+    if (c.salto > 0) { c.salto -= dt; c.x += Math.sin(c.saltoH) * 3.4 * dt; c.z += Math.cos(c.saltoH) * 3.4 * dt; c.av = 2.6; if (c.salto <= 0) c.salto = 0; continue; }
     if (c.sigue) {
       const L = c.sigue;
       if (!presentes.has(L) || L.down || L.susto > 0) {
-        const r = M.nearRoad(c.x, c.z, 30, e => e.cls >= 3 && e.cls !== 10); c.sigue = null; if (r) { Object.assign(c, { ped: true, e: r.e, dir: L.dir || 1, side: L.side || 1, v: 1.2 }); c.s = c.dir > 0 ? r.s : r.e.len - r.s; } else c.gone = 6; continue;
+        const r = M.nearRoad(c.x, c.z, 30, e => e.cls >= 3 && e.cls !== 10); c.sigue = null; if (r) { Object.assign(c, { ped: true, e: r.e, dir: L.dir || 1, side: L.side || 1, v: VEL_ROL[rol] }); c.s = c.dir > 0 ? r.s : r.e.len - r.s; } else c.gone = 6; continue;
       }
       let gx, gz, mira;
       if (L.charla > 0) {
-        const a = L.h + Math.PI * (c.atras * 1.7 + c.lat), cx = L.x + Math.sin(L.h) * .7, cz = L.z + Math.cos(L.h) * .7; gx = cx + Math.sin(a) * .82; gz = cz + Math.cos(a) * .82; mira = Math.atan2(cx - c.x, cz - c.z);
-      } else { gx = L.x - Math.sin(L.h) * c.atras + Math.cos(L.h) * c.lat; gz = L.z - Math.cos(L.h) * c.atras - Math.sin(L.h) * c.lat; mira = L.h; }
+        const a = L.h + Math.PI * (c.atras * 1.7 + c.lat), cx = L.x + Math.sin(L.h) * .7, cz = L.z + Math.cos(L.h) * .7; gx = cx + Math.sin(a) * .85; gz = cz + Math.cos(a) * .85; mira = Math.atan2(cx - c.x, cz - c.z);
+        c.miraA = mira;
+        if (Math.sin(t * .9 + c.look) > .1) c.gesto = .55;
+      } else { gx = L.x - Math.sin(L.h) * c.atras + Math.cos(L.h) * c.lat; gz = L.z - Math.cos(L.h) * c.atras - Math.sin(L.h) * c.lat; mira = L.h; c.miraA = null; }
       const d = Math.hypot(gx - c.x, gz - c.z);
-      if (d > 30) { c.x = gx; c.z = gz; } else if (d > .22) { const v = Math.min(2.4, d * 1.65); anda(c, dt, Math.atan2(gx - c.x, gz - c.z), v, M); } else c.h += angDiff(mira, c.h) * Math.min(1, dt * 4);
+      if (d > 30) { c.x = gx; c.z = gz; }
+      else if (d > .22) { const v = Math.min(2.8, d * 1.65) * limpK; anda(c, dt, Math.atan2(gx - c.x, gz - c.z), v, M); }
+      else { c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 8); c.av = c.curV; c.h += angDiff(mira, c.h) * Math.min(1, dt * 4); }
       continue;
     }
     if (c.baja !== undefined || !c.ped) continue;
-    // paradas naturales: charlar en grupo o mirar un escaparate
-    if (c.charla > 0) { c.charla -= dt; continue; }
-    if ((c.ganas = (c.ganas ?? 20 + rnd() * 60) - dt) < 0) { c.ganas = 30 + rnd() * 90; c.charla = c.grupo ? 6 + rnd() * 14 : 2.5 + rnd() * 4.5; continue; }
+    // velocidad propia por arquetipo (deportistas corren de forma realista)
+    if (!c.vBaseRol) { c.vBaseRol = 1; c.v = rol === 'deportista' ? 2.65 + rnd() * .65 : VEL_ROL[rol] * (.82 + rnd() * .34); }
+    // paradas naturales: charlar cara a cara en grupo con gestos, mirar escaparates o hacer fotos/usar movil
+    if (c.charla > 0) {
+      c.charla -= dt;
+      c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 7);
+      c.av = c.curV;
+      if (c.conAmigo) c.gesto = Math.sin(t * .85 + c.look) > -.15 ? .6 : .15;
+      if (c.miraA !== undefined && c.miraA !== null) c.h += angDiff(c.miraA, c.h) * Math.min(1, dt * 4);
+      continue;
+    }
+    if (rol !== 'deportista' && (c.ganas = (c.ganas ?? 18 + rnd() * 55) - dt) < 0) {
+      c.ganas = rol === 'turista' ? 20 + rnd() * 45 : 32 + rnd() * 82;
+      c.charla = c.grupo ? 7 + rnd() * 13 : rol === 'turista' ? 3.5 + rnd() * 5.5 : 2.5 + rnd() * 4.5;
+      const buck = grid.get(keyC(Math.floor(c.x / CS), Math.floor(c.z / CS))) || [];
+      const amigo = buck.find(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 2.1);
+      if (amigo) {
+        c.conAmigo = true;
+        c.miraA = Math.atan2(amigo.x - c.x, amigo.z - c.z);
+        if (rnd() < .58) { amigo.charla = Math.max(amigo.charla || 0, c.charla * .75); amigo.conAmigo = true; amigo.miraA = Math.atan2(c.x - amigo.x, c.z - amigo.z); }
+      } else {
+        c.conAmigo = false;
+        c.miraA = c.h + (c.side || 1) * Math.PI * .48; // escaparate lateral
+        if (rnd() < (rol === 'turista' ? .42 : rol === 'trabajador' ? .35 : .22)) c.llama = 3 + rnd() * 4.5;
+      }
+      continue;
+    }
     const n = c.dir > 0 ? c.e.b : c.e.a, queda = c.e.len - c.s;
     const hayQueCruzar = c.pasos?.length ? c.pasos[0].cruza : true;
-    if (queda < 1.2 && !c.paso && hayQueCruzar) {
-      if (puedeCruzar(sim, c, n, t) || (c.aguarda = (c.aguarda || 0) + dt) > 45) { c.paso = true; c.aguarda = 0; }
+    const impaciente = (c.mente?.t?.paciencia ?? .5) < .28 && rol !== 'turista';
+    if (queda < 1.3 && !c.paso && hayQueCruzar) {
+      if (puedeCruzar(sim, c, n, t, impaciente) || (c.aguarda = (c.aguarda || 0) + dt) > 36) { c.paso = true; c.aguarda = 0; c.miraA = null; }
       else {
-        // esperando en el bordillo: mira hacia el paso de peatones
         const g0 = sim.target(c);
+        c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 8);
+        c.av = c.curV;
         c.h += angDiff(Math.atan2(g0.x - c.x, g0.z - c.z), c.h) * Math.min(1, dt * 5);
+        // mira a izquierda y derecha buscando hueco en el trafico
+        c.miraA = c.h + Math.sin(t * 2.1 + c.look) * .8;
         continue;
       }
     }
-    let g = sim.target(c);
-    const lejos = Math.hypot(g.x - c.x, g.z - c.z);
-    if (lejos > 1.6 && lejos < 30) { anda(c, dt, Math.atan2(g.x - c.x, g.z - c.z), c.v, M); continue; }
-    c.s += c.v * dt; c.phase += c.v * dt * stride(c.v); c.av = c.v;
-    if (c.s > c.e.len) { sim.next(c); c.paso = false; }
-    g = sim.target(c); const k = Math.min(1, dt * 3);
-    if (Math.hypot(g.x - c.x, g.z - c.z) > 1.6) continue;
-    c.x += (g.x - c.x) * k; c.z += (g.z - c.z) * k; c.h += angDiff(g.h, c.h) * Math.min(1, dt * 5);
-  }
-  // separacion espacial O(N) con rejilla hash de 1.2 m (en vez de doble bucle O(N^2))
-  const grid = new Map(), pushK = Math.min(.5, dt * 6);
-  const cell = (x, z) => ((Math.floor(x / 1.2) + 8192) << 14) ^ (Math.floor(z / 1.2) + 8192);
-  for (let i = 0; i < sim.peds.length; i++) {
-    const a = sim.peds[i]; if (a.down || a.beach || a.cola || a.fijo || a.sit) continue;
-    const cx = Math.floor(a.x / 1.2) + 8192, cz = Math.floor(a.z / 1.2) + 8192;
-    for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
-      const bucket = grid.get(((cx + ox) << 14) ^ (cz + oz));
-      if (!bucket) continue;
-      for (const b of bucket) {
-        const dx = b.x - a.x, dz = b.z - a.z;
-        if (Math.abs(dx) > .6 || Math.abs(dz) > .6) continue;
-        const d = Math.hypot(dx, dz) || .01;
-        if (d < .56) { const e = (.56 - d) * pushK / d; a.x -= dx * e; a.z -= dz * e; b.x += dx * e; b.z += dz * e; }
+    // si ya va cruzando la calzada y viene un coche, aligera el paso
+    let prisaCruce = 1;
+    if (c.paso) {
+      for (const o of sim.traffic) {
+        if (o.v > 2 && Math.abs(o.x - c.x) < 12 && Math.abs(o.z - c.z) < 12) { prisaCruce = 1.55; c.miraA = Math.atan2(o.x - c.x, o.z - c.z); break; }
       }
     }
-    const ck = cell(a.x, a.z); let b = grid.get(ck); if (!b) grid.set(ck, b = []); b.push(a);
+    let g = sim.target(c);
+    const vObj = c.v * (rol === 'deportista' ? 1 : ritmoHora) * prisaCruce * limpK;
+    const lejos = Math.hypot(g.x - c.x, g.z - c.z);
+    if (lejos > 1.6 && lejos < 30) {
+      const baseH = Math.atan2(g.x - c.x, g.z - c.z);
+      const [ex, ez] = esquiva(c, baseH);
+      anda(c, dt, Math.atan2(Math.sin(baseH) + ex, Math.cos(baseH) + ez), vObj, M);
+      continue;
+    }
+    const baseH = g.h;
+    const [ex, ez] = esquiva(c, baseH);
+    const accel = 3.2;
+    c.curV = (c.curV ?? vObj) + Math.max(-accel * dt * 1.4, Math.min(accel * dt, vObj - (c.curV ?? vObj)));
+    c.s += c.curV * dt; c.phase += c.curV * dt * stride(Math.max(.35, c.curV)); c.av = c.curV;
+    if (c.s > c.e.len) { sim.next(c); c.paso = false; }
+    g = sim.target(c); const k = Math.min(1, dt * 3.4);
+    if (Math.hypot(g.x - c.x, g.z - c.z) > 1.6) continue;
+    c.x += (g.x - c.x) * k + ex * dt * .85; c.z += (g.z - c.z) * k + ez * dt * .85;
+    c.h += angDiff(Math.atan2(Math.sin(g.h) + ex * .5, Math.cos(g.h) + ez * .5), c.h) * Math.min(1, dt * 5);
+  }
+  // separacion fisica final para que nadie se solape en multitudes densas
+  const pushK = Math.min(.5, dt * 6);
+  for (let i = 0; i < sim.peds.length; i++) {
+    const a = sim.peds[i]; if (a.down || a.beach || a.cola || a.fijo || a.sit) continue;
+    const ix = Math.floor(a.x / CS), iz = Math.floor(a.z / CS);
+    for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+      const buck = grid.get(keyC(ix + ox, iz + oz));
+      if (!buck) continue;
+      for (const b of buck) {
+        if (b === a) continue;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        if (Math.abs(dx) > .62 || Math.abs(dz) > .62) continue;
+        const d = Math.hypot(dx, dz) || .01;
+        if (d < .58) { const e = (.58 - d) * pushK / d; a.x -= dx * e; a.z -= dz * e; b.x += dx * e; b.z += dz * e; }
+      }
+    }
   }
 }

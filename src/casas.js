@@ -157,6 +157,19 @@ export function casa(W, G, i, near, put) {
     const low = W.R <= 1, hiTrim = near && !low;
     if ((st === 3 || st === 0 || st === 7) && len > 3 && mat < 2) for (let q = 0, s = 0; q <= bays; q++) { if (q < bays && gl[q] !== 1 && gl[q] !== 7 && gl[q] !== 29 && gl[q] !== 3 && gl[q] < 14) continue; if (q * bw - s * bw > .5) bx(s * bw, q * bw, base - .1, base + .5, 0, .035, st === 3 ? PIED : mul(tint, .78), 0); s = q + 1; }
     if (hiTrim && nf > 1 && len > 3.5 && st < 5) { bx(0, len, base + fh - .07, base + fh + .03, 0, .085, CAP, 0); if (nf >= 3) bx(0, len, roofY - .14, roofY, 0, .16, CAP, 0); for (let f = 3; f < Math.min(nf, 7); f += 2) bx(0, len, base + f * fh - .05, base + f * fh + .02, 0, .06, CAP, 0); }
+    if (near && nf >= 2 && len > 5.5 && st < 4 && hash(ow * 2.7 + k * 3.1) < .68) { // bajante pluvial en la esquina
+      const sx = hash(i + k) < .5 ? .14 : len - .14, pipe = mat === 1 ? col('#3b3937') : mul(tint, .56);
+      bx(sx - .045, sx + .045, lo - .1, roofY - .08, 0, .095, pipe, 1);
+      for (let fy = base + 2.2; fy < roofY - .5; fy += 2.8) bx(sx - .065, sx + .065, fy, fy + .06, .01, .11, col('#2b2d30'), 0);
+    }
+    if (hiTrim && old && st === 3 && nf >= 2 && len > 4.5 && mat < 2) { // sillares de esquina en el casco antiguo
+      const qCol = mul(PIED, .94);
+      for (let qy = base + .3; qy < roofY - .4; qy += .72) {
+        const wq = ((qy / .72 | 0) % 2) ? .36 : .22;
+        bx(-.02, wq, qy, qy + .34, 0, .055, qCol, 0);
+        bx(len - wq, len + .02, qy, qy + .34, 0, .055, qCol, 0);
+      }
+    }
     if (hiTrim) for (let q = 0; q < bays; q++) if (gl[q] === 2) bx(q * bw + .14, (q + 1) * bw - .14, gy[q] + .83 * (gt[q] - gy[q]), gy[q] + .95 * (gt[q] - gy[q]), 0, .17, GRIS);
     const rail = (s0, s1, y, d, k_ = rk) => {
       const P = (s, dd, yy, u, v) => G.rail.v(a.x + ux * s + nx * dd, yy, a.y + uz * s + nz * dd, nx, .3, nz, [u, v]), u = s1 - s0, v0 = (k_ + .02) / 3, v1 = (k_ + .98) / 3;
@@ -175,7 +188,12 @@ export function casa(W, G, i, near, put) {
         const u0 = (q + x / 3.2) * bw - .06, u1 = (q + (x + w) / 3.2) * bw + .06;
         bx(u0, u1, base + (f + .26) * fh, base + (f + .295) * fh, 0, .12, CAP);
         bx(u0 + .02, u1 - .02, base + (f + .85) * fh, base + (f + .885) * fh, 0, .09, CAP);
-        if (hash(i * 4.3 + f * 7.1 + q * 2.9 + x) < .24) { bx(u0 + .12, u1 - .12, base + (f + .295) * fh, base + (f + .44) * fh, .01, .17, col('#8d4932')); bx(u0 + .15, u1 - .15, base + (f + .44) * fh, base + (f + .56) * fh, .02, .16, col('#2e6b34')); }
+        const hW = hash(i * 4.3 + f * 7.1 + q * 2.9 + x);
+        if (hW < .24) { bx(u0 + .12, u1 - .12, base + (f + .295) * fh, base + (f + .44) * fh, .01, .17, col('#8d4932')); bx(u0 + .15, u1 - .15, base + (f + .44) * fh, base + (f + .56) * fh, .02, .16, col('#2e6b34')); }
+        else if (hW > .84 && u1 + .65 < (q + 1) * bw) { // unidad exterior de aire acondicionado (split tipico)
+          bx(u1 + .08, u1 + .62, base + (f + .32) * fh, base + (f + .52) * fh, .02, .29, col('#d9d7cf'));
+          bx(u1 + .14, u1 + .36, base + (f + .35) * fh, base + (f + .49) * fh, .29, .31, col('#30353a'), 0);
+        }
       }
     }
     if (st === 1 && g3 > .6 && nf > 2) bx(0, len, base + fh - .14, base + fh, 0, .14, CAP, 0);
@@ -236,6 +254,18 @@ export function casa(W, G, i, near, put) {
   if (area < 45 && ow !== i) return;
   if (teja || incl) { if (teja && (st === 0 || st === 3)) { const q = T.cum; put('chim', q[0], q[1] - .5, q[2], q[3]); if (r < .45) put('antenna', q[0] + .8, q[1] - .3, q[2] + .4, r * 6); } return; }
   put('ac', cx + (r - .5) * 3, roofY, cz + (r2 - .5) * 3, r * 6); if (r < .5) put('antenna', cx + 1.6, roofY, cz - 1, r * 9, 1.1);
+  if (area > 120 && r > .42 && r < .86) { // lucernario de cubierta plana
+    const sx = cx + (r2 - .5) * 3.5, sz = cz + (r - .6) * 3.5;
+    if (M.inBuilding(sx, sz) === i && M.inBuilding(sx + 1.4, sz + 1.4) === i && M.inBuilding(sx - 1.4, sz - 1.4) === i) {
+      const q4 = (p0, p1, p2, p3, nx_, ny_, nz_, c_) => G.col.quad(...[p0, p1, p2, p3].map(v => G.col.v(v[0], v[1], v[2], nx_, ny_, nz_, c_)));
+      const fr = col('#dcd9cf'), glc = col('#4c6e80');
+      q4([sx - 1.1, roofY + .32, sz - 1.1], [sx - 1.1, roofY + .32, sz + 1.1], [sx + 1.1, roofY + .32, sz + 1.1], [sx + 1.1, roofY + .32, sz - 1.1], 0, 1, 0, glc);
+      q4([sx - 1.2, roofY, sz + 1.2], [sx + 1.2, roofY, sz + 1.2], [sx + 1.2, roofY + .36, sz + 1.2], [sx - 1.2, roofY + .36, sz + 1.2], 0, 0, 1, fr);
+      q4([sx + 1.2, roofY, sz - 1.2], [sx - 1.2, roofY, sz - 1.2], [sx - 1.2, roofY + .36, sz - 1.2], [sx + 1.2, roofY + .36, sz - 1.2], 0, 0, -1, fr);
+      q4([sx + 1.2, roofY, sz + 1.2], [sx + 1.2, roofY, sz - 1.2], [sx + 1.2, roofY + .36, sz - 1.2], [sx + 1.2, roofY + .36, sz + 1.2], 1, 0, 0, fr);
+      q4([sx - 1.2, roofY, sz - 1.2], [sx - 1.2, roofY, sz + 1.2], [sx - 1.2, roofY + .36, sz + 1.2], [sx - 1.2, roofY + .36, sz - 1.2], -1, 0, 0, fr);
+    }
+  }
   if (r2 > .72) for (let q = 0; q < 3; q++) { const px = cx - 2.4 + q * 1.7, pz = cz + 2.2; if (M.inBuilding(px, pz) === i) put('solar', px, roofY, pz, 0); }
   if (r2 < .16) put('tank', cx - 1.8, roofY, cz - 1.8, 0); if (st === 2) for (let q = 0; q < 4; q++) { const px = cx + (hash(i + q) - .5) * 14, pz = cz + (hash(i + q * 3.1) - .5) * 14; if (M.inBuilding(px, pz) === i) put('ac', px, roofY, pz, r * 6, 1.3); }
   if (nf > 3 && st < 3) { // casetón de escalera y ascensor alineado con el edificio

@@ -122,10 +122,14 @@ export function creaViajes(jg) {
     const hacia = (q, n) => { if (jg.dentro) jg.sal(); jg.gps.pon(q.x, q.z, n, jg.p); jg.toast('Marcado en el GPS: ' + n); };
     jg.panel('Trabajos', 'Tienes ' + jg.E.dinero + ' €', [
       jg.carrera ? ['Bajar del taxi', () => bajaTaxi(false)] : ['Pedir un taxi hasta el destino del mapa', pideTaxi],
-      ['Socorrista: turno en la playa', () => { let q = null; for (let r = 40; r < 1200 && !q; r += 40) for (let a = 0; a < 6.28 && !q; a += .5) { const x_ = jg.p.x + Math.cos(a) * r, z_ = jg.p.z + Math.sin(a) * r; if (jg.M.playa(x_, z_) && jg.M.H(x_, z_) > .3) q = { x: x_, z: z_, n: 'tu torre' }; } if (!q) return jg.toast('No hay playa cerca'); jg.encargo('Socorrista: vigilar la orilla', Math.round(30 * jg.eco.temporada()), q, () => {}, 20, 90); }, !!jg.curro],
+      [jg.vida?.servicio?.tipo === 'policia' ? 'Policía Local: terminar turno' : 'Policía Local: patrullar y detener infractores', () => jg.vida?.empiezaPolicia()],
+      [jg.vida?.servicio?.tipo === 'socorrista' ? 'Socorrista: terminar turno' : 'Socorrista: rescates en la playa', () => jg.vida?.empiezaSocorrista()],
       ['Taxi (súbete a un coche)', taxi, !!jg.curro],
       ['Reparto: ir a un restaurante', () => { const r = mas(jg.comer, c => Math.hypot(c.lx - jg.p.x, c.lz - jg.p.z)); hacia(jg.pu(r), r.n); }],
       ['Conducir un autobús: ir a una parada', () => { const q = mas(jg.transito.paradas, c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z)); hacia(q, 'Parada ' + q.n); }],
+      ['Ir al estanco más cercano', () => { const s = mas(jg.vida.estancos, c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z)); hacia(s, s.n); }],
+      ['Ir a la barbería más cercana', () => { const s = mas(jg.vida.barberias, c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z)); hacia(s, s.n); }],
+      ['Diario de Salou (noticias y alcalde)', () => jg.vida?.abreNoticias()],
       ['Ir a casa', () => hacia(jg.cercana(), 'Tu casa')],
       ['Cómo se juega', ayuda]]);
   }

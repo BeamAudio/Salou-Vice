@@ -30,7 +30,11 @@ export function creaJusticia(jg) {
     cargos = cargos || []; cargos.push(dato.clave || 'delito' + Math.min(3, n));
     pers.avisa({ x: dato.x, z: dato.z, h: dato.h });
     if (jg.estrellas > antes && !o.avisado) habla(jg.estrellas > 1 ? '¡Alto! ¡Policía! ¡Al suelo!' : '¡Eh, usted! Deténgase un momento.');
-    if (jg.estrellas > antes) jg.toast((o.avisado ? 'Han avisado a la policía ' : '¡La policía te busca! ') + '★'.repeat(jg.estrellas));
+    if (jg.estrellas > antes) {
+      jg.toast((o.avisado ? 'Han avisado a la policía ' : '¡La policía te busca! ') + '★'.repeat(jg.estrellas));
+      const rr = jg.M.nearRoad(jg.p.x, jg.p.z, 35, e => !!e.name);
+      jg.noticias?.registra('persecucion', { calle: rr ? jg.M.names[rr.e.name] : 'Salou' }, { silencio: true, enfriar: 90 });
+    }
   }
   const ficha = creaFicha(jg.E, jg.p, () => jg.guarda());
   const pers = creaPersecucion({ scene: jg.scene, M: jg.M, W: jg.W, sim: jg.sim, p: jg.p, gps: jg.gps, patrulla, geoVeh, toast: m => jg.toast(m), ficha, delito: (n, o) => delito(n, o), multa: () => multa(), control: () => controlTrafico() }), polis = pers.coches;

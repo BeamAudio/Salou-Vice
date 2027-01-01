@@ -36,6 +36,8 @@ import { creaTiempo, MODOS, CLIMA } from './tiempo.js';
 import { barcos } from './barcos.js';
 import { Sim, angDiff } from './sim.js';
 import { createNet } from './net.js';
+import { creaVoz } from './voz.js';
+import { ROPA, GORRAS, PELOS, COLORES_PELO, BARBAS, normalizaEstilo } from './personaje.js';
 import { stride } from './people.js';
 import { createSky, autoHour } from './sky.js';
 import { ambiente } from './sonido.js';
@@ -60,8 +62,17 @@ aplanaVia(M, CAMINOS['Maranello Grand Race']);
 aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
 { // junto a los puentes no se toca (su tablero se calcula con el terreno) ni junto a la via, que ya tiene su rasante
   const via = cercaDe(PUEBLO.tram.p.map(n => n / 10), 22), puente = new Set();
-  for (const [, ...q] of PUEBLO.puentes) for (let i = 2; i < q.length; i += 2) for (let t = 0; t <= 1; t += 8 / Math.max(8, Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]))) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) puente.add(Math.floor((q[i - 2] + (q[i] - q[i - 2]) * t) / 16 + a) + ',' + Math.floor((q[i - 1] + (q[i + 1] - q[i - 1]) * t) / 16 + b));
-  aplanaCalles(M, (x, z) => via(x, z) || puente.has(Math.floor(x / 16) + ',' + Math.floor(z / 16))); } // y la de las calles
+  for (const [, ...q] of PUEBLO.puentes) for (let i = 2; i < q.length; i += 2) {
+    const ax = q[i - 2], az = q[i - 1], bx = q[i], bz = q[i + 1], l = Math.hypot(bx - ax, bz - az) || 1;
+    for (let s = 0; s <= l; s += 4) {
+      const px = ax + (bx - ax) * s / l, pz = az + (bz - az) * s / l;
+      for (let a = Math.floor((px - 10) / 16); a <= Math.floor((px + 10) / 16); a++)
+        for (let b = Math.floor((pz - 10) / 16); b <= Math.floor((pz + 10) / 16); b++) {
+          if (Math.hypot(a * 16 - px, b * 16 - pz) <= 10) puente.add(a + ',' + b);
+        }
+    }
+  }
+  aplanaCalles(M, (x, z) => via(x, z) || puente.has(Math.round(x / 16) + ',' + Math.round(z / 16))); } // y la de las calles
 M.enVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 6);
 M.ocupado = creaOcupado();
 M.sinVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 4.2); // aqui no crece nada ni se pone mobiliario
@@ -75,6 +86,7 @@ const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668
 // Los navegadores que no dicen su memoria (iPhone, ordenadores con Firefox) se quedan con los ajustes normales.
 const RAM = navigator.deviceMemory, MINIMO = touch && RAM !== undefined && (RAM <= 2 || (navigator.hardwareConcurrency || 8) <= 4), FLOJO = touch && RAM !== undefined && RAM <= 4;
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !touch, powerPreference: 'high-performance' });
+renderer.debug.checkShaderErrors = typeof location !== 'undefined' && location.search.includes('debug=1');
 const GPU = (() => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch { return ''; } })(), MODESTA = graficaModesta(GPU);
 const porDefecto = MINIMO ? 0 : touch || MODESTA ? 1 : 2;
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.02;
@@ -110,7 +122,7 @@ const PIXELES = touch ? [.38e6, .82e6, 1.45e6, 2.2e6] : MODESTA ? [.85e6, 1.15e6
 let medioEsc = 1, lentoT = 0, rapidoT = 0;
 function ponEscala() {
   const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.78, .96, 1.2][b] : [.88, 1.1, 1.38][b]) : [1, 1.5, 2][b]);
-  const suelo = quality === 0 ? .58 : (MODESTA && quality === 1 ? .65 : 0);
+  const suelo = quality === 0 ? (touch ? .58 : .70) : (MODESTA && quality === 1 ? .65 : 0);
   const esc = quality === 1 && !MINIMO ? Math.min(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]), Math.min(devicePixelRatio, 2)) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * Math.max(suelo, resol.escala) * 50) / 50;
   renderer.setPixelRatio(esc);
   ligero = resol.paso >= 3;
@@ -139,6 +151,7 @@ function setQuality(q, manual) {
   if (touch) q = Math.min(q, 2);
   quality = q; window.SV_Q = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { store.set('sv_q2', q); resol.reinicia(); store.set('sv_esc', 0); }
   sim.bajo = q === 0; // en bajos, ningun coche ajeno con el modelo completo (40.000 triangulos cada uno)
+  for (const v of [...sim.traffic, ...sim.loose]) if (v.mesh?.userData?.blob) v.mesh.userData.blob.visible = !!sim.bajo;
   W.R = [1, 2, 3][b]; // la vida de la calle no depende de la calidad grafica, solo del tipo de aparato
   sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 130;
   sun.castShadow = q > 0;
@@ -152,9 +165,11 @@ function setQuality(q, manual) {
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion && !((touch || MODESTA) && q <= 1); post.rayos = gfx.rayos; post.sol = sunDir;
-  { const an = q === 0 ? 1 : Math.min(q > 1 ? (touch ? 4 : 16) : (touch ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
-    const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN, ...(sim.crowd?.texs || [])];
+  { const an = Math.min(q === 0 ? (MINIMO ? 2 : 4) : q > 1 ? (touch ? 4 : 16) : (touch ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
+    const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN];
     for (const t of texList) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; }
+    const anCrowd = Math.min(an, 4);
+    for (const t of (sim.crowd?.texs || [])) if (t && t.anisotropy !== anCrowd) { t.anisotropy = anCrowd; t.needsUpdate = true; }
     W.aniso = an;
   }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
@@ -241,11 +256,13 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'F3') { e.preventDefault(); med.alterna(); }
   if (e.code === 'KeyH' && !e.repeat) horn(true);
+  if (e.code === 'KeyV' && !e.repeat) voz.ponPtt(true);
+  if (e.code === 'KeyJ' && !e.repeat) juego.vida?.abreNoticias();
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 // Mayus tambien por el estado de la tecla que da el navegador: hay teclados que no mandan ShiftLeft/ShiftRight
 let mayus = false; for (const t of ['keydown', 'keyup', 'mousedown']) addEventListener(t, e => { mayus = e.shiftKey; }, true); addEventListener('blur', () => { mayus = false; });
-addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyT') armas.suelta(); if (e.code === 'KeyH') horn(false); });
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyT') armas.suelta(); if (e.code === 'KeyH') horn(false); if (e.code === 'KeyV') voz.ponPtt(false); });
 // ---- PC: raton capturado (clic en la pantalla; Esc lo suelta) y mando
 const botonLimite = document.createElement('button'); botonLimite.id = 'limite'; botonLimite.type = 'button'; botonLimite.className = 'hide'; document.body.append(botonLimite); let limiteVisto = '';
 const ponCrucero = () => { if (p.mode !== 'car' || !sim.limite) return; sim.crucero = !sim.crucero; toast(sim.crucero ? 'Crucero al límite de la vía. Frena para quitarlo' : 'Crucero quitado'); };
@@ -258,12 +275,13 @@ let raton = false, padFire = false; const padAntes = [];
 let timon = 0, zoom = 1, modoAyuda = '';
 if (!touch) document.body.classList.add('pc');
 addEventListener('wheel', e => { if (!playing || !$('panel').classList.contains('hide') || !$('menu').classList.contains('hide') || e.target !== renderer.domElement) return; zoom = Math.max(.6, Math.min(2.4, zoom * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; raton = false; }); // al cambiar de ventana no se queda una tecla pulsada
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; raton = false; voz.ponPtt(false); }); // al cambiar de ventana no se queda una tecla pulsada
 const lienzoJuego = renderer.domElement;
 // Escape cierra lo que haya abierto y, si no hay nada, abre o cierra el menu
 const abierto = id => !$(id).classList.contains('hide');
 function escape() {
   if (!playing) return;
+  const d = $('diario'); if (d && !d.classList.contains('hide')) return d.classList.add('hide');
   if (abierto('panel')) return $('pc').click();
   if (abierto('bigmap')) return toggleMap();
   $('menu').classList.toggle('hide'); if (abierto('menu')) document.exitPointerLock?.();
@@ -320,15 +338,62 @@ function bang() {
 
 // ------------------------------------------------------------------ multijugador
 const me = { sh: 0, tg: '', mc: 0, msg: 0, dn: 0, kb: '', kills: 0 };
-let net_t = 0; const net = createNet((m, aviso) => { if (aviso) return toast('Hay una versión nueva del juego: recarga la página'); $('net').textContent = m === 'solo' ? 'Sin conexión: juegas solo' : 'En línea'; $('net').classList.remove('fin'); clearTimeout(net_t); net_t = setTimeout(() => $('net').classList.add('fin'), 9000); });
+let voz = null;
+const pintaVozUI = (st = {}) => {
+  const b = $('bVoz'), bt = $('vozBtn'), act = st.activo ?? (voz ? voz.activo : store.get('sv_voz') !== '0'), on = !!st.ptt, red = st.red ?? (voz ? voz.soportaRed() : false);
+  if (b) {
+    b.classList.toggle('on', on && act && red);
+    b.classList.toggle('off', !act || !red);
+    b.setAttribute('aria-pressed', String(on && act && red));
+    const lbl = b.querySelector('span');
+    if (lbl) lbl.textContent = !act ? 'Voz off' : on ? (st.estado === 'pidiendo' ? 'Micrófono…' : 'Hablando') : 'Hablar';
+  }
+  if (bt) bt.textContent = 'Voz: ' + (act ? 'sí' : 'no');
+};
+let net_t = 0; const net = createNet((m, aviso) => { if (aviso) return toast('Hay una versión nueva del juego: recarga la página'); $('net').textContent = m === 'solo' ? 'Sin conexión: juegas solo' : 'En línea'; $('net').classList.remove('fin'); clearTimeout(net_t); net_t = setTimeout(() => $('net').classList.add('fin'), 9000); voz?.notifica(); });
+voz = creaVoz({
+  net,
+  getAc: solo => { if (!solo) audio(); return ac; },
+  p,
+  getPos: () => juego.dentro ? camera.position : p,
+  getYaw: () => camYaw,
+  getDentro: () => juego.dentro?.sala.clave || '',
+  toast,
+  alEstado: pintaVozUI,
+  activoInicial: store.get('sv_voz') !== '0',
+});
+{
+  const b = $('bVoz'), bt = $('vozBtn');
+  let pttPtr = null;
+  const suelta = () => { pttPtr = null; voz.ponPtt(false); };
+  b.addEventListener('pointerdown', e => { if (!playing) return; e.preventDefault(); e.stopPropagation(); pttPtr = e.pointerId; b.setPointerCapture?.(e.pointerId); voz.ponPtt(true); });
+  b.addEventListener('pointerup', e => { if (pttPtr === e.pointerId || pttPtr !== null) suelta(); });
+  b.addEventListener('pointercancel', suelta);
+  b.addEventListener('lostpointercapture', () => { if (pttPtr !== null) suelta(); });
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  bt.addEventListener('click', () => { const next = !voz.activo; store.set('sv_voz', next ? '1' : '0'); voz.ponActivo(next); toast(next ? 'Chat de voz activado' : 'Chat de voz silenciado'); });
+  pintaVozUI();
+}
 const remote = new Map();   // id -> {mesh, tag, ...}
+function pintaTag(c, name, hablando) {
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  g.font = '600 30px sans-serif';
+  const extra = hablando ? 30 : 0, w = Math.min(250, g.measureText(name).width + 26 + extra);
+  g.fillStyle = hablando ? 'rgba(20,120,72,.92)' : 'rgba(8,40,66,.8)';
+  g.beginPath(); g.roundRect((256 - w) / 2, 6, w, 44, 22); g.fill();
+  if (hablando) {
+    g.strokeStyle = '#7dffb3'; g.lineWidth = 3; g.stroke();
+    g.fillStyle = '#7dffb3'; g.beginPath(); g.arc((256 - w) / 2 + 20, 28, 7, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(name, 128 + extra * .42, 38, 232 - extra);
+}
 function tagSprite(name) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d');
-  g.font = '600 30px sans-serif'; const w = Math.min(250, g.measureText(name).width + 26);
-  g.fillStyle = 'rgba(8,40,66,.8)'; g.beginPath(); g.roundRect((256 - w) / 2, 6, w, 44, 22); g.fill();
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(name, 128, 38, 232);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 56;
+  pintaTag(c, name, false);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.2, .7, 1); scene.add(s); return s;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  s.scale.set(3.2, .7, 1); s.userData.canvas = c; s.userData.name = name; s.userData.talk = false;
+  scene.add(s); return s;
 }
 function dropRemote(r) { if (r.mesh) scene.remove(r.mesh); r.tag.removeFromParent(); r.tag.material.map.dispose(); r.tag.material.dispose(); }
 const clean = s => String(s ?? '').replace(/[^\p{L}\p{N} _.\-]/gu, '').slice(0, 14) || 'Jugador';
@@ -340,10 +405,11 @@ function updateRemote(dt) {
     if (!r) { remote.set(id, r = { tag: tagSprite(clean(s.n)), sh: s.sh | 0, mc: s.mc | 0, dn: s.dn | 0 }); toast(clean(s.n) + ' ha entrado'); }
     const k = Math.min(1, dt * 9), far = Math.hypot(s.x - q.x, s.z - q.z) > 60;
     q.x += (s.x - q.x) * (far ? 1 : k); q.y += ((+s.y || 0) - q.y) * (far ? 1 : k); q.z += (s.z - q.z) * (far ? 1 : k); q.h += angDiff(+s.h || 0, q.h) * k;
-    q.m = s.m | 0; q.s = Math.abs(+s.s || 0); q.hp = +s.hp; q.look = s.lk | 0; q.phase += q.s * dt * stride(q.s); q.aim = Math.max(0, (q.aim || 0) - dt); q.name = clean(s.n);
+    q.m = s.m | 0; q.s = Math.abs(+s.s || 0); q.hp = +s.hp; q.look = s.lk | 0; q.estilo = s.es && typeof s.es === 'object' ? { ...normalizaEstilo(s.es), ...(s.es.uniforme === 1 ? { uniforme: 1 } : {}) } : null; q.phase += q.s * dt * stride(q.s); q.aim = Math.max(0, (q.aim || 0) - dt); q.name = clean(s.n);
     q.dentro = String(s.in || '').slice(0, 40);
     if (q.dentro) { const ix = +s.ix || 0, iz = +s.iz || 0, d = Math.hypot(ix - (q.ix ?? ix), iz - (q.iz ?? iz)); q.ix = (q.ix ?? ix) + (ix - (q.ix ?? ix)) * k; q.iz = (q.iz ?? iz) + (iz - (q.iz ?? iz)) * k; q.ih = (q.ih || 0) + angDiff(+s.ih || 0, q.ih || 0) * k; q.iv = Math.min(3, d * 6); q.iphase = (q.iphase || 0) + q.iv * dt * stride(q.iv); q.baila = !!s.bl; q.m = 0; }
     const aqui = !!q.dentro && juego.dentro?.sala.clave === q.dentro, escena = aqui ? juego.dentro.sala.s : scene; if (r.tag.parent !== escena) escena.add(r.tag);
+    if (r.tag.userData.talk !== !!q.hablando) { r.tag.userData.talk = !!q.hablando; pintaTag(r.tag.userData.canvas, q.name, !!q.hablando); r.tag.material.map.needsUpdate = true; }
     const kind = q.m && s.vt !== 'tram' ? ['car', 'boat', 'plane'][q.m - 1] : null;
     const vt = kind === 'car' ? ([...CARTYPES, ...BIKETYPES, 'bus', 'kart'].includes(s.vt) ? s.vt : 'sedan') : kind === 'boat' ? (['lancha', 'velero', 'golondrina', 'moto'].includes(s.vt) ? s.vt : 'lancha') : 'small';
     const sig = kind ? kind + vt + s.vc : '';
@@ -368,7 +434,7 @@ let sendT = 0;
 function sendState(dt) {
   if ((sendT -= dt) > 0) return; sendT = .1;
   const n2 = v => Math.round(v * 100) / 100;
-  net.send({ pv: VERSION, n: myName, lk: p.look, m: ['foot', 'car', 'boat', 'plane'].indexOf(p.mode), vt: p.veh?.type === 'tramc' ? 'tram' : p.veh?.type || '', vc: p.veh?.color || '', x: n2(p.x), y: n2(p.y), z: n2(p.z), h: n2(p.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
+  net.send({ pv: VERSION, n: myName, lk: p.look, m: ['foot', 'car', 'boat', 'plane'].indexOf(p.mode), vt: p.veh?.type === 'tramc' ? 'tram' : p.veh?.type || '', vc: p.veh?.color || '', x: n2(p.x), y: n2(p.y), z: n2(p.z), h: n2(p.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
 }
 
 // ------------------------------------------------------------------ combate
@@ -390,12 +456,12 @@ function fire() {
   const h = best ? Math.atan2(best.x - p.x, best.z - p.z) : aim;
   p.h = h; p.aim = cuerpo ? .25 : .7;
   if (cuerpo) { // un puñetazo: tumba a quien se tiene delante, sin ruido de disparo
-    if (best && !tgt) { best.down = true; best.gone = 0; best.golpe = { x: Math.sin(h) * 3, z: Math.cos(h) * 3 }; sim.mente.pasa('golpe', best.x, best.z, true); juego.delito(1, {}); }
+    if (best && !tgt) { best.down = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 5.2, z: Math.cos(h) * 5.2, parte: 'cabeza', fuerte: true }; sim.mente.pasa('golpe', best.x, best.z, true); juego.delito(1, {}); }
     return;
   }
   me.sh++; me.tg = tgt;
   for (let i = 0; i < A.tiros; i++) { const o = A.tiros > 1 ? (i / (A.tiros - 1) - .5) * A.abre : 0; tracer(p.x, p.y + 1.35, p.z, h + o, best ? bd : A.alcance * .75); }
-  if (best && !tgt) { best.down = true; best.muerto = true; best.gone = 0; best.golpe = { x: Math.sin(h) * 4, z: Math.cos(h) * 4 }; juego.delito(2, { ruido: true }); } else juego.delito(1, { ruido: true });
+  if (best && !tgt) { best.down = true; best.muerto = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 7.5, z: Math.cos(h) * 7.5, parte: 'pecho', fuerte: true }; juego.delito(2, { ruido: true }); } else juego.delito(1, { ruido: true });
   siniestros.disparo(p.x, p.y + 1.35, p.z, h, best ? bd : A.alcance * .75);
 }
 function damage(n, by, name) {
@@ -616,6 +682,7 @@ function quadro(now) {
   T = cronometro.tiempo; // el tiempo de juego es el de la simulacion: visual y logica usan el mismo
   W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60, p.mode === 'plane' && p.y > 25); // presupuesto de milisegundos por fotograma
   const peers = updateRemote(dt);
+  voz.update(dt, peers);
   if (juego.dentro) { // dentro de casa o de una discoteca se dibuja esa sala y no la calle
     const sala = juego.pinta(dt, T, inp, peers);
     if (egain) egain.gain.value = 0; if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: true });
@@ -636,7 +703,7 @@ function quadro(now) {
   alcance(volando, fogFar);
   (tiempo ||= creaTiempo(scene, M)).paso(env, dt, ac, camera);
   scene.fog.density = 1.9 / Math.max(120, fogFar * (1 - .74 * tiempo.lluvia));
-  if (!post.enabled) renderer.toneMappingExposure = .96 + env.night * .08;
+  if (!post.enabled) renderer.toneMappingExposure = .84 + env.night * .14;
   W.imp.luz.value.setScalar((1 - .35 * tiempo.nubes) * Math.max(.14, 1 - env.night * .86));
   // fuera de ultra, las sombras se recalculan un fotograma si y otro no (y cada tres en graficas modestas/bajas)
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 || (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1;
@@ -677,6 +744,101 @@ function quadro(now) {
 // ------------------------------------------------------------------ inicio
 let myName = store.get('sv_name') || '';
 $('name').value = myName;
+{
+  const pintaPreview = (est) => {
+    const cv = $('cpPreview'); if (!cv) return;
+    const g = cv.getContext('2d'), w = cv.width, h = cv.height;
+    g.clearRect(0, 0, w, h);
+    const skins = ['#f1c7a4', '#e0ac82', '#c78c62', '#8f5b38', '#f5d5bb', '#d1996e'];
+    const skin = skins[est.look % skins.length];
+    // fondo degradado costero
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#1f6e99'); bg.addColorStop(.68, '#0c3654'); bg.addColorStop(1, '#e8c47a');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,212,102,.32)'; g.beginPath(); g.arc(w * .72, h * .24, 24, 0, Math.PI * 2); g.fill();
+    // hombros y camiseta
+    g.fillStyle = est.ropa;
+    g.beginPath(); g.moveTo(22, h); g.quadraticCurveTo(30, 126, 56, 122); g.lineTo(96, 122); g.quadraticCurveTo(122, 126, 130, h); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 3; g.stroke();
+    // cuello
+    g.fillStyle = skin; g.fillRect(64, 102, 24, 28);
+    // pelo largo / trenzas detras de la cara
+    if (est.pelo === 'largo' || est.pelo === 'trenzados') {
+      g.fillStyle = est.colorPelo;
+      g.beginPath(); g.roundRect(42, 46, 68, 92, 22); g.fill();
+    }
+    // cabeza
+    g.fillStyle = skin; g.beginPath(); g.ellipse(76, 74, 28, 34, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2; g.stroke();
+    // ojos y sonrisa
+    g.fillStyle = '#181818';
+    g.beginPath(); g.arc(65, 72, 3.2, 0, Math.PI * 2); g.arc(87, 72, 3.2, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(80,30,20,.65)'; g.lineWidth = 2.5; g.beginPath(); g.arc(76, 84, 9, .2, Math.PI - .2); g.stroke();
+    // barba / bigote
+    g.fillStyle = est.colorPelo;
+    if (est.barba === 'corta') { g.globalAlpha = .72; g.beginPath(); g.ellipse(76, 94, 21, 13, 0, 0, Math.PI); g.fill(); g.globalAlpha = 1; }
+    else if (est.barba === 'completa') { g.beginPath(); g.ellipse(76, 95, 25, 19, 0, 0, Math.PI); g.fill(); }
+    else if (est.barba === 'bigote') { g.beginPath(); g.roundRect(62, 82, 28, 6, 3); g.fill(); }
+    // gorra o peinado
+    if (est.gorra) {
+      g.fillStyle = est.gorra;
+      g.beginPath(); g.arc(76, 56, 30, Math.PI, 0); g.lineTo(108, 60); g.lineTo(44, 60); g.closePath(); g.fill();
+      g.fillRect(50, 56, 62, 8);
+    } else if (est.pelo !== 'natural') {
+      g.fillStyle = est.colorPelo;
+      if (est.pelo === 'rapado') { g.globalAlpha = .78; g.beginPath(); g.arc(76, 58, 28, Math.PI, 0); g.fill(); g.globalAlpha = 1; }
+      else if (est.pelo === 'degradado') { g.beginPath(); g.roundRect(50, 34, 52, 24, 10); g.fill(); }
+      else if (est.pelo === 'pompadour') { g.beginPath(); g.ellipse(78, 36, 28, 18, -.15, 0, Math.PI * 2); g.fill(); }
+      else if (est.pelo === 'rizado') { for (const [cx, cy, r] of [[56, 46, 13], [70, 36, 14], [88, 38, 14], [99, 50, 12]]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); } }
+      else if (est.pelo === 'mohicano') { g.beginPath(); g.roundRect(68, 20, 16, 38, 6); g.fill(); }
+      else { g.beginPath(); g.arc(76, 56, 30, Math.PI, 0); g.fill(); }
+    } else {
+      g.fillStyle = est.colorPelo;
+      g.beginPath(); g.arc(76, 56, 28, Math.PI, 0); g.fill();
+    }
+    // numero de aspecto discreto
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, h - 22, w, 22);
+    g.fillStyle = '#f4e6c6'; g.font = '700 12px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('#' + ((est.look % 32) + 1), w / 2, h - 7);
+  };
+  const pintaChar = () => {
+    const est = normalizaEstilo(juego.E.perso);
+    const v = $('cpVal'), pv = $('cpPeloV'), gb = $('cpGorra'), ro = $('cpRopa'), cp = $('cpColorPelo'), bb = $('cpBarba');
+    if (v) v.textContent = 'Aspecto #' + ((est.look % 32) + 1);
+    if (pv) pv.textContent = PELOS.find(x => x[0] === est.pelo)?.[1] || 'Natural';
+    if (gb) gb.textContent = GORRAS.find(x => x[0] === est.gorra)?.[1] || 'Sin gorra';
+    if (bb) bb.textContent = BARBAS.find(x => x[0] === est.barba)?.[1] || 'Afeitado';
+    if (ro) {
+      ro.textContent = '';
+      for (const [hex, nom] of ROPA) {
+        const sw = document.createElement('button');
+        sw.type = 'button'; sw.className = 'cpSwMini' + (est.ropa === hex ? ' on' : '');
+        sw.style.background = hex; sw.title = nom; sw.setAttribute('aria-label', nom);
+        sw.onclick = () => { juego.guardaEstilo({ ...est, ropa: hex }); pintaChar(); };
+        ro.append(sw);
+      }
+    }
+    if (cp) {
+      cp.textContent = '';
+      for (const [hex, nom] of COLORES_PELO) {
+        const sw = document.createElement('button');
+        sw.type = 'button'; sw.className = 'cpSwMini' + (est.colorPelo === hex ? ' on' : '');
+        sw.style.background = hex; sw.title = nom; sw.setAttribute('aria-label', nom);
+        sw.onclick = () => { juego.guardaEstilo({ ...est, colorPelo: hex }); pintaChar(); };
+        cp.append(sw);
+      }
+    }
+    pintaPreview(est);
+  };
+  const stepLook = d => { const est = normalizaEstilo(juego.E.perso); juego.guardaEstilo({ ...est, look: (est.look + d + 32) % 32 }); pintaChar(); };
+  const stepPelo = d => { const est = normalizaEstilo(juego.E.perso), i = Math.max(0, PELOS.findIndex(x => x[0] === est.pelo)); juego.guardaEstilo({ ...est, pelo: PELOS[(i + d + PELOS.length) % PELOS.length][0] }); pintaChar(); };
+  $('cpPrev')?.addEventListener('click', () => stepLook(-1));
+  $('cpNext')?.addEventListener('click', () => stepLook(1));
+  $('cpPeloP')?.addEventListener('click', () => stepPelo(-1));
+  $('cpPeloN')?.addEventListener('click', () => stepPelo(1));
+  $('cpGorra')?.addEventListener('click', () => { const est = normalizaEstilo(juego.E.perso), i = Math.max(0, GORRAS.findIndex(x => x[0] === est.gorra)); juego.guardaEstilo({ ...est, gorra: GORRAS[(i + 1) % GORRAS.length][0] }); pintaChar(); });
+  $('cpBarba')?.addEventListener('click', () => { const est = normalizaEstilo(juego.E.perso), i = Math.max(0, BARBAS.findIndex(x => x[0] === est.barba)); juego.guardaEstilo({ ...est, barba: BARBAS[(i + 1) % BARBAS.length][0] }); pintaChar(); });
+  pintaChar();
+}
 // sin teletransportes: quien ya ha jugado aparece donde lo dejo; el punto de salida se elige solo la primera vez
 const guardada = juego.E.pos;
 // en cada casa (la tuya, la de cada pueblo y las que compres) se puede aparecer; quien ya jugaba, por defecto sigue donde estaba
@@ -712,8 +874,8 @@ function boot(data) {
   // los programas de la grafica se compilan durante la pantalla de carga, no a mitad de partida
   setTimeout(empiezaYa, 12000);
   preparaPatrullas(['Salou', 'Cambrils', 'Vila-seca', 'Reus']);
-  precalienta({ renderer, scene, camera, W, post }).then(empiezaYa, empiezaYa);
+  precalienta({ renderer, scene, camera, W, post, crowd: sim.crowd, sun }).then(empiezaYa, empiezaYa);
 }
 hot?.snapshot?.(() => ({ pos: [p.x, p.z], k: me.kills, playing, n: myName }));
-window.__sv = { CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, p, renderer, setTod, travel, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
+window.__sv = { CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, voz, p, renderer, setTod, travel, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
 setTimeout(() => hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {}), 30);

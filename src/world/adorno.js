@@ -1,6 +1,7 @@
 // Lo que llena la calle y el mapa no trae: alineaciones de arboles, mobiliario en la acera y verde al pie de las
 // fachadas. Sale de la geometria de cada calle y de un azar fijo por sitio, asi que todos los jugadores ven lo mismo.
 import { hash, DRIVE } from '../map.js';
+import { zona, casco } from '../casas.js';
 
 // rejilla de sitios ya ocupados, para no plantar un arbol encima de otro ni un banco dentro de una jardinera
 export function creaSitios(inicial) {
@@ -19,10 +20,21 @@ export function creaSitios(inicial) {
   };
 }
 
-const ARBOL = ['platan', 'ficus', 'tree', 'magnolia', 'platan'];
+const ARBOL_ZONA = {
+  salou: ['platan', 'palm', 'ficus', 'magnolia', 'platan'],
+  cambrils: ['ficus', 'olivo', 'platan', 'palm', 'tree'],
+  pineda: ['pine', 'palm', 'platan', 'ficus', 'tree'],
+  cap: ['pine', 'olivo', 'palm', 'ficus', 'tree'],
+  vila: ['platan', 'tree', 'almez', 'magnolia', 'ficus'],
+  int: ['platan', 'tree', 'olivo', 'ficus', 'pine'],
+};
 // [hasta que punto del sorteo, objeto, radio libre, radio solido, mira a la calzada]
 const MUEBLE = [[.14, 'bin', .4, .3], [.27, 'bench', 1.1, 0, true], [.39, 'jardinera', .9, .6], [.47, 'bollard', .3, .15], [.5, 'hydrant', .4, .2],
   [.53, 'post_box', .4, .3, true], [.56, 'vend', .6, .5, true], [.59, 'info', .8, .3, true], [.66, 'flor', .4, 0]];
+const MUEBLE_CASCO = [[.14, 'papnegra', .4, .3], [.26, 'bench', 1.1, 0, true], [.38, 'maceta', .6, .35], [.48, 'bollard', .3, .15], [.52, 'barril', .45, .3],
+  [.56, 'buzon', .4, .3, true], [.60, 'info', .8, .3, true], [.66, 'flor', .4, 0]];
+const MUEBLE_COSTA = [[.13, 'bin', .4, .3], [.25, 'bench', 1.1, 0, true], [.36, 'jardinera', .9, .6], [.43, 'bollard', .3, .15], [.48, 'maceta', .55, .3],
+  [.52, 'info', .8, .3, true], [.56, 'vend', .6, .5, true], [.60, 'postales', .45, .3], [.66, 'flor', .4, 0]];
 
 // pieza = { e, s0, s1 }; pon(tipo, x, z, ry, escala); solido(x, z, r)
 export function adornaCalle(M, { e, s0, s1 }, near, parkW, sidewalkW, sitios, pon, solido) {
@@ -30,6 +42,9 @@ export function adornaCalle(M, { e, s0, s1 }, near, parkW, sidewalkW, sitios, po
   const r0 = hash(e.i * 3.17), pw = parkW(e);
   const cabe = (x, z, r) => sitios.libre(x, z, r) && M.inBuilding(x, z) < 0 && M.inBuilding(x + r, z) < 0 && M.inBuilding(x - r, z) < 0 &&
     M.inBuilding(x, z + r) < 0 && M.inBuilding(x, z - r) < 0 && !M.insideRoad(x, z, e, r);
+  const mid = M.at(e, e.len * .5), zn = zona(mid.x, mid.z), viejo = casco(mid.x, mid.z);
+  const listaArbol = ARBOL_ZONA[zn] || ARBOL_ZONA.salou;
+  const listaMueble = viejo ? MUEBLE_CASCO : (zn === 'salou' || zn === 'cambrils' || zn === 'pineda') && M.H(mid.x, mid.z) < 9 ? MUEBLE_COSTA : MUEBLE;
   for (const sg of [1, -1]) {
     const borde = e.hw + (sg > 0 ? pw : 0);
     const sitio = (s, d) => { const q = M.at(e, s), x = q.x - q.dz * sg * d, z = q.z + q.dx * sg * d; return [x, z, Math.atan2(q.x - x, q.z - z)]; };
@@ -39,15 +54,16 @@ export function adornaCalle(M, { e, s0, s1 }, near, parkW, sidewalkW, sitios, po
     cada(9, 2, (s, h) => {
       if (h > (r0 < .2 ? .35 : .88)) return;
       const [x, z] = sitio(s, borde + .5); if (!M.urban(x, z) || !cabe(x, z, .45) || !sitios.libre(x, z, 3)) return;
-      const playa = M.H(x, z) < 6, t = playa ? 'palm' : sw < 2 ? 'ficus' : ARBOL[r0 * 5 | 0];
+      const playa = M.H(x, z) < 6, rawT = playa ? 'palm' : sw < 2 ? 'ficus' : listaArbol[r0 * listaArbol.length | 0];
+      const t = rawT === 'almez' ? 'tree' : rawT;
       pon(t, x, z, h * 40, (t === 'palm' ? .8 : t === 'ficus' ? .75 : .62) + hash(h * 91) * .25); sitios.mete(x, z, 1); if (near) solido(x, z, .25);
     });
     if (!near) continue;
     // mobiliario entre arbol y arbol
     cada(9, 6.5, (s, h) => {
-      const m = MUEBLE.find(q => h < q[0]); if (!m) return;
+      const m = listaMueble.find(q => h < q[0]); if (!m) return;
       const [x, z, mira] = sitio(s, borde + (sw > 2 ? sw - .55 : .45)); if (!M.urban(x, z) || !cabe(x, z, m[2])) return;
-      pon(m[1], x, z, m[4] || m[1] === 'jardinera' || m[1] === 'bin' ? mira : h * 40, 1); sitios.mete(x, z, m[2]); if (m[3]) solido(x, z, m[3]);
+      pon(m[1], x, z, m[4] || m[1] === 'jardinera' || m[1] === 'bin' || m[1] === 'papnegra' ? mira : h * 40, 1); sitios.mete(x, z, m[2]); if (m[3]) solido(x, z, m[3]);
     });
     // verde al pie de las fachadas y en los huecos de la acera
     cada(3.2, 1, (s, h) => {
@@ -56,7 +72,7 @@ export function adornaCalle(M, { e, s0, s1 }, near, parkW, sidewalkW, sitios, po
       // el verde suelto solo arrimado a una pared; en mitad del pavimento, en jardinera o maceta
       const pared = [[1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]].some(([a, b]) => M.inBuilding(x + a, z + b) >= 0);
       if (!pared && M.urban(x, z) && h > .2) return;
-      const t = !pared && M.urban(x, z) ? 'jardinera' : h < .2 ? 'bush' : h < .4 ? 'flor' : h < .45 ? 'adelfa' : 'jardinera';
+      const t = !pared && M.urban(x, z) ? (viejo ? 'maceta' : 'jardinera') : h < .2 ? 'bush' : h < .4 ? 'flor' : h < .45 ? 'adelfa' : (viejo ? 'maceta' : 'jardinera');
       pon(t, x, z, t === 'jardinera' ? sitio(s, borde)[2] : h * 40, t === 'bush' ? .55 + hash(h * 13) * .35 : t === 'adelfa' ? .7 : 1); sitios.mete(x, z, .6);
     });
   }
