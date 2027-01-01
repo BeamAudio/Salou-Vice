@@ -58,7 +58,7 @@ export class Hierba {
     const v = suave2(x / 4.3, z / 4.3);
     let ok = r3 < pr * (c === 2 || c === 10 ? 1 : .35 + v * 1.3);
     if (ok && M.sinVia?.(x, z)) ok = false;
-    if (ok) { const e = M.nearRoad(x, z, 12); if (e && e.d < e.e.hw + (M.urban(x, z) ? this.W.sidewalkW(e.e.cls) + (this.W.sidewalkW(e.e.cls) ? 2.3 : .15) : .15)) ok = false; if (ok && (M.inBuilding(x, z) >= 0 || M.H(x, z) < .5 || this.duro(x, z))) ok = false; if (ok) for (const p of M.cZ.get(this.ck(x, z)) || []) if (Math.hypot(p.x - x, p.z - z) < Math.max(p.w, p.h) / 2 + 1.6) { ok = false; break; } }
+    if (ok) { const e = M.nearRoad(x, z, 12); if (e && e.d < e.e.hw + (M.urban(x, z) ? this.W.sidewalkW(e.e.cls) + (this.W.sidewalkW(e.e.cls) ? .45 : .15) : .15)) ok = false; if (ok && (M.inBuilding(x, z) >= 0 || M.H(x, z) < .5 || this.duro(x, z))) ok = false; if (ok) for (const p of M.cZ.get(this.ck(x, z)) || []) if (Math.hypot(p.x - x, p.z - z) < Math.max(p.w, p.h) / 2 + 1.6) { ok = false; break; } }
     if (!ok) { this.quita(k); return; }
     let s = this.slot[k];
     if (s < 0) { s = this.nOn++; this.slot[k] = s; this.cellOf[s] = k; }

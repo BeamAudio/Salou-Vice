@@ -12,8 +12,30 @@ export function zona(x, z) { return x > 1150 && z > 700 && x < 3800 ? 'cap' : x 
 const VIEJO = [[-860, -110, 210], [-6750, 960, 470], [-7430, 300, 260], [900, -3850, 420], [-2800, -8800, 850]];
 export const casco = (x, z) => VIEJO.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
 // rotulos por categoria: [fondo, letra, tipografia]
-const ROT = [[['#7a2a22', '#f6e8c9'], ['#1d2a26', '#e9d9a8'], ['#23272c', '#ffffff'], ['#174a63', '#ffffff'], ['#f2ead8', '#7a2a22'], ['#0f5b46', '#f4efdc']], [['#f0e6d6', '#b32d52'], ['#ffffff', '#1b7f8f'], ['#5b3a28', '#f3e2c4'], ['#f7c948', '#5b2a18']], [['#175a86', '#ffffff'], ['#f4f4f0', '#1d2b38'], ['#23272c', '#ffffff'], ['#b8232f', '#ffffff'], ['#e9e4d8', '#3a4a3a'], ['#2f6b4f', '#ffffff'], ['#6a3d6f', '#ffffff']], [['#f2f4f1', '#1c8a4c'], ['#1c8a4c', '#ffffff']], [['#5a3a22', '#f3dfb2'], ['#f3e6cb', '#6b3a1c']], [['#20242c', '#f2f2f2'], ['#f5f3ee', '#20242c'], ['#c9a98a', '#2a211b']], [['#c4301f', '#ffffff'], ['#1f7a3d', '#ffffff'], ['#f2c21b', '#1c3c8a']]];
-const FUENTE = ['700 $px serif', '700 $px sans-serif', 'italic 700 $px sans-serif', '600 $px sans-serif', '800 $px sans-serif'], CAPA = [14, 15, 31, 17, 18, 19, 20];
+const ROT = [
+  [['#7a2a22', '#f6e8c9'], ['#1d2a26', '#e9d9a8'], ['#23272c', '#ffffff'], ['#174a63', '#ffffff'], ['#f2ead8', '#7a2a22'], ['#0f5b46', '#f4efdc'], ['#8b4513', '#fff4dc']],
+  [['#f0e6d6', '#b32d52'], ['#ffffff', '#1b7f8f'], ['#5b3a28', '#f3e2c4'], ['#f7c948', '#5b2a18'], ['#1d6b66', '#fdf6e3'], ['#d9534f', '#ffffff']],
+  [['#175a86', '#ffffff'], ['#f4f4f0', '#1d2b38'], ['#23272c', '#ffffff'], ['#b8232f', '#ffffff'], ['#e9e4d8', '#3a4a3a'], ['#2f6b4f', '#ffffff'], ['#6a3d6f', '#ffffff']],
+  [['#f2f4f1', '#1c8a4c'], ['#1c8a4c', '#ffffff'], ['#0f766e', '#ffffff']],
+  [['#5a3a22', '#f3dfb2'], ['#f3e6cb', '#6b3a1c'], ['#7c4a26', '#fff2d8'], ['#2e4d34', '#f7edd4']],
+  [['#20242c', '#f2f2f2'], ['#f5f3ee', '#20242c'], ['#c9a98a', '#2a211b'], ['#3c2638', '#f6e6d9']],
+  [['#c4301f', '#ffffff'], ['#1f7a3d', '#ffffff'], ['#f2c21b', '#1c3c8a'], ['#e85d04', '#ffffff']],
+  [['#141224', '#ff4d94'], ['#1b1026', '#3df2e6'], ['#26142e', '#ffd166'], ['#0d1b2a', '#ff7b54']],
+  [['#1b4965', '#ffffff'], ['#2b2d42', '#edf2f4'], ['#2d6a4f', '#f4f1de'], ['#5f0f40', '#fb8b24']]
+];
+const FUENTE = ['700 $px serif', '700 $px sans-serif', 'italic 700 $px sans-serif', '600 $px sans-serif', '800 $px sans-serif'], CAPA = [14, 15, 31, 17, 18, 19, 20, 16, 21];
+const MARCO2 = L(['#1d2022', '#2b2e31', '#e6e4de', '#8f9290', '#7a5330', '#964a32', '#a88a44', '#2c353d', '#d8cfbe']);
+const NOMBRES = [
+  ['TRATTORIA ROMA', 'EL CHIRINGUITO', 'LA TABERNA', 'PIZZERIA NAPOLI', 'MARISQUERIA COSTA', 'TAPAS & VINS', 'LA BRASA D\'OR', 'BODEGA DEL PORT', 'ASADOR MEDITERRANI', 'PAELLA & MAR'],
+  ['GELATERIA VENECIA', 'CAFE MARITIMO', 'HORCHATERIA SOL', 'BAR LA PALMERA', 'COFFEE & BRUNCH', 'CREPERIA SALOU', 'SUNSET MOJITO', 'CAFETERIA RAMBLA', 'CHURRERIA D\'OR'],
+  ['MODA COSTA', 'SOUVENIRS SALOU', 'ARENA SURF SHOP', 'REGALS & PLATJA', 'BOUTIQUE MAR', 'CORAL BAZAAR', 'L\'ILLA ESTIU', 'VERANO WEAR', 'MARINA GIFTS'],
+  ['FARMACIA CENTRAL', 'FARMACIA MAR', 'FARMACIA RAMBLA', 'OPTICA VISIO', 'PARAFARMACIA SOL', 'FARMACIA LLEVANT'],
+  ['FORN DE PA', 'PASTISSERIA DOLCA', 'FLECA TRADICIO', 'BOLLERIA ARTESANA', 'PANADERIA CAN SOL', 'DELICES SALOU', 'FRUITERIA L\'HORTA', 'JAMONES & VINS'],
+  ['PELUQUERIA STYLE', 'ESTETICA BELLA', 'BARBERIA CLASICA', 'ATELIER SALON', 'STUDIO CABELL', 'NAILS & SPA', 'GALERIA D\'ART'],
+  ['SUPERMERCAT DIA', 'MINIMARKET EXPRESS', '24H COSTABLAVA', 'MERCADO CENTRAL', 'ESTANC & PREMSA', 'BAZAR MEDITERRANI', 'ALIMENTACIO MAR'],
+  ['NEON LOUNGE', 'COCKTAIL CLUB', 'PUB MIRADOR', 'ARCADE GAMES', 'VINIL BAR', 'TIKI TERRACE', 'DISCO L\'ONA'],
+  ['BICIS & SCOOTERS', 'TATTOO & PIERCING', 'FLORS PRIMAVERA', 'TECH & REPARA', 'IMMOBILIARIA SOL', 'RENT A BIKE', 'LLIBRERIA PAPER']
+];
 
 // zonas tematicas del parque: colores de fachada y tiovivos
 const TEMA = { china: ['#a8322a', '#e6d6b4', '#8f2a24', '#d8b56a'], west: ['#a9774a', '#8a5a38', '#b9b08e', '#7f8f86', '#c79a5c'], mexico: ['#d58a3c', '#c4563c', '#dfb04a', '#4f9390', '#e3c79a'], polinesia: ['#9b7347', '#7b5836', '#b48b5a'], ferrari: ['#c4242a', '#e9e6e0', '#d8d4cc'], medi: ['#f0e6d2', '#dcae6e', '#cf8f5e', '#f5f1e8'] };
@@ -76,8 +98,9 @@ export function casa(W, G, i, near, put) {
     const zoc = (s0, s1, y) => { const p = st !== 6 && g3 < .4; quad(s0, s1, lo - .5, y, s0 / 3.2, s1 / 3.2, 40, 40 + (y - lo + .5) / 3, [p ? 33 : 12, p ? 33 : 12, 0], st === 6 ? tint : p ? PIED : mul(tint, .8)); };
     if (st === 6) zoc(0, len, base);
     if (st === 6) { quad(0, len, base, roofY, 0, len / 3.2, 0, nf, [12, 12, 0], tint); continue; }
-    const street = len > 2.4 ? M.nearRoad(mx + nx * 5, mz + nz * 5, 17, e => e.cls !== 10) : null, bays = Math.max(1, Math.round(len / 3.2)), bw = len / bays, front = !!street && len > 2.8, com = front && !!street.e.eje && street.e.eje.tiendas && st !== 6; let sh = shops && shops.filter(s => s.k === k);
-    if (com) { sh = sh ? [...sh] : []; const pt_ = Math.min(bays - 1, Math.floor(bays * (.25 + g2 * .5))); for (let q = 0; q < bays; q++) if ((q !== pt_ || bays < 3) && !sh.some(s => s.b === q)) { const v = hash(ow * 1.9 + (q >> 1) * 4.7 + k); sh.push({ k, b: q, c: [2, 5, 2, 5, 6, 1, 2, 4][v * 8 | 0], n: '' }); } }
+    const street = len > 2.4 ? M.nearRoad(mx + nx * 5, mz + nz * 5, 17, e => e.cls !== 10) : null, bays = Math.max(1, Math.round(len / 3.2)), bw = len / bays, front = !!street && len > 2.8, com = front && !!street.e.eje && street.e.eje.tiendas && st !== 6, urbCom = front && !com && st < 4 && street.e.cls >= 2 && street.e.cls <= 6 && bays >= 2; let sh = shops && shops.filter(s => s.k === k);
+    if (com || (urbCom && hash(ow * 2.3 + k * 5.7) < .55)) { sh = sh ? [...sh] : []; const pt_ = Math.min(bays - 1, Math.floor(bays * (.25 + g2 * .5))); for (let q = 0; q < bays; q++) if ((q !== pt_ || bays < 3) && !sh.some(s => s.b === q) && (com || hash(ow * 4.1 + q * 2.9 + k) < .62)) { const v = hash(ow * 1.9 + (q >> 1) * 4.7 + k); sh.push({ k, b: q, c: com ? [2, 5, 2, 5, 6, 1, 2, 4, 7, 8, 0, 3][v * 12 | 0] : [0, 1, 2, 3, 4, 5, 6, 7, 8][v * 9 | 0], n: '', urb: !com }); } }
+    if (sh && sh.length) sh = sh.map(s => s.n ? s : { ...s, n: pick(NOMBRES[s.c] || NOMBRES[2], hash(ow * 7.1 + s.b * 3.7 + k * 11.3)) });
     if (par) quad(0, len, roofY, roofY + par, 0, len / 3.2, 1.05, 1.05 + par / 3, [12, 12, ms], tint);
     // ---- planta baja: un tramo por vano
     const gl = new Array(bays).fill(12);
@@ -91,7 +114,7 @@ export function casa(W, G, i, near, put) {
       }
       if (front && st !== 2 && st !== 5 && st !== 7) { gl[door] = st === 3 ? pick([1, 7, 1], r) : st === 0 ? 1 : 3; if (bays > 1 && (st === 0 ? g3 < .6 : st === 3 ? r < .3 : g3 < .7)) gl[door ? door - 1 : 1] = 29; }
       if (tm && st === 3) for (let q = 0; q < bays; q++) { const v = hash(i * 3.1 + q * 5.7 + k); gl[q] = q === door && len > 4 ? 3 : v < .62 ? 31 : v < .74 ? 2 : 12; }
-      if (sh && sh.length) { for (let q = 0; q < bays; q++) if (gl[q] !== 3 && gl[q] !== 1 && gl[q] !== 29) gl[q] = hash(i + q * 3.3) < .16 ? 21 : 31; for (const s of sh) if (s.b < bays) gl[s.b] = CAPA[s.c]; }
+      if (sh && sh.length) { if (com) for (let q = 0; q < bays; q++) if (gl[q] !== 3 && gl[q] !== 1 && gl[q] !== 29) gl[q] = hash(i + q * 3.3) < .16 ? 21 : 31; for (const s of sh) if (s.b < bays) gl[s.b] = !com && hash(i + s.b * 9.7 + k) < .12 ? 2 : (CAPA[s.c] || 31); }
     }
     const club = M.clubs?.get(i); // junto a la puerta de una discoteca no hay escaparate ni otro rotulo
     if (club) { const junto = q => club.some(c => Math.hypot(a.x + ux * (q + .5) * bw - c.x, a.y + uz * (q + .5) * bw - c.z) < c.r); for (let q = 0; q < bays; q++) if (junto(q)) gl[q] = 12; if (sh) sh = sh.filter(s => !junto(s.b)); }
@@ -125,6 +148,8 @@ export function casa(W, G, i, near, put) {
     if (st === 3 && !teja) bx(-.05, len + .05, roofY - .22, roofY - .02, 0, .22, CAP, 0);
     if (!front) continue;
     if ((st === 3 || st === 0 || st === 7) && len > 3 && mat < 2) for (let q = 0, s = 0; q <= bays; q++) { if (q < bays && gl[q] !== 1 && gl[q] !== 7 && gl[q] !== 29 && gl[q] !== 3 && gl[q] < 14) continue; if (q * bw - s * bw > .5) bx(s * bw, q * bw, base - .1, base + .5, 0, .035, st === 3 ? PIED : mul(tint, .78), 0); s = q + 1; }
+    if (nf > 1 && len > 3.5 && st < 5) { bx(0, len, base + fh - .07, base + fh + .03, 0, .085, CAP, 0); if (nf >= 3) bx(0, len, roofY - .14, roofY, 0, .16, CAP, 0); for (let f = 3; f < Math.min(nf, 9); f += 2) bx(0, len, base + f * fh - .05, base + f * fh + .02, 0, .06, CAP, 0); }
+    for (let q = 0; q < bays; q++) if (gl[q] === 2) bx(q * bw + .14, (q + 1) * bw - .14, gy[q] + .83 * (gt[q] - gy[q]), gy[q] + .95 * (gt[q] - gy[q]), 0, .17, GRIS);
     const rail = (s0, s1, y, d, k_ = rk) => {
       const P = (s, dd, yy, u, v) => G.rail.v(a.x + ux * s + nx * dd, yy, a.y + uz * s + nz * dd, nx, .3, nz, [u, v]), u = s1 - s0, v0 = (k_ + .02) / 3, v1 = (k_ + .98) / 3;
       G.rail.quad(P(s0, d, y, 0, v0), P(s0, d, y + 1, 0, v1), P(s1, d, y + 1, u, v1), P(s1, d, y, u, v0)); for (const s of [s0, s1]) G.rail.quad(P(s, 0, y, 0, v0), P(s, 0, y + 1, 0, v1), P(s, d, y + 1, d, v1), P(s, d, y, d, v0));
@@ -138,20 +163,41 @@ export function casa(W, G, i, near, put) {
         if (st !== 2 && f < 7) for (let q = R.a; q < R.b; q += un) { const v = hash(i * 1.9 + f * 7.3 + q * 3.1 + k); if (v > (com ? .14 : .3 + g1 * .25)) continue; const w1 = Math.min(R.b, q + un) * bw - .1, c1 = pick(com ? TCOM : TOLDO, g2), dy = v < .1 ? 1.35 : .75, P = (s, d, yy, c_) => G.col.v(a.x + ux * s + nx * d, yy, a.y + uz * s + nz * d, nx * .5, .8, nz * .5, c_), s_ = q * bw + .12, top = y + fh - .28; G.col.quad(P(s_, dep - .3, top, c1), P(w1, dep - .3, top, c1), P(w1, dep + .55, top - dy, c1), P(s_, dep + .55, top - dy, c1)); G.col.quad(P(s_, dep + .55, top - dy, c1), P(w1, dep + .55, top - dy, c1), P(w1, dep + .55, top - dy - .2, mul(c1, .85)), P(s_, dep + .55, top - dy - .2, mul(c1, .85))); }
       }
       else if (R.t === 'F') for (let f = 1; f < Math.min(nf, 6); f++) for (let q = R.a; q < R.b; q++) { const c_ = (q + .5) * bw, y = base + f * fh + .04; bx(c_ - .78, c_ + .78, y - .12, y, 0, .6, CAP); rail(c_ - .74, c_ + .74, y, .55, 0); }
-      else if (R.t === 'W' && st < 4 && (LW === 24 || LW === 25)) for (let f = 1; f < Math.min(nf, 6); f++) for (let q = R.a; q < R.b; q++) for (const [x, w] of LW === 24 ? [[.35, 1.05], [1.8, 1.05]] : [[.3, 1.6]]) bx((q + x / 3.2) * bw - .06, (q + (x + w) / 3.2) * bw + .06, base + (f + .27) * fh, base + (f + .3) * fh, 0, .12, CAP);
+      else if (R.t === 'W' && st < 4 && (LW === 24 || LW === 25 || LW === 0 || LW === 22 || LW === 23 || LW === 28)) for (let f = 1; f < Math.min(nf, 6); f++) for (let q = R.a; q < R.b; q++) for (const [x, w] of (LW === 24 || LW === 28) ? [[.35, 1.05], [1.8, 1.05]] : [[.3, 1.6]]) {
+        const u0 = (q + x / 3.2) * bw - .06, u1 = (q + (x + w) / 3.2) * bw + .06;
+        bx(u0, u1, base + (f + .26) * fh, base + (f + .295) * fh, 0, .12, CAP);
+        bx(u0 + .02, u1 - .02, base + (f + .85) * fh, base + (f + .885) * fh, 0, .09, CAP);
+        if (hash(i * 4.3 + f * 7.1 + q * 2.9 + x) < .24) { bx(u0 + .12, u1 - .12, base + (f + .295) * fh, base + (f + .44) * fh, .01, .17, col('#8d4932')); bx(u0 + .15, u1 - .15, base + (f + .44) * fh, base + (f + .56) * fh, .02, .16, col('#2e6b34')); }
+      }
     }
     if (st === 1 && g3 > .6 && nf > 2) bx(0, len, base + fh - .14, base + fh, 0, .14, CAP, 0);
     // ---- comercios reales con su rotulo
     if (sh) for (const s of sh) {
-      if (s.b >= bays) continue; const v = hash(i * 5.3 + s.b * 3.1 + k), [bg, fg] = pick(com && (!s.n || v < .6) ? RCOM : ROT[s.c], hash(v * 53)), s0 = (s.b + .03) * bw, s1 = (s.b + .97) * bw, ya = gy[s.b] + .782 * (gt[s.b] - gy[s.b]), yb = gy[s.b] + .955 * (gt[s.b] - gy[s.b]), P = (q, y, d) => [a.x + ux * q + nx * d, y, a.y + uz * q + nz * d];
+      if (s.b >= bays) continue; const v = hash(i * 5.3 + s.b * 3.1 + k), [bg, fg] = pick(com && v < .55 ? RCOM : ROT[s.c] || ROT[2], hash(v * 53)), s0 = (s.b + .03) * bw, s1 = (s.b + .97) * bw, ya = gy[s.b] + .782 * (gt[s.b] - gy[s.b]), yb = gy[s.b] + .955 * (gt[s.b] - gy[s.b]), P = (q, y, d) => [a.x + ux * q + nx * d, y, a.y + uz * q + nz * d];
       bx(s0, s1, ya, yb, 0, .14, mul(col(bg), .9)); if (s.n) G.rot.push([s.n, fg, bg, [P(s0, ya, .15), P(s1, ya, .15), P(s1, yb, .15), P(s0, yb, .15)], [nx, nz], pick(FUENTE, hash(v * 91))]);
-      if (com) { // marco de granito, chapa o acero alrededor del escaparate y marquesina de lamas blancas, como en las fotos
-        const cm = pick(MARCO, hash(ow * 3.7 + (s.b >> 1) * 1.9 + k)), a0 = s.b * bw, a1 = a0 + bw, y0 = gy[s.b] - .1; bx(a0, a0 + .16, y0, yb, 0, .13, cm); bx(a1 - .16, a1, y0, yb, 0, .13, cm); bx(a0 + .16, a1 - .16, y0, y0 + .34, 0, .1, mul(cm, .9)); bx(a0, a1, yb, yb + .09, 0, .17, cm);
-        if (v >= .5 && v < .8) { bx(a0, a1, yb + .02, yb + .22, 0, 1.35, WHITE); for (let t = .15; t < 1.3; t += .19) bx(a0, a1, yb - .02, yb + .02, t, t + .07, GRIS); }
+      if (s.n && hash(v * 41) < .32 && len > 4) {
+        const bn = s.n.split(/\s+/)[0] || s.n;
+        bx(s0 + .04, s0 + .1, ya - .02, yb - .02, .14, .82, mul(col(bg), .85));
+        G.rot.push([bn, fg, bg, [P(s0 + .105, ya - .02, .80), P(s0 + .105, ya - .02, .16), P(s0 + .105, yb - .02, .16), P(s0 + .105, yb - .02, .80)], [ux, uz], pick(FUENTE, hash(v * 91))]);
+        G.rot.push([bn, fg, bg, [P(s0 + .035, ya - .02, .16), P(s0 + .035, ya - .02, .80), P(s0 + .035, yb - .02, .80), P(s0 + .035, yb - .02, .16)], [-ux, -uz], pick(FUENTE, hash(v * 91))]);
       }
-      if (v < .5 || s.c < 2) { const c1 = pick(com ? TCOM : TOLDO, hash(v * 17)), str = com ? v < .12 : v < .28, m = str ? 8 : 1, top = ya - .02, cae = Math.max(.12, Math.min(.5, top - gy[s.b] - 2.12)), fal = cae > .3 ? .22 : .12, out = s.c < 2 ? 1.9 : 1.2, Q = (q, d, y, c_) => G.col.v(a.x + ux * q + nx * d, y, a.y + uz * q + nz * d, nx * .4, .85, nz * .4, c_); for (let t = 0; t < m; t++) { const t0 = s0 + (s1 - s0) * t / m, t1 = s0 + (s1 - s0) * (t + 1) / m, c_ = t % 2 ? WHITE : c1; G.col.quad(Q(t0, .15, top, c_), Q(t1, .15, top, c_), Q(t1, out, top - cae, c_), Q(t0, out, top - cae, c_)); G.col.quad(Q(t0, out, top - cae, c_), Q(t1, out, top - cae, c_), Q(t1, out, top - cae - fal, mul(c_, .85)), Q(t0, out, top - cae - fal, mul(c_, .85))); } }
-      if (s.c < 2 && !M.insideRoad(mx + nx * 2.2, mz + nz * 2.2, null, .6)) for (const t of [.25, .78]) { const p = P((s.b + t) * bw, 0, 1.75 + hash(v * 7 + t) * .5); if (!M.insideRoad(p[0], p[2], null, .8) && M.inBuilding(p[0], p[2]) < 0) put('mesa', p[0], M.H(p[0], p[2]) + .2, p[2], hash(p[0]) * 6); }
-      if (s.c === 3) { const p = P(s0 + .1, base + fh + .5, .5); put('cruz', p[0], p[1], p[2], Math.atan2(nx, nz)); }
+      if (com || s.urb) { // marco de granito, roble, laton o acero alrededor del escaparate
+        const cm = pick(MARCO2, hash(ow * 3.7 + (s.b >> 1) * 1.9 + k)), a0 = s.b * bw, a1 = a0 + bw, y0 = gy[s.b] - .1; bx(a0, a0 + .17, y0, yb, 0, .15, cm); bx(a1 - .17, a1, y0, yb, 0, .15, cm); bx(a0 + .17, a1 - .17, y0, y0 + .36, 0, .12, mul(cm, .9)); bx(a0, a1, yb, yb + .1, 0, .19, cm);
+        if ((com && v >= .5 && v < .72) || (!com && v >= .55 && v < .72)) { bx(a0, a1, yb + .02, yb + .22, 0, 1.35, WHITE); for (let t = .15; t < 1.3; t += .19) bx(a0, a1, yb - .02, yb + .02, t, t + .07, GRIS); }
+        else if (v >= .72 && v < .88 && s.c !== 3 && gl[s.b] !== 2) { const oak = col('#6e4828'); bx(a0, a1, yb, yb + .12, 0, 1.25, mul(oak, .85)); for (let t = .18; t < 1.22; t += .22) bx(a0 + .04, a1 - .04, yb - .03, yb, t, t + .08, oak); }
+      }
+      if (gl[s.b] !== 2 && (v < .5 || s.c < 2)) { const c1 = pick(com ? TCOM : TOLDO, hash(v * 17)), str = com ? v < .16 : v < .34, m = str ? 8 : 1, top = ya - .02, cae = Math.max(.12, Math.min(.5, top - gy[s.b] - 2.12)), fal = cae > .3 ? .22 : .12, out = s.c < 2 ? 1.9 : 1.2, Q = (q, d, y, c_) => G.col.v(a.x + ux * q + nx * d, y, a.y + uz * q + nz * d, nx * .4, .85, nz * .4, c_); for (let t = 0; t < m; t++) { const t0 = s0 + (s1 - s0) * t / m, t1 = s0 + (s1 - s0) * (t + 1) / m, c_ = t % 2 ? WHITE : c1; G.col.quad(Q(t0, .15, top, c_), Q(t1, .15, top, c_), Q(t1, out, top - cae, c_), Q(t0, out, top - cae, c_)); G.col.quad(Q(t0, out, top - cae, c_), Q(t1, out, top - cae, c_), Q(t1, out, top - cae - fal, mul(c_, .85)), Q(t0, out, top - cae - fal, mul(c_, .85))); } }
+      const ry_ = Math.atan2(nx, nz), putSafe = (nm, t, d, rot = ry_, dy = 0) => { const p = P((s.b + t) * bw, 0, d); if (!M.insideRoad(p[0], p[2], null, .85) && M.inBuilding(p[0], p[2]) < 0) put(nm, p[0], M.H(p[0], p[2]) + .18 + dy, p[2], rot); };
+      if (s.c < 2 && !M.insideRoad(mx + nx * 2.2, mz + nz * 2.2, null, .6)) { for (const t of [.25, .78]) putSafe('mesa', t, 1.75 + hash(v * 7 + t) * .5, hash(v * 13 + t) * 6, .02); if (v < .55) putSafe(s.c === 0 ? 'pizarra' : 'cono', .16, .85, ry_ + .15); }
+      else if (gl[s.b] !== 2 && !M.insideRoad(mx + nx * 1.4, mz + nz * 1.4, null, .6)) {
+        if (s.c === 2) putSafe(hash(v * 23) < .45 ? 'surf' : 'perchero', .72, .85, ry_);
+        else if (s.c === 4) putSafe(v < .48 ? 'fruta' : v < .8 ? 'vitrina' : 'pizarra', .74, .78, ry_);
+        else if (s.c === 5) { if (v < .42) { const pb = P(s0 + .1, gy[s.b] + 1.55, .24); put('barbero', pb[0], pb[1], pb[2], ry_); } else putSafe('maceta', .18, .65, ry_); }
+        else if (s.c === 6) putSafe(v < .5 ? 'fruta' : 'maceta', .78, .72, ry_);
+        else if (s.c === 7) { putSafe('barril', .2, .75, ry_); if (v < .6) putSafe('pizarra', .82, .85, ry_ - .15); }
+        else if (s.c === 8) putSafe(v < .4 ? 'maceta' : v < .72 ? 'surf' : 'pizarra', .74, .82, ry_);
+      }
+      if (s.c === 3) { const p = P(s0 + .1, base + fh + .5, .5); put('cruz', p[0], p[1], p[2], ry_); }
     }
   }
   // ---- nombre real de hoteles y edificios publicos sobre la fachada principal

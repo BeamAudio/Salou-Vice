@@ -84,7 +84,11 @@ export function creaDetalles(scene, M, W) {
   const carton = malla(cartonG, ['#96744e', '#846442', '#7e3b38', '#365878', '#b58d3c'], 160, matMate, 0);
   const ramas = malla(geoRama(), ['#5a442f', '#725d45', '#4c3826'], 260, matMate, 0);
   const conchas = malla(geoConcha(), ['#ebe2d0', '#dfc6b4', '#c9baa5', '#4c5234'], 340, matBrillo, .005);
-  const todos = [hojas, piedras, papeles, latas, botellas, colillas, carton, ramas, conchas];
+  const toallaG = geoPapel().clone(); toallaG.computeBoundingBox(); const _tb = toallaG.boundingBox; toallaG.center(); toallaG.scale(.86 / Math.max(.01, _tb.max.x - _tb.min.x), .02 / Math.max(.005, _tb.max.y - _tb.min.y), 1.65 / Math.max(.01, _tb.max.z - _tb.min.z));
+  const hierbaG = geoHoja().clone(); hierbaG.computeBoundingBox(); const _hb = hierbaG.boundingBox; hierbaG.center(); hierbaG.scale(.15 / Math.max(.01, _hb.max.x - _hb.min.x), .07 / Math.max(.005, _hb.max.y - _hb.min.y), .15 / Math.max(.01, _hb.max.z - _hb.min.z)); hierbaG.rotateX(1.05);
+  const toallas = malla(toallaG, ['#e04f3e', '#247ba0', '#f4b942', '#2a9d8f', '#e76f51', '#d94f8a', '#3d5a80'], 110, matMate, .012);
+  const hierbajo = malla(hierbaG, ['#4f6e32', '#5f7d3a', '#6b8444', '#7a8a46', '#46612b'], 360, matMate, .02);
+  const todos = [hojas, piedras, papeles, latas, botellas, colillas, carton, ramas, conchas, toallas, hierbajo];
 
   const o = new THREE.Object3D();
   let ux = 1e9, uz = 1e9;
@@ -125,9 +129,14 @@ export function creaDetalles(scene, M, W) {
       if (v > prob) continue;
 
       const y = W.groundY(px, pz);
+      if (!playa && enBordillo && azar(i, j, 51) < .38) {
+        pon(hierbajo, px, y, pz, i, j, 53, .85, 1.45, .35);
+        if (azar(i, j, 55) < .55) pon(hierbajo, px + (azar(i, j, 57) - .5) * .12, y, pz + (azar(i, j, 59) - .5) * .12, i, j, 61, .7, 1.3, .45);
+      }
       if (playa) {
         const pick = azar(i, j, 3);
-        if (pick < .74) {
+        if (pick < .07 && azar(i, j, 47) < .45) pon(toallas, px, y + .005, pz, i, j, 49, .9, 1.15, .04);
+        else if (pick < .74) {
           pon(conchas, px, y, pz, i, j, 11, .75, .75, .20);
           if (corro > .68) pon(conchas, px + (azar(i, j, 20) - .5) * .45, y, pz + (azar(i, j, 30) - .5) * .45, i, j, 41, .6, .6, .2);
         } else if (pick < .88) pon(ramas, px, y, pz, i, j, 15, .8, .8, .12);

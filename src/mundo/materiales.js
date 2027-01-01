@@ -154,6 +154,7 @@ export const MATERIALES = {
         float mg = fract(sin(dot(floor(vF*vec2(1.0,0.34)+sd),vec2(41.3,17.7)))*917.3);
         c *= 1.0-tw*(0.05+0.07*mg)*smoothstep(0.2,1.0,fract(vF.y));
         c *= mix(0.68,1.0,smoothstep(0.0,0.38,vF.y));
+        c *= mix(0.84,1.0,smoothstep(0.0,0.08,fract(vF.y)));
         if(vd<90.){
           float u=dot(vWp.xz,vec2(vNw.z,-vNw.x)), lejos=1.-smoothstep(55.,90.,vd);
           float mancha=textureGrad(ntex,vec2(u,vWp.y)*.045,dFdx(vec2(u,vWp.y))*.045,dFdy(vec2(u,vWp.y))*.045).r;
@@ -169,8 +170,12 @@ export const MATERIALES = {
           float _vnl = length(_vn); if(_vnl > 1e-4) normal = _vn / _vnl;
         }
         diffuseColor.rgb = c;
-        float lit = cell.y<0.5 ? ((ly>13.5&&ly<20.5)||ly==31.||ly==5.?1.:0.) : step(fract(h*13.7),0.36);
-        totalEmissiveRadiance += night*gl*lit*mix(vec3(1.0,0.64,0.30),vec3(0.96,0.84,0.62),fract(h*5.3))*(cell.y<0.5 ? t.rgb*t.rgb*1.15 : vec3(0.18+0.55*dot(t.rgb,t.rgb)/3.0)*(0.55+fract(h*29.0)));`)
+        float isShop = cell.y<0.5 && ((ly>13.5&&ly<21.5)||ly==31.) ? 1. : 0.;
+        float lit = cell.y<0.5 ? (isShop>0.5||ly==5.?1.:0.) : step(fract(h*13.7),0.36);
+        vec3 shopTint = mix(mix(vec3(1.0,0.68,0.34),vec3(0.72,0.94,1.0),step(0.68,fract(h*19.3))),vec3(1.0,0.82,0.68),smoothstep(0.25,0.65,fract(h*11.7)));
+        vec3 wTint = isShop>0.5 ? shopTint : mix(vec3(1.0,0.64,0.30),vec3(0.96,0.84,0.62),fract(h*5.3));
+        float dayShop = isShop>0.5 ? 0.14+0.86*night : night;
+        totalEmissiveRadiance += dayShop*gl*lit*wTint*(cell.y<0.5 ? t.rgb*t.rgb*1.18 : vec3(0.18+0.55*dot(t.rgb,t.rgb)/3.0)*(0.55+fract(h*29.0)));`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
         { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);

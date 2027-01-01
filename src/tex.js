@@ -133,7 +133,20 @@ export function rotulos(l, px = 64) {
   for (const t of it) {
     const [s, fg, bg, , , f] = l[t.i]; g.save(); g.beginPath(); g.rect(t.x, t.y, t.w, t.h); g.clip(); g.translate(t.x, t.y);
     if (s[0] === '§') DIB[s.slice(1)](g, t.w, t.h, fg, bg);
-    else { g.fillStyle = bg; g.fillRect(0, 0, t.w, t.h); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; let z = t.h * .74; do { g.font = (f || '700 $px sans-serif').replace('$', z.toFixed(1)); z *= .93; } while (g.measureText(s).width > t.w * .92 && z > 5); g.fillText(s, t.w / 2, t.h * .54); }
+    else {
+      g.fillStyle = bg; g.fillRect(0, 0, t.w, t.h);
+      const gr = g.createLinearGradient(0, 0, 0, t.h); gr.addColorStop(0, 'rgba(255,255,255,.12)'); gr.addColorStop(.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,.18)');
+      g.fillStyle = gr; g.fillRect(0, 0, t.w, t.h);
+      const sty = t.i % 6;
+      if (sty === 1 && t.h > 14) { g.strokeStyle = fg; g.globalAlpha = .62; g.lineWidth = Math.max(1.5, t.h * .08); g.strokeRect(g.lineWidth, g.lineWidth, t.w - g.lineWidth * 2, t.h - g.lineWidth * 2); g.globalAlpha = 1; }
+      else if (sty === 2 && t.h > 14) { g.fillStyle = fg; g.globalAlpha = .85; g.fillRect(0, 0, t.w, Math.max(2, t.h * .1)); g.fillRect(0, t.h - Math.max(2, t.h * .1), t.w, Math.max(2, t.h * .1)); g.globalAlpha = 1; }
+      else if (sty === 3 && t.w > 32) { const bw_ = Math.min(t.h * .7, t.w * .14); g.fillStyle = fg; g.globalAlpha = .24; g.fillRect(0, 0, bw_, t.h); g.fillRect(t.w - bw_, 0, bw_, t.h); g.globalAlpha = 1; }
+      else if (sty === 4 && t.h > 14) { g.strokeStyle = fg; g.globalAlpha = .38; g.lineWidth = 1.5; g.strokeRect(3, 3, t.w - 6, t.h - 6); g.globalAlpha = 1; }
+      else if (sty === 5 && t.w > 40) { g.fillStyle = fg; g.globalAlpha = .2; g.fillRect(t.w * .06, t.h * .16, t.w * .88, 2); g.fillRect(t.w * .06, t.h * .84 - 2, t.w * .88, 2); g.globalAlpha = 1; }
+      g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 3; g.shadowOffsetY = 1.5; let z = t.h * (sty === 1 || sty === 2 ? .64 : .72);
+      do { g.font = (f || '700 $px sans-serif').replace('$', z.toFixed(1)); z *= .93; } while (g.measureText(s).width > t.w * .88 && z > 5);
+      g.fillText(s, t.w / 2, t.h * .54); g.shadowBlur = 0; g.shadowOffsetY = 0;
+    }
     g.restore(); uv[t.i] = [(t.x + .5) / W, 1 - (t.y + t.h - .5) / H, (t.x + t.w - .5) / W, 1 - (t.y + .5) / H];
   }
   const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.anisotropy = 4; return { T, uv };

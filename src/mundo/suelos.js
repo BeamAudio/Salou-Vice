@@ -24,20 +24,20 @@ const ACERA = `if(distance(cameraPosition,vW)<38.){ vec2 p=vW.xz; float zona=sH(
   else if(zona<.76){ q=p/vec2(.60,.40); q.x+=.5*step(1.,mod(q.y,2.)); t1=vec3(1.07,1.06,1.04); t2=vec3(.88,.89,.92); an=.032; }
   else { q=mat2(.707,-.707,.707,.707)*p/.33; t1=vec3(1.14,1.04,.86); t2=vec3(.92,.80,.66); }
   float v=sVis(q), h=sH(floor(q)+zona*71.), j=sJunta(q,an); vec3 pieza=mix(t1,t2,step(.62,h))*(.9+.2*sH(floor(q)+3.));
-  diffuseColor.rgb*=mix((t1+t2)*.5,pieza,v); diffuseColor.rgb*=mix(1.,mix(.56,1.,j),v);
+  diffuseColor.rgb*=mix((t1+t2)*.5,pieza,v); diffuseColor.rgb*=mix(vec3(1.),mix(mix(vec3(.54),vec3(.44,.52,.40),smoothstep(.56,.86,sN(p*.42))),vec3(1.),j),v);
   vec2 bv=sBisel(q,an); if(zona>=.76) bv=mat2(.707,.707,-.707,.707)*bv;
-  _wN += vec3(-bv.x, 0., -bv.y)*.58;
-  _specK *= mix(.35, .75 + .55*h, j);
-  diffuseColor.rgb*=1.+(sN(p*38.)-.5)*.24*sVis(p*38.);
+  _wN += vec3(-bv.x, 0., -bv.y)*.68;
+  _specK *= mix(.32, .80 + .58*h, j);
+  diffuseColor.rgb*=1.+(sN(p*38.)-.5)*.26*sVis(p*38.)+(sN(p*72.)-.5)*.14*sVis(p*72.);
   vec2 ch=sSueltos(p,3.1,.035,1.); diffuseColor.rgb*=1.-.45*ch.x;
-  diffuseColor.rgb*=1.-.18*smoothstep(.60,.9,sN(p*.55)+.25*sN(p*3.))*v; }`;
+  diffuseColor.rgb*=1.-.20*smoothstep(.58,.9,sN(p*.55)+.25*sN(p*3.))*v; }`;
 // paseo: mosaico de ondas en crema, terracota y azul, hecho de teselas con bisel real
 const PASEO = `if(distance(cameraPosition,vW)<38.){ vec2 p=vW.xz; vec2 q=p/.12; float v=sVis(q), j=sJunta(q,.07), h=sH(floor(q));
   float onda=(p.x*.35+p.y*.94)*1.25+sin((p.x*.94-p.y*.35)*.9)*1.35, b=fract(onda/3.), w=fwidth(onda/3.)+.002;
   vec3 c=mix(vec3(1.08,1.02,.90),vec3(1.16,.72,.54),smoothstep(.34-w,.34+w,b)); c=mix(c,vec3(.70,.86,1.04),smoothstep(.67-w,.67+w,b)); c=mix(c,vec3(1.08,1.02,.90),smoothstep(1.-w,1.,b));
-  diffuseColor.rgb*=mix(vec3(1.),c,1.-smoothstep(.3,.8,w)); diffuseColor.rgb*=mix(1.,mix(.64,1.,j)*(.9+.2*h),v);
-  vec2 bv=sBisel(q,.07); _wN += vec3(-bv.x, 0., -bv.y)*.62;
-  _specK *= mix(.30, .75 + .6*h, j); }`;
+  diffuseColor.rgb*=mix(vec3(1.),c,1.-smoothstep(.3,.8,w)); diffuseColor.rgb*=mix(1.,mix(.56,1.,j)*(.88+.24*h),v);
+  vec2 bv=sBisel(q,.07); _wN += vec3(-bv.x, 0., -bv.y)*.76;
+  _specK *= mix(.28, .82 + .65*h, j); }`;
 const TIERRA = `if(distance(cameraPosition,vW)<38.){ vec2 p=vW.xz; float n0=sN(p*1.7), n1=sN(p*23.);
   diffuseColor.rgb*=1.+(n0-.5)*.32+(n1-.5)*.32*sVis(p*23.);
   vec2 a=sSueltos(p,9.,.5,1.5), b=sSueltos(p+7.3,3.4,.18,1.3);
@@ -45,11 +45,12 @@ const TIERRA = `if(distance(cameraPosition,vW)<38.){ vec2 p=vW.xz; float n0=sN(p
   _wN += vec3(sN(p*6.+.2)-sN(p*6.-.2), 0., sN(p*6.+vec2(0.,.2))-sN(p*6.-vec2(0.,.2)))*-.35; _specK *= .25; }`;
 // asfalto: arido, grietas selladas con betun brillante, manchas de aceite y tapas de registro con relieve real
 const GRANO = `if(distance(cameraPosition,vW)<40.){ vec2 p=vW.xz; vec2 a=sSueltos(p,26.,.55,1.2), b=sSueltos(p+3.1,11.,.16,1.);
-  diffuseColor.rgb*=1.+a.x*(a.y-.45)*.92+b.x*(b.y-.4)*.72; diffuseColor.rgb*=1.-.24*smoothstep(.70,.95,sN(p*.9)*.7+sN(p*4.)*.3);
+  diffuseColor.rgb*=1.+a.x*(a.y-.45)*.92+b.x*(b.y-.4)*.72; diffuseColor.rgb*=1.-.26*smoothstep(.68,.95,sN(p*.9)*.7+sN(p*4.)*.3);
+  _specK += a.x*step(.68,a.y)*.32;
   float gw=sVis(p*1.8); if(gw>.01){ float cn=abs(sN(p*.75+vec2(sN(p*2.1),sN(p*1.9))*.45)-.5);
     float gr=1.-smoothstep(.008,.024,cn), gMask=smoothstep(.42,.66,sN(p*.14));
-    diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*.54, gr*gMask*gw*.85);
-    _specK += gr*gMask*gw*0.85; }
+    diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*.52, gr*gMask*gw*.85);
+    _specK += gr*gMask*gw*0.95; }
   vec2 c=floor(p/14.), d=p-(c+.3+.4*vec2(sH(c),sH(c+5.)))*14.; float r=length(d), w=fwidth(r)+.002;
   if(sH(c+11.)<.22 && r<.42){ float tapa=1.-smoothstep(.33-w,.33+w,r), aro=tapa*smoothstep(.27-w,.27+w,r);
     float estria=step(.5,fract(d.x*14.))*step(.5,fract(d.y*14.));
@@ -66,13 +67,15 @@ export const TERRENO_DET = `
           if(cerca>0.){
             b*=1.+(sN(p*17.)-.5)*.28*sVis(p*17.)*cerca;
             if(cw[0]>.02){ vec2 a=sSueltos(p,7.,.45,1.5), c=sSueltos(p+5.7,2.3,.16,1.2); b=mix(b,b*(a.y<.5?.55:1.55),a.x*cw[0]*cerca); b=mix(b,vec3(.33,.30,.25)*(.6+c.y),c.x*cw[0]*cerca); }
-            if(cw[1]>.02){ float ph=(p.x*.8+p.y*.6)*11.+sN(p*.8)*7., r=sin(ph), dr=cos(ph); b*=1.+r*.11*cw[1]*cerca*sVis(p*3.); vec2 a=sSueltos(p,6.,.10,1.4); b=mix(b,a.y<.5?vec3(.86,.82,.76):vec3(.42,.30,.22),a.x*cw[1]*cerca);
+            if(cw[1]>.02){ float ph=(p.x*.8+p.y*.6)*11.+sN(p*.8)*7., r=sin(ph)+.35*sin(ph*2.2+sN(p*2.1)*3.), dr=cos(ph)+.77*cos(ph*2.2+sN(p*2.1)*3.); b*=1.+r*.11*cw[1]*cerca*sVis(p*3.); vec2 a=sSueltos(p,6.,.13,1.4); b=mix(b,a.y<.55?vec3(.88,.84,.78):vec3(.44,.32,.23),a.x*cw[1]*cerca);
               _wN += vec3(.8,0.,.6)*(-dr*.36*cw[1]*cerca*sVis(p*3.)); }
-            if(cw[2]>.02){ float m=sN(p*.35); b*=mix(vec3(1.),mix(vec3(1.18,1.08,.68),vec3(.80,1.06,.86),smoothstep(.3,.7,m)),cw[2]*.6);
-              vec2 f=sSueltos(p,5.,.13*smoothstep(.45,.75,sN(p*.21)),1.); vec3 fc=f.y<.4?vec3(.95,.95,.9):f.y<.75?vec3(.98,.80,.12):vec3(.70,.35,.75); b=mix(b,fc,f.x*cw[2]*cerca); }
-            if(cw[3]>.02){ vec2 q=p/.5; float j=sJunta(q,.03); b*=mix(1.,mix(.64,1.,j)*(.9+.2*sH(floor(q))),sVis(q)*cw[3]);
-              vec2 bv=sBisel(q,.03); _wN += vec3(-bv.x,0.,-bv.y)*(.55*cw[3]*cerca); _specK = mix(_specK, .95*j+.3, cw[3]); }
-            if(cw[4]>.02){ vec2 a=sSueltos(p,6.,.75,2.4), c=sSueltos(p+2.9,4.,.5,2.8); b=mix(b,mix(vec3(.34,.18,.07),vec3(.52,.40,.15),a.y),a.x*cw[4]*cerca); b=mix(b,vec3(.20,.14,.08),c.x*cw[4]*cerca*.8); }
+            if(cw[2]>.02){ float m=sN(p*.35); b*=mix(vec3(1.),mix(vec3(1.18,1.08,.68),vec3(.78,1.08,.86),smoothstep(.3,.7,m)),cw[2]*.62);
+              vec2 f=sSueltos(p,5.,.16*smoothstep(.42,.74,sN(p*.21)),1.); vec3 fc=f.y<.4?vec3(.96,.95,.90):f.y<.75?vec3(.98,.80,.12):vec3(.74,.38,.78); b=mix(b,fc,f.x*cw[2]*cerca);
+              _wN += vec3(sN(p*11.+.25)-sN(p*11.-.25),0.,sN(p*11.+vec2(0.,.25))-sN(p*11.-vec2(0.,.25)))*(-.42*cw[2]*cerca*sVis(p*11.)); }
+            if(cw[3]>.02){ vec2 q=p/.5; float j=sJunta(q,.03); b*=mix(1.,mix(.60,1.,j)*(.9+.2*sH(floor(q))),sVis(q)*cw[3]);
+              vec2 bv=sBisel(q,.03); _wN += vec3(-bv.x,0.,-bv.y)*(.64*cw[3]*cerca); _specK = mix(_specK, .95*j+.3, cw[3]); }
+            if(cw[4]>.02){ vec2 a=sSueltos(p,6.,.75,2.4), c=sSueltos(p+2.9,4.,.5,2.8); b=mix(b,mix(vec3(.34,.18,.07),vec3(.52,.40,.15),a.y),a.x*cw[4]*cerca); b=mix(b,vec3(.20,.14,.08),c.x*cw[4]*cerca*.8);
+              _wN += vec3(sN(p*9.+.2)-sN(p*9.-.2),0.,sN(p*9.+vec2(0.,.2))-sN(p*9.-vec2(0.,.2)))*(-.38*cw[4]*cerca*sVis(p*9.)); }
             if(cw[5]>.02){ vec2 a=sSueltos(p,13.,.8,1.2); b=mix(b,b*(.55+a.y),a.x*cw[5]*cerca); }
           } }
 `;
