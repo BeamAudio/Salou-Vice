@@ -16,7 +16,7 @@ const { abre, cierra, comprueba } = require('./lib.cjs');
   comprueba('el jugador tiene una posicion finita', r.finita, JSON.stringify(r));
   const fijo = await pg.evaluate(() => ({ pasos: __sv.cronometro.pasos, tiempo: __sv.cronometro.tiempo, sistemas: __sv.nucleo.nombres() }));
   comprueba('la simulacion avanza a paso fijo', fijo.pasos > 0 && fijo.tiempo > 1, JSON.stringify(fijo));
-  comprueba('los sistemas estan registrados en orden', fijo.sistemas.join(',') === 'jugador,juego,trafico,fisica,danos,red', JSON.stringify(fijo.sistemas));
+  comprueba('los sistemas estan registrados en orden', fijo.sistemas.join(',') === 'jugador,juego,transito,trafico,fisica,danos,red', JSON.stringify(fijo.sistemas));
   const rutas = await pg.evaluate(() => ({ coches: __sv.sim.traffic.length, con_ruta: __sv.sim.traffic.filter(c => c.ruta && c.ruta.length > 1).length }));
   comprueba('los coches llevan una ruta hacia un destino', rutas.coches === 0 || rutas.con_ruta > 0, JSON.stringify(rutas));
   await pg.waitForTimeout(12000);

@@ -5,6 +5,7 @@ import { DRIVE } from './map.js';
 import { rutaCoche } from './world/rutas.js';
 import { creaAceras } from './world/aceras.js';
 import { angDiff } from './angulo.js';
+import { dirige } from './world/direccion.js';
 
 const rnd = () => azar.flujo('sim')(), TAU = Math.PI * 2;
 
@@ -65,6 +66,24 @@ export const CARRIL = {
     const lane = c.ped ? (c.e.cls >= 11 ? c.side * Math.min(c.e.hw * .6, 2) : c.side * (c.e.hw + .9 + (c.side > 0 ? this.W.parkW(c.e) : 0))) : c.type === 'patin' ? Math.max(.6, c.e.hw - .6) * (c.e.one ? c.side : 1) : (c.e.one ? (c.e.hw > 3.6 ? c.side * 1.6 : 0) : Math.min(2.4, c.e.hw / 2));
     const s = c.ped ? 1 : c.dir;
     return { x: q.x + q.mx * s * lane, z: q.z + q.mz * s * lane, h: Math.atan2(q.dx * c.dir, q.dz * c.dir) };
+  },
+  // el punto del carril m metros por delante, siguiendo por el tramo que va a tomar
+  delante(c, m) {
+    let e = c.e, dir = c.dir, s = c.s + m;
+    if (s > e.len && c.sig) { s = Math.min(s - e.len, c.sig.e.len); e = c.sig.e; dir = c.sig.dir; }
+    const sobra = Math.max(0, s - e.len), g = this.target({ e, dir, s: Math.min(s, e.len), side: c.side, type: c.type, ped: c.ped });
+    if (sobra) { g.x += Math.sin(g.h) * sobra; g.z += Math.cos(g.h) * sobra; }
+    return g;
+  },
+  // como un coche: apunta a un punto de su carril por delante y traza el arco; no se desliza ni gira parado.
+  // "g" es donde deberia estar ahora (el carril, ya apartado si esquiva o cede)
+  gobierna(c, g, dt) {
+    const ex = g.x - c.x, ez = g.z - c.z;
+    if (Math.hypot(ex, ez) > 12) { c.x = g.x; c.z = g.z; c.h = g.h; return; }
+    const m = this.delante(c, 3.2 + c.v * .45), q = this.target(c); m.x += g.x - q.x; m.z += g.z - q.z;
+    const atraso = ex * Math.sin(c.h) + ez * Math.cos(c.h);
+    dirige(c, m, c.v < .05 && atraso < .5 ? 0 : Math.max(0, c.v + Math.max(-2, Math.min(2, atraso * 1.2))), dt);
+    if (c.v > .5 && Math.hypot(ex, ez) > 3.5) { c.x += ex * Math.min(1, dt); c.z += ez * Math.min(1, dt); } // se ha salido: vuelve
   },
   // cuanta gente y cuantos coches toca segun la hora y la cercania a las discotecas (1 = lo normal a mediodia),
 };

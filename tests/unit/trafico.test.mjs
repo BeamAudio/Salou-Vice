@@ -31,8 +31,7 @@ function escenario(semilla, coches, segundos) {
     for (let k = 0; k < 3 && sim.traffic.length < coches; k++) nace();
     trafico.paso(sim, dt, t += dt);
     for (const c of sim.traffic) {
-      const g = sim.target(c), dh = Math.atan2(Math.sin(g.h - c.h), Math.cos(g.h - c.h)), k = Math.min(1, dt * 7);
-      recorrido += c.v * dt; c.x += (g.x - c.x) * k; c.z += (g.z - c.z) * k; c.h += dh * Math.min(1, dt * 6);
+      recorrido += c.v * dt; sim.gobierna(c, sim.target(c), dt); // lo mismo que hace el juego
       if (Math.hypot(c.x - centro.x, c.z - centro.z) > 350) c.dead = true;
       c.quieto = c.v < .3 ? (c.quieto || 0) + dt : 0; peorParado = Math.max(peorParado, c.quieto);
     }

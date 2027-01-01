@@ -23,6 +23,27 @@ export function creaTrafico(M, red) {
   let serie = 0;
   const capacidad = []; // metros de cada rotonda, para no llenarla del todo
   for (const [e, i] of red.rotonda) capacidad[i] = (capacidad[i] || 0) + e.len;
+  // cada rotonda como un circulo de metros: donde empieza cada tramo y donde cae cada nodo
+  const anillos = [], enAnillo_ = new Map(); // tramo -> { i, u }
+  for (const [e, i] of red.rotonda) (anillos[i] ||= { tramos: [], L: 0, nodo: new Map() }).tramos.push(e);
+  for (const A of anillos) {
+    if (!A) continue;
+    const por = new Map(A.tramos.map(e => [e.a, e])), hechos = new Set();
+    for (let e = A.tramos[0]; e && !hechos.has(e); e = por.get(e.b)) { hechos.add(e); enAnillo_.set(e, { A, u: A.L }); A.nodo.set(e.a, A.L); A.L += e.len; }
+  }
+  // metros que le faltan a "o" (dentro del anillo) para llegar al metro "u"
+  const hasta = (o, u) => { const q = enAnillo_.get(o.e); return ((u - q.u - o.s) % q.A.L + q.A.L) % q.A.L; };
+  // ¿viene alguien girando hacia este nodo, o lo esta ocupando? El de dentro tiene preferencia
+  function anilloLibre(c, sim, n) {
+    const q = c.sig && enAnillo_.get(c.sig.e); if (!q) return true;
+    const u = q.A.nodo.get(n); if (u === undefined) return true;
+    for (const e of q.A.tramos) for (const o of sim.porTramo.get(e.i) || []) {
+      if (o === c || !enAnillo_.has(o.e)) continue;
+      const d = hasta(o, u);
+      if (d > q.A.L - 4 || d < 3 || (o.v > .5 && d < Math.max(7, o.v * 1.8 + 2))) return false;
+    }
+    return true;
+  }
   const fin = c => c.dir > 0 ? c.e.b : c.e.a;
   const largo = c => esMoto(c.type) ? 2 : c.type === 'van' ? 5.4 : 4.4;
   const topeVehiculo = c => c.type === 'patin' ? 25 / 3.6 : c.type === 'van' ? 100 / 3.6 : 60;
@@ -42,6 +63,7 @@ export function creaTrafico(M, red) {
     const enAnillo = red.rotonda.has(c.e), entra = !enAnillo && c.sig && red.rotonda.get(c.sig.e);
     if (entra !== undefined && entra !== false) { let dentro = 0; for (const [e, i] of red.rotonda) if (i === entra) dentro += (c.sim.porTramo.get(e.i) || []).length; if (dentro >= Math.max(2, capacidad[entra] / 11)) return false; }
     const tu = turnos.get(n) || [];
+    if (!enAnillo && entra !== undefined) return anilloLibre(c, sim, n) && libreSalida(c, n);
     const h = red.rumbo(c.e, c.dir, true);
     if (!enAnillo) for (const e of R) {
       if (e === c.e) continue;
@@ -87,7 +109,7 @@ export function creaTrafico(M, red) {
       // coches: en la rejilla, dentro de un pasillo por delante
       for (let i = Math.floor((c.x - 24 + fx * 16) / 16); i <= Math.floor((c.x + 24 + fx * 16) / 16); i++) for (let j = Math.floor((c.z - 24 + fz * 16) / 16); j <= Math.floor((c.z + 24 + fz * 16) / 16); j++) {
         for (const o of rejilla.get((i + 2048) * 4096 + j + 2048) || []) {
-          if (o === c || c.desata > 0) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+          if (o === c || c.desata > 0 || (enAnillo_.has(c.e) && enAnillo_.get(o.e)?.A === enAnillo_.get(c.e).A)) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
           if (f <= 0 || f > mira || lat > (esMoto(c.type) || esMoto(o.type) ? 1.1 : 1.8)) continue;
           const giro = Math.cos(o.h - c.h); if (giro < -.5) continue; // el del otro sentido va por su carril
           // en mi camino: mismo tramo y sentido por delante, el tramo al que voy, o el que ya va por el
@@ -103,6 +125,13 @@ export function creaTrafico(M, red) {
           obstaculo(f - (mio + largo(o)) / 2, Math.max(0, o.v * giro), 'coche');
         }
       }
+      // dentro de la rotonda la distancia se mide por el arco: en linea recta no se ve al de delante en una curva
+      const yo = enAnillo_.get(c.e);
+      if (yo) for (const e of yo.A.tramos) for (const o of sim.porTramo.get(e.i) || []) {
+        if (o === c || !enAnillo_.has(o.e)) continue; const d = hasta(o, yo.u + c.s);
+        const al = yo.A.L - d; // metros que me lleva
+        if (al > 0 && al < Math.min(mira, yo.A.L / 2)) obstaculo(al - (mio + largo(o)) / 2, o.v, 'coche');
+      }
       const delante = (x, z, ancho, v, l) => { const dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < mira + 6 && Math.abs(dx * fz - dz * fx) < ancho) obstaculo(f - mio / 2 - l, v); };
       if (!(c.esquiva > 0)) delante(p.x, p.z, p.mode === 'car' ? 1.8 : 2, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.2 : .5);
       // quien lleva rato parado detras de alguien quieto en la calzada toca el claxon y lo rodea, si no viene nadie
@@ -110,7 +139,8 @@ export function creaTrafico(M, red) {
       if (c.stuck > 5 && !c.esquiva && Math.hypot(c.x - p.x, c.z - p.z) < 12 && (p.mode !== 'car' || Math.abs(p.v) < .5) && !L.some(o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 30)) { c.esquiva = 6; c.stuck = 0; sim.claxon?.(c); }
       if (c.tapado && c.stuck > 4 && !c.esquiva && !L.some(o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 30)) { c.esquiva = 6; c.stuck = 0; }
       c.tapado = false;
-      for (const o of sim.obstaculos) if (Math.abs(o.x - c.x) < 45 && Math.abs(o.z - c.z) < 45) { const ox = Math.sin(o.h) * o.L, oz = Math.cos(o.h) * o.L; delante(o.x, o.z, 1.9, 0, 1); delante(o.x + ox, o.z + oz, 1.9, 0, 1); delante(o.x - ox, o.z - oz, 1.9, 0, 1); }
+      for (const o of sim.obstaculos) if (Math.abs(o.x - c.x) < 45 && Math.abs(o.z - c.z) < 45) { const ox = Math.sin(o.h) * o.L, oz = Math.cos(o.h) * o.L; if (o.parado && Math.hypot(o.x - c.x, o.z - c.z) < 14 && c.v < .6) c.tapado = true; // bus en su parada: se le adelanta
+        delante(o.x, o.z, 1.9, 0, 1); delante(o.x + ox, o.z + oz, 1.9, 0, 1); delante(o.x - ox, o.z - oz, 1.9, 0, 1); }
       // pasos de peatones con alguien cruzando o a punto
       for (const q of red.pasos.get(c.e.i) || []) {
         const s = c.dir > 0 ? q.s : c.e.len - q.s, d = s - c.s; if (d < 2 || d > mira) continue;
@@ -141,6 +171,9 @@ export function creaTrafico(M, red) {
       let v0 = Math.min(topeVehiculo(c), red.limite(c.e) * con.v * con.f);
       if (cedeSirena) v0 = Math.min(v0, 2.2);
       if (rest < 28 && c.sig) { const g = Math.abs(angDiff(red.rumbo(c.sig.e, c.sig.dir, false), red.rumbo(c.e, c.dir, true))); if (g > .55) v0 = Math.min(v0, Math.max(3.2, 9.2 - g * 3.1 + Math.max(0, rest - stop) * .28)); }
+      // tambien se frena antes de las curvas de la propia calle
+      const curva = sim.delante ? Math.abs(angDiff(sim.delante(c, 6 + c.v * 1.4).h, sim.delante(c, 1).h)) : 0;
+      if (curva > .35) v0 = Math.min(v0, Math.max(3.5, 10 - curva * 4.5));
       c.motivo = cedeSirena ? 'sirena' : motivo; const dv = c.v - vd, s = Math.max(.3, hueco), ss = 1.8 + Math.max(0, c.v * con.T + c.v * dv / (2 * Math.sqrt(con.a * con.b)));
       const ac = con.a * (1 - (c.v / Math.max(.1, v0)) ** 4 - (hueco < 200 ? (ss / s) ** 2 : 0));
       c.v = Math.max(0, c.v + Math.max(-12, ac) * dt); if (hueco < .3) c.v = 0;

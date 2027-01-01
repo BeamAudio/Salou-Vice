@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PUEBLO, Camino, remuestrea, suaviza, enServicio, reloj } from './pueblo.js';
 import { geoVeh, meta } from './flota.js';
+import { marchaBus } from './world/autobus.js';
 import { part } from './models.js';
 
 const BUS = PUEBLO.bus, TRAM = PUEBLO.tram;
@@ -55,19 +56,32 @@ export function creaTransito({ scene, M, W, sim }) {
     const a = cam.en(s + 2.6), b = cam.en(s - 2.6), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, h = Math.atan2(a.x - b.x, a.z - b.z) + atras, via_ = mesh.userData.nom !== undefined, y = via_ ? alturaVia({ x, z, dx: a.x - b.x, dz: a.z - b.z }) + .05 : W.groundY(x, z, h) + .05;
     mesh.position.set(x, y, z); mesh.rotation.y = h; mesh.rotation.x = Math.atan2((via_ ? alturaVia(b) : W.groundY(b.x, b.z, h)) - (via_ ? alturaVia(a) : W.groundY(a.x, a.z, h)), 5.2) * (atras ? -1 : 1); return { x, y, z, h };
   };
-  const activos = new Map(); let repaso = 0;
+  const activos = new Map(), terminados = new Set(); let repaso = 0; // los que ya llegaron no vuelven a salir
+  // los autobuses existen en todo su recorrido cercano, con cualquier calidad grafica: esperan en la cabecera antes de
+  // salir, no se crean ni se borran a la vista y, una vez en marcha, no saltan
+  const VEN = 700, PIERDE = 850;
+  const hace = (t, sal) => t - sal * 60 < -43200 ? t - sal * 60 + 86400 : t - sal * 60;
   function buscaActivos(p, t) {
-    const vivos = new Set();
     for (const l of lineas) for (const v of l.v) {
-      const [a, b, c, d] = v.caja; if (p.x < a - 450 || p.x > b + 450 || p.z < c - 450 || p.z > d + 450) continue;
+      const [a, b, c, d] = v.caja; if (p.x < a - VEN || p.x > b + VEN || p.z < c - VEN || p.z > d + VEN) continue;
       const dur = v.t[v.t.length - 1] * 60 + 20;
       for (const sal of v.d) {
-        const seg = t - sal * 60 < -43200 ? t - sal * 60 + 86400 : t - sal * 60; if (seg < 0 || seg > dur) continue;
-        prepara(v); const e = enServicio(v.t, v.S, seg), q = v.cam.en(e.s); if (Math.hypot(q.x - p.x, q.z - p.z) > (W.R + .5) * 200) continue;
-        const k = v.clave + '@' + sal; vivos.add(k); if (!activos.has(k)) activos.set(k, { v, sal, mesh: busMesh(v), x: q.x, z: q.z, h: 0 });
+        const seg = hace(t, sal), k = v.clave + '@' + sal; if (seg < -90 || seg > dur) { terminados.delete(k); continue; }
+        if (activos.has(k) || terminados.has(k)) continue;
+        prepara(v); const e = enServicio(v.t, v.S, Math.max(0, seg)), q = v.cam.en(e.s); if (Math.hypot(q.x - p.x, q.z - p.z) > VEN) continue;
+        let sig = v.S.findIndex(s => s >= e.s - .5); if (sig < 0) sig = v.S.length - 1;
+        activos.set(k, { v, sal, mesh: busMesh(v), x: q.x, z: q.z, h: 0, s: e.s, v_: 0, m: { s: e.s, v: 0, k: sig, espera: 0, orilla: 0 }, atasco: 0, fin: 0 });
       }
     }
-    for (const [k, a] of activos) if (!vivos.has(k)) { scene.remove(a.mesh); activos.delete(k); }
+  }
+  // ¿hay un coche o el jugador en los metros de via que tiene delante?
+  function cortado(a, p) {
+    const alcance = 9 + a.m.v * a.m.v / 8;
+    for (let d = 7; d <= alcance; d += 2.5) {
+      const u = a.v.cam.en(a.m.s + d), hay = o => Math.abs(o.x - u.x) < 1.9 && Math.abs(o.z - u.z) < 1.9;
+      if (hay(p) || sim.traffic.some(o => hay(o) && Math.cos(o.h - Math.atan2(u.dx, u.dz)) > -.3)) return true;
+    }
+    return false;
   }
   // ------------------------------------------------------------ tranvia: via, andenes, catenaria
   const tp = TRAM.p.map(n => n / 10), eje = new Camino(tp);
@@ -127,7 +141,7 @@ export function creaTransito({ scene, M, W, sim }) {
     for (const D of sentidos) {
       const dur = D.t[D.t.length - 1] * 60 + 20;
       for (let sal = Math.floor((t - dur) / CADA) * CADA + D.j * CADA / 2; sal <= t; sal += CADA) {
-        const e = enServicio(D.t, D.S, t - sal); if (!e) continue; const q = D.cam.en(e.s); if (Math.hypot(q.x - p.x, q.z - p.z) > 600) continue;
+        const e = enServicio(D.t, D.S, t - sal); if (!e) continue; const q = D.cam.en(e.s); if (Math.hypot(q.x - p.x, q.z - p.z) > 900) continue;
         const k = D.j + '@' + sal; vivos.add(k); if (!trenes.has(k)) trenes.set(k, { D, sal, mallas: tren(D), x: q.x, z: q.z, h: 0 });
       }
     }
@@ -191,10 +205,19 @@ export function creaTransito({ scene, M, W, sim }) {
       if ((repaso -= dt) < 0) { repaso = 1; buscaActivos(p, t); buscaTrenes(p, t); ponPostes(p); for (const a of andenes) a.grupo.visible = Math.abs(a.x - p.x) < 900 && Math.abs(a.z - p.z) < 900; }
       obstaculos.length = 0;
       for (const [k, a] of activos) {
-        const seg = t - a.sal * 60 < -43200 ? t - a.sal * 60 + 86400 : t - a.sal * 60, e = enServicio(a.v.t, a.v.S, seg); if (!e) { scene.remove(a.mesh); activos.delete(k); continue; }
-        const q = coloca(a.mesh, a.v.cam, e.s); Object.assign(a, q, { e, s: e.s });
+        const seg = hace(t, a.sal), dur = a.v.t[a.v.t.length - 1] * 60 + 20, e = enServicio(a.v.t, a.v.S, Math.max(0, Math.min(dur, seg)));
+        // se retira solo lejos del jugador, o un rato despues de llegar al final
+        if (a.m.k >= a.v.S.length) a.fin += dt;
+        const lejos = Math.hypot(a.x - p.x, a.z - p.z);
+        if (lejos > PIERDE || (a.fin > 20 && lejos > 60) || a.fin > 90) { if (a.fin > 0) terminados.add(k); scene.remove(a.mesh); activos.delete(k); continue; }
+        // atascado demasiado rato: pasa despacio, o se quedaria para siempre
+        const corte = seg >= 0 && cortado(a, p); a.atasco = corte ? a.atasco + dt : Math.max(0, a.atasco - dt * 2);
+        const quieto = seg < 0 ? true : marchaBus(a.m, a.v.S, e.s, corte && a.atasco < 25, dt);
+        const q = coloca(a.mesh, a.v.cam, a.m.s), o = a.m.orilla * 1.4;
+        q.x -= Math.cos(q.h) * o; q.z += Math.sin(q.h) * o; a.mesh.position.x = q.x; a.mesh.position.z = q.z;
+        Object.assign(a, q, { e, s: a.m.s });
         const d = Math.abs(q.x - p.x) + Math.abs(q.z - p.z), g = geoVeh('bus', '#eef1f2', d < 28 ? 0 : d < 110 ? 1 : 2, a.v.linea.color); if (a.mesh.geometry !== g) a.mesh.geometry = g;
-        obstaculos.push({ x: q.x, z: q.z, h: q.h, L: 4.4, w: 1.4 });
+        obstaculos.push({ x: q.x, z: q.z, h: q.h, L: 4.4, w: 1.4, parado: quieto });
       }
       for (const a of trenes.values()) {
         const e = enServicio(a.D.t, a.D.S, t - a.sal); if (!e) continue; const q = a.D.cam.en(e.s);

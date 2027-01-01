@@ -522,6 +522,8 @@ nucleo.registra({ name: 'jugador', order: 20, step(h) {
   if (ride) { const r = W.rusas.viaje(ride, reloj(), rM); if (!r || p.down) bajaRusa(); else { ride.s = r.s; const e = rM.elements; p.x = e[12]; p.y = e[13] - 1.2; p.z = e[14]; p.v = r.v; } }
 } });
 nucleo.registra({ name: 'juego', order: 30, step(h, t) { sim.hora = env.hour; ocupado = playing && !p.down && !ride && juego.paso(h, t, inp); } });
+// autobuses y tranvias de linea: antes que el trafico, que los esquiva
+nucleo.registra({ name: 'transito', order: 40, step(h) { transito.update(h, p); } });
 nucleo.registra({ name: 'trafico', order: 50, step(h, t) {
   siniestros.antes();
   if (!p.down && !ride && !ocupado) sim.step(h, t, inp, camYaw);

@@ -159,7 +159,7 @@ export class Sim {
       // antes de una curva se frena: cuanto mas cerrada, mas despacio (el conductor lo decide, la fisica frena)
       let giro = Math.abs(e.h - g.h); giro = Math.min(giro, Math.PI * 2 - giro);
       const frena = Math.max(.35, 1 - giro * .7);
-      this.fis.conduce(c.fis, { x: g.x + Math.sin(g.h) * mira, z: g.z + Math.cos(g.h) * mira }, c.v < .4 ? 0 : Math.max(0, (c.v + Math.max(-3, Math.min(1.5, atras * .6))) * frena)); // si quiere estar parado, no se pone al dia
+      this.fis.conduce(c.fis, this.delante(c, mira), c.v < .4 ? 0 : Math.max(0, (c.v + Math.max(-3, Math.min(1.5, atras * .6))) * frena)); // si quiere estar parado, no se pone al dia
     }
     c.x = e.x; c.z = e.z; c.h = e.h;
     c.mesh.position.set(e.x, e.y, e.z); c.mesh.rotation.order = 'YXZ'; c.mesh.rotation.set(e.pitch, e.h, e.roll);
@@ -298,15 +298,10 @@ export class Sim {
       if (c.orilla > .05) { g.x -= Math.cos(g.h) * c.orilla; g.z += Math.sin(g.h) * c.orilla; }
       if (c.cede > .04) { const side = c.cede * 1.15; g.x -= Math.cos(g.h) * side; g.z += Math.sin(g.h) * side; }
       if (c.con.zigzag) { const w = Math.sin(t * 1.7 + c.look) * .7; g.x += Math.cos(g.h) * w; g.z -= Math.sin(g.h) * w; }
-      // como un coche: el volante tiene un giro maximo y no se desliza de lado; al cambiar de tramo toma la curva, no salta
-      const ex = g.x - c.x, ez = g.z - c.z, lejos = Math.hypot(ex, ez) > 12; let dh = angDiff(g.h, c.h);
-      if (lejos) { c.x = g.x; c.z = g.z; c.h = g.h; dh = 0; }
-      else {
-        const vg = Math.max(c.v, 0), giro = Math.max(-1, Math.min(1, dh * Math.min(1, dt * 6) / (dt * (.35 + vg / 4.5) || 1))) * dt * (.35 + vg / 4.5); c.h += giro;
-        const hx = Math.sin(c.h), hz = Math.cos(c.h), f = ex * hx + ez * hz, l = ex * hz - ez * hx, tope = dt * (.15 + vg * .22), av = f * k, la = Math.max(-tope, Math.min(tope, l * k));
-        c.x += hx * av + hz * la; c.z += hz * av - hx * la;
-      }
-      if (esMoto(c.type)) c.mesh.rotation.z += (Math.max(-.4, Math.min(.4, -dh * c.v * .09)) - c.mesh.rotation.z) * Math.min(1, dt * 5);
+      const h0 = c.h;
+      this.gobierna(c, g, dt);
+      const dh = angDiff(c.h, h0) / Math.max(dt, .001);
+      if (esMoto(c.type)) c.mesh.rotation.z += (Math.max(-.4, Math.min(.4, -dh * c.v * .06)) - c.mesh.rotation.z) * Math.min(1, dt * 5);
       const y = Math.max(M.H(c.x, c.z), M.puente?.eje(c.e, c.dir > 0 ? c.s : c.e.len - c.s) ?? -1e9) + .06;
       c.mesh.position.set(c.x, y, c.z); c.mesh.rotation.y = c.h;
       c.mesh.rotation.x = Math.atan((M.H(c.x - fx * 1.5, c.z - fz * 1.5) - M.H(c.x + fx * 1.5, c.z + fz * 1.5)) / 3);
