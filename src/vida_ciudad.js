@@ -417,7 +417,7 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
   function dibuja(C, T) {
     if (servicio?.tipo === 'socorrista' && servicio.rescate?.fase === 0) {
       const r = servicio.rescate;
-      C.add(r.x, -.15 + Math.sin(T * 3) * .1, r.z, Math.atan2(p.x - r.x, p.z - r.z), T * 2, .2, r.look, 0, 0, 1, 0, 0, T * 2, false, '', true);
+      sim.cuerpoDe(r, C, r.x, r.z, Math.atan2(p.x - r.x, p.z - r.z), r.look, { y: -1.15 + Math.sin(T * 3) * .1, modo: 'ahoga', beach: 1 });
     }
   }
 

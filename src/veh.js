@@ -42,10 +42,11 @@ export function junta(partes) {
 }
 const lin = c => new THREE.Color(c);
 export function geometria(d, color, color2 = '#20242a') {
-  const g = new THREE.BufferGeometry(), n = d.gl.length, col = new Uint8Array(n * 3), P = lin(color), P2 = lin(color2), tabla = CLASES.map((c, i) => i === 1 ? P : i === 16 ? P2 : c ? lin(c[0]) : P);
-  for (let i = 0; i < n; i++) { const c = tabla[d.gl[i]]; col[i * 3] = c.r * 255; col[i * 3 + 1] = c.g * 255; col[i * 3 + 2] = c.b * 255; }
+  let gl = d.gl; for (let i = 0; i < d.gl.length; i++) if (d.gl[i] === 3 && Math.abs(d.pos[i * 3]) > .84 && d.pos[i * 3 + 1] > .86 && d.pos[i * 3 + 1] < 1.7) { if (gl === d.gl) gl = d.gl.slice(); gl[i] = 2; } // la luna del retrovisor es espejo, no cromo blanco
+  const g = new THREE.BufferGeometry(), n = gl.length, col = new Uint8Array(n * 3), P = lin(color), P2 = lin(color2), tabla = CLASES.map((c, i) => i === 1 ? P : i === 16 ? P2 : c ? lin(c[0]) : P);
+  for (let i = 0; i < n; i++) { const c = tabla[gl[i]]; col[i * 3] = c.r * 255; col[i * 3 + 1] = c.g * 255; col[i * 3 + 2] = c.b * 255; }
   g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(d.nor, 4, true));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3, true)); g.setAttribute('gl', new THREE.BufferAttribute(d.gl, 1)); g.setAttribute('ao', new THREE.BufferAttribute(d.ao, 1, true)); g.setAttribute('uvp', new THREE.BufferAttribute(d.uv, 2, true));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3, true)); g.setAttribute('gl', new THREE.BufferAttribute(gl, 1)); g.setAttribute('ao', new THREE.BufferAttribute(d.ao, 1, true)); g.setAttribute('uvp', new THREE.BufferAttribute(d.uv, 2, true));
   g.setIndex(new THREE.BufferAttribute(d.ix, 1)); g.addGroup(0, d.g[0] * 3, 0); if (d.g[1]) g.addGroup(d.g[0] * 3, d.g[1] * 3, 1);
   g.computeBoundingSphere(); g.computeBoundingBox(); return g;
 }

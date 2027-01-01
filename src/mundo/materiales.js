@@ -5,6 +5,12 @@ import { casa } from '../casas.js';
 import { flat, ASF } from './base.js';
 import { SUELO_GL, PATRON, TERRENO_DET } from './suelos.js';
 
+const DESGASTE = n => `
+        { vec2 P=vW.xz; ${n === 'asph' ? `vec2 tam=vec2(4.6,2.9), c=floor(P/tam), f=fract(P/tam)-.5; float h=fract(sin(dot(c,vec2(41.7,289.3)))*43758.5453);
+          if(h<.085){ vec2 d=abs(f)-vec2(.16+h*3.,.18+fract(h*37.)*.26); float m=max(d.x,d.y); diffuseColor.rgb*=mix(1.,fract(h*91.)<.55?.70:1.20,1.-smoothstep(-.004,.006,m)); diffuseColor.rgb*=1.-.40*(1.-smoothstep(.004,.016,abs(m))); _specK+=.35*(1.-smoothstep(.004,.016,abs(m))); }
+          float ac=smoothstep(.70,.86,texture2D(oN,P/3.1).r*.55+texture2D(oN,P.yx/9.3).r*.45); diffuseColor.rgb*=1.-.34*ac; _specK+=ac*.5;` : `vec2 c=floor(P/${n === 'prom' ? '.5' : '.4'}); float h=fract(sin(dot(c,vec2(12.98,78.23)))*43758.5453); diffuseColor.rgb*=h<.04?.74:h>.965?1.17:1.; // losas repuestas`}
+          float a1=texture2D(oN,P/21.).r-.74, a2=texture2D(oN,P.yx/6.7+.31).r-.74, a3=texture2D(oN,P/1.7+.57).r-.74; diffuseColor.rgb*=1.+a1*.55+a2*.30+a3*.16; diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.10,1.0,.86),smoothstep(.0,.12,a1)*.8); }`;
+
 export const MATERIALES = {
   // foto repetida + manchas a gran escala + mapa de normales real y relieve analitico
   photoMat(n, k) {
@@ -27,6 +33,7 @@ export const MATERIALES = {
           float _g1=texture2D(oN,vW.xz*1.9).r-0.74, _g2=texture2D(oN,vW.zx*0.52).r-0.74;
           diffuseColor.rgb *= 1.0 + (_g1*${n === 'asph' ? '0.32' : '0.24'} + _g2*0.16)*_gf;
         }
+        ${n === 'asph' || n === 'pave' || n === 'prom' ? DESGASTE(n) : ''}
         #ifdef USE_MAP
         if(uUltra>.05 && _pd<16.){ // la misma textura a 5 y 13 aumentos, sin su color medio: grano fino de cerca, como si tuviera 16 veces mas resolucion
           float _df=1.-smoothstep(5.,16.,_pd); vec2 _u=vMapUv; vec3 _L=vec3(.3,.6,.1); float _m0=max(dot(textureLod(map,_u*5.3,6.).rgb,_L),.02), _e1=dot(texture2D(map,_u*5.3+.37).rgb,_L)/_m0, _e2=dot(texture2D(map,_u*13.7+.11).rgb,_L)/_m0;
@@ -182,6 +189,7 @@ export const MATERIALES = {
         vec2 _mu=vec2(0.); _rugF=mix(.90-.18*_fRough,.34,gl);
         if(uUltra>.05 && vd<30.){ // de cerca: la textura se queda corta (6 mm por pixel); el material sigue teniendo grano propio
           vec2 p2=vec2(dot(vWp.xz,vec2(vNw.z,-vNw.x)),vWp.y); float de=(1.-smoothstep(9.,30.,vd))*(1.-gl), ti=fract(sd*.37+.13), e=.0042+vd*.00035, r0=revoco(p2,ti), liso=mix(.45,1.,tw)*(mt>.5?.55:1.);
+          { vec2 pc=floor(p2/vec2(2.7,1.9)); float hh=fzh(pc+vec2(sd)); if(hh<.07 && tw>.5){ c*=1.+(fzh(pc.yx+3.)-.5)*.22; } c*=1.+(fz(p2*vec2(.34,.22)+sd)-.5)*.20*liso+(fz(p2*2.3)-.5)*.07; c=mix(c,c*vec3(.86,.82,.74),smoothstep(.62,.9,fz(p2*vec2(.9,.33)+7.))*.45); }
           _mu=vec2(revoco(p2+vec2(e,0.),ti)-r0,revoco(p2+vec2(0.,e),ti)-r0)*de*liso*1.9; c*=1.+(r0-.42)*.50*de*liso;
           // chorretones bajo los huecos y cornisas, y salpicaduras junto al suelo
           float ch=fz(vec2(p2.x*7.,p2.y*.35))*fz(vec2(p2.x*19.,p2.y*.8+4.)), cae=smoothstep(.30,.62,ch)*smoothstep(.95,.25,fract(vF.y)); c*=1.-cae*.20*de*tw; c=mix(c,c*vec3(.70,.64,.56),smoothstep(.34,.0,vF.y+fz(p2*vec2(14.,5.))*.10)*.55*de); _rugF=clamp(_rugF+cae*.06-(r0-.4)*.08,.2,1.); }

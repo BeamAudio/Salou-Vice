@@ -411,7 +411,7 @@ export function creaJuego(x) {
   // ------------------------------------------------------------ cada fotograma
   let lento = 0, locales = 0, avisoCansado = 0;
   let ahora = 0;
-  sim.extras = C => { if (!dentro) { pers.dibuja(C); vida.dibuja(C, ahora); } if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 90) tropical.gente(C, ahora * 2, W.uNight.value); if (curro?.tipo === 'taxi' && curro.fase === 0 && !dentro) C.add(curro.x, W.groundY(curro.x, curro.z), curro.z, Math.atan2(p.x - curro.x, p.z - curro.z), 0, 0, curro.look, 0, 0, 0, Math.hypot(p.x - curro.x, p.z - curro.z) < 60 ? 1 : 0); };
+  sim.extras = C => { if (!dentro) { pers.dibuja(C); vida.dibuja(C, ahora); } if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 90) tropical.gente(C, ahora * 2, W.uNight.value, sim); if (curro?.tipo === 'taxi' && curro.fase === 0 && !dentro) sim.cuerpoDe(curro, C, curro.x, curro.z, Math.atan2(p.x - curro.x, p.z - curro.z), curro.look, { y: W.groundY(curro.x, curro.z), modo: Math.hypot(p.x - curro.x, p.z - curro.z) < 60 ? 'llama' : 'parado' }); };
 
   return {
     hogar, hogares, discos, comer, E, vida, noticias, delitos, aplicaEstilo, guardaEstilo, aventura,

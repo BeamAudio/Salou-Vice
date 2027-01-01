@@ -61,7 +61,7 @@ export function fachadaTropical(scene, M) {
       luzCaja.visible = noche > .25;
       if (!cam || cam.distanceToSquared(tvPos) < 180 * 180) pinta(t);
     },
-    gente(C, golpe, noche) { if (noche > .25) gogos.forEach((q, i) => C.add(q.p[0], y0 + 10.73, q.p[1], ry, 0, 0, q.look, 0, 0, 0, 0, 0, golpe + i * .5)); },
+    gente(C, golpe, noche, sim) { if (noche > .25) gogos.forEach((q, i) => sim.cuerpoDe(q, C, q.p[0], q.p[1], ry, q.look, { y: y0 + 10.73, modo: 'baila' })); },
   };
 }
 

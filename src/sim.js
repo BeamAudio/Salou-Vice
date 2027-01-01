@@ -5,6 +5,8 @@ import { creaSueltas } from './sueltas.js';
 import { PLAZAS, clase, claseQ } from './fisica/subirse.js';
 import { creaAgarre } from './agarre.js';
 import { creaForcejeo } from './forcejeo.js';
+import { creaFigurantes, objetivo } from './figurantes.js';
+import { creaPosado } from './fisica/subirse.js';
 import { creaMente } from './mente.js';
 import { CLIMA } from './tiempo.js';
 import { limiteDe, crucero } from './limite.js';
@@ -40,7 +42,7 @@ export class Sim {
     this.traffic = []; this.peds = []; this.boats = []; this.loose = [];
     this.p = { mode: 'foot', x: 0, y: 2, z: 0, h: 0, v: 0, vx: 0, vz: 0, vy: 0, phase: 0, hp: 100, veh: null, pitch: 0, roll: 0, thr: 0, look: (rnd() * 9999) | 0, swim: false };
     this.maxCars = 30; this.maxPeds = 55; this.obstaculos = [];
-    this.red = creaRed(M); this.agentes = []; this.agarre = creaAgarre(this); this.forcejeo = creaForcejeo(this); this.subida = creaSubida(this); this.zonas = creaAfluencia(M); this.accidentes = creaAccidentes(this); this.piezas = creaSueltas(this, scene); this.mente = creaMente(this, { dice: (c, t) => this.dice?.(c, t), lluvia: () => CLIMA.lluvia }); this.trafico = creaTrafico(M, this.red); this.saltos = 0; this.luces = creaLuces(scene, M, this.red); this.deporte = creaDeporte(scene, M, this); this.playa = creaPlaya(scene, M, this, this.deporte); this.porTramo = new Map(); this.andando = new Map();
+    this.red = creaRed(M); this.agentes = []; this.agarre = creaAgarre(this); this.forcejeo = creaForcejeo(this); this.cuerpoDe = creaFigurantes(this); this.subida = creaSubida(this); this.zonas = creaAfluencia(M); this.accidentes = creaAccidentes(this); this.piezas = creaSueltas(this, scene); this.mente = creaMente(this, { dice: (c, t) => this.dice?.(c, t), lluvia: () => CLIMA.lluvia }); this.trafico = creaTrafico(M, this.red); this.saltos = 0; this.luces = creaLuces(scene, M, this.red); this.deporte = creaDeporte(scene, M, this); this.playa = creaPlaya(scene, M, this, this.deporte); this.porTramo = new Map(); this.andando = new Map();
     this.parkedBoats(); this.airport();
   }
   mesh(geo, mat, beam, blob = false) {
@@ -146,8 +148,11 @@ export class Sim {
   figura(o, x, z, h, look, beach = 0) {
     const p = this.p, q = o.caido;
     if (q) { if (this.peds.includes(q) && (q.down || q.muneco)) return true; const i = this.peds.indexOf(q); if (i >= 0) { if (q.cuerpo) { this.fis?.quitaMuneco(q.cuerpo); this.cuerpos_ = this.cuerpos_.filter(c => c !== q); } this.peds.splice(i, 1); } o.caido = null; return false; }
-    if (!p.veh || p.mode !== 'car' || Math.abs(p.v) < 3 || !this.toca_({ x, z }, p)) return false;
-    o.caido = { x, z, h, look, beach, phase: 0, v: 0, gone: 0, down: true, fueJugador: true, golpe: { x: p.vx, z: p.vz, fuerte: true } }; this.peds.push(o.caido); this.atropellos = (this.atropellos || 0) + 1; this.mente.pasa('atropello', x, z, true); return true;
+    // atropellado, o arrollado a la carrera
+    const coche = p.veh && p.mode === 'car' && Math.abs(p.v) >= 3 && this.toca_({ x, z }, p), placaje = !coche && p.mode === 'foot' && p.v > 3.4 && Math.hypot(x - p.x, z - p.z) < .75;
+    if (!coche && !placaje) return false;
+    const vx = coche ? p.vx : Math.sin(p.h) * p.v * .8, vz = coche ? p.vz : Math.cos(p.h) * p.v * .8;
+    o.caido = { x, z, h, look, beach, phase: 0, v: 0, gone: 0, down: true, fueJugador: true, golpe: { x: vx, z: vz, fuerte: true } }; this.peds.push(o.caido); if (coche) { this.atropellos = (this.atropellos || 0) + 1; this.mente.pasa('atropello', x, z, true); } else this.mente.pasa('golpe', x, z, true); return true;
   }
   // tecla R: un coche volcado o encajado se vuelve a posar sobre sus ruedas
   enderezar() {
@@ -763,7 +768,8 @@ export class Sim {
       if (p.down || p.derribado > 0 || p.swim || p.aim > 0 || fuego || p.fuma > 0) C.add(p.x, p.y, p.z, p.h, p.phase, p.v, p.look, p.down || p.derribado > 0 ? 1 : 0, 0, 0, !p.swim && (p.aim > 0 || fuego), 0, null, p.fuma > 0 && ((this.reloj || 0) % 7 < 1.8), prop, p.swim, p.estilo || null);
       else { this.yo ||= creaAndante(p.look || 1); this.yo.actualiza(this.dtAndar || 0, { x: p.x, z: p.z, h: p.h, v: p.v, gesto: 0, enfado: p.sujeto ? 1 : 0, susto: p.sujeto ? 1 : 0, agarra: !!p.sujeto, agarraEn: p.sujeto && this.agarre.activo ? [this.agarre.activo.quien.x, p.y + 1.22, this.agarre.activo.quien.z] : null }, () => p.y); C.muneco(this.yo, p.look, 0, p.estilo || null); }
     }
-    for (const q of peers) if (q.muneco) C.muneco(q.muneco, q.look, 0, q.estilo || null); else if (q.m === 0 && !q.dentro && !q.pa) C.add(q.x, q.y, q.z, q.h, q.phase, q.s, q.look, q.hp <= 0 ? 1 : 0, 0, 0, q.aim > 0, 0, null, false, '', false, q.estilo || null);
+    for (const q of peers) if (q.muneco) C.muneco(q.muneco, q.look, 0, q.estilo || null); else if (q.m === 0 && !q.dentro && !q.pa && !(q.aim > 0) && q.hp > 0) { q.andante ||= creaAndante(q.look || 1); q.andante.actualiza(this.dtAndar || 0, { x: q.x, z: q.z, h: q.h, v: q.s || 0 }, () => q.y); C.muneco(q.andante, q.look, 0, q.estilo || null); }
+    else if (q.m === 0 && !q.dentro && !q.pa) C.add(q.x, q.y, q.z, q.h, q.phase, q.s, q.look, q.hp <= 0 ? 1 : 0, 0, 0, q.aim > 0, 0, null, false, '', false, q.estilo || null);
     for (const c of this.peds) {
       C.manos = c.mente?.manos > 0;
       const pr = { movil: c.llama > 0, cigarro: !!c.fuma, caido: !!c.down || !!c.muneco };
@@ -771,6 +777,7 @@ export class Sim {
       else if (andando.has(c)) C.muneco(c.cuerpo || c.andante, c.look, c.beach, null, pr);
       else if (c.fuma && !c.down && !(c.llama > 0)) { const alza = ((this.reloj || 0) + c.look % 13) % 7 < 1.8; C.add(c.x, c.fijo || !c.beach ? this.W.groundY_(c) : this.M.H(c.x, c.z), c.z, c.h, c.phase, c.v && !c.fijo ? c.v : 0, c.look, 0, 0, 0, false, 0, null, alza, 'cigarro'); }
       else if (c.llama > 0 && !c.down) C.add(c.x, c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), c.z, c.h, 0, 0, c.look, 0, 0, c.beach ? 1 : 0, 0, 0, null, true);
+      else if (c.sit && !c.down && Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 40) { c.posado ||= creaPosado(); c.fs ??= (c.look % 97) / 15; c.posado.posa(objetivo(c.beach ? 'toalla' : 'silla', this.reloj || 0, c.fs), { x: c.x, y: c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), z: c.z, h: c.h }); C.muneco(c.posado, c.look, c.beach); }
       else if (!cam || Math.abs(c.x - cam.x) > .7 || Math.abs(c.z - cam.z) > .7 || c.down) C.add(c.x, c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), c.z, c.h, c.phase, c.down ? 0 : c.av || 0, c.look, c.down ? 1 : 0, c.down ? 0 : c.sit || 0, c.beach ? 1 : 0);
     }
     C.manos = false; C.end();

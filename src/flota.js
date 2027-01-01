@@ -35,10 +35,10 @@ function forma(n, lod, ruedas) {
   d = junta(partes); FORMAS.set(k, d); return d;
 }
 const BASE = new Map(), GEOS = new Map();
-function pinta(d, color, color2) { // solo cambia el atributo de color: lo demas se comparte
+function pinta(d, color, color2, gl = d.gl) { // solo cambia el atributo de color: lo demas se comparte
   const n = d.gl.length, col = new Uint8Array(n * 3), P = new THREE.Color(color), P2 = new THREE.Color(color2), tabla = CLASES.map((c, i) => i === 16 ? P2 : c && c[0] ? new THREE.Color(c[0]) : P);
   let sem = 0; for (const ch of n + color + color2) sem = (sem * 31 + ch.charCodeAt(0)) % 89;
-  for (let i = 0; i < n; i++) { const c = tabla[d.gl[i]] || P; col[i * 3] = c.r * 255; col[i * 3 + 1] = c.g * 255; col[i * 3 + 2] = d.gl[i] === 8 ? 150 + sem : c.b * 255; }
+  for (let i = 0; i < n; i++) { const c = tabla[gl[i]] || P; col[i * 3] = c.r * 255; col[i * 3 + 1] = c.g * 255; col[i * 3 + 2] = gl[i] === 8 ? 150 + sem : c.b * 255; }
   return new THREE.BufferAttribute(col, 3, true);
 }
 export function geoVeh(type, color = '#e4e6e6', lod = 0, color2 = '#20242a', ruedas = true) {
@@ -47,7 +47,7 @@ export function geoVeh(type, color = '#e4e6e6', lod = 0, color2 = '#20242a', rue
   if (!b) BASE.set(bk, b = geometria(forma(n, lod, ruedas), color, color2));
   g = new THREE.BufferGeometry();
   for (const a of ['position', 'normal', 'gl', 'ao', 'uvp']) g.setAttribute(a, b.attributes[a]);
-  g.setAttribute('color', pinta(forma(n, lod, ruedas), color, color2)); g.setIndex(b.index); for (const q of b.groups) g.addGroup(q.start, q.count, q.materialIndex);
+  g.setAttribute('color', pinta(forma(n, lod, ruedas), color, color2, b.attributes.gl.array)); g.setIndex(b.index); for (const q of b.groups) g.addGroup(q.start, q.count, q.materialIndex);
   g.boundingBox = b.boundingBox; g.boundingSphere = b.boundingSphere; GEOS.set(k, g); return g;
 }
 // bicicleta de ciudad: cuadro, horquilla, manillar, guardabarros, cesta y ruedas con radios

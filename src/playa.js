@@ -36,7 +36,7 @@ export function creaPlaya(scene, M, sim, deporte) {
       if (hay !== dia || Math.hypot(p.x - px, p.z - pz) > 45) { px = p.x; pz = p.z; dia = hay; rehaz(p, hay); }
     },
     dibuja(C, t) { // en el agua, meciendose
-      for (const b of banistas) { const x = b.x + Math.sin(t * .4 + b.f) * 1.2, z = b.z + Math.cos(t * .33 + b.f) * 1.2; C.add(x, -1.15 + Math.sin(t * 1.7 + b.f) * .1, z, b.h + Math.sin(t * .2 + b.f), 0, 0, b.look, 0, 0, 1); }
+      for (const b of banistas) { const x = b.x + Math.sin(t * .4 + b.f) * 1.2, z = b.z + Math.cos(t * .33 + b.f) * 1.2; sim.cuerpoDe(b, C, x, z, b.h + Math.sin(t * .2 + b.f), b.look, { y: -1.15 + Math.sin(t * 1.7 + b.f) * .1, modo: 'nada', beach: 1 }); }
     },
   };
 }
