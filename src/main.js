@@ -1,4 +1,5 @@
 import { aplanaVia, cercaDe, despejaVia } from './world/via.js';
+import { aplanaCalles } from './world/rasante.js';
 import { VERSION } from './protocolo.js';
 import { creaHud } from './hud.js';
 import { volante, ayuda } from './teclado.js';
@@ -44,6 +45,10 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('veg').textContent, det: $('det').textContent, suelo: $('suelo').textContent });
 aceleraMapa(M);
 aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
+{ // junto a los puentes no se toca (su tablero se calcula con el terreno) ni junto a la via, que ya tiene su rasante
+  const via = cercaDe(PUEBLO.tram.p.map(n => n / 10), 30), puente = new Set();
+  for (const [, ...q] of PUEBLO.puentes) for (let i = 2; i < q.length; i += 2) for (let t = 0; t <= 1; t += 16 / Math.max(16, Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]))) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) puente.add(Math.floor((q[i - 2] + (q[i] - q[i - 2]) * t) / 32 + a) + ',' + Math.floor((q[i - 1] + (q[i + 1] - q[i - 1]) * t) / 32 + b));
+  aplanaCalles(M, (x, z) => via(x, z) || puente.has(Math.floor(x / 32) + ',' + Math.floor(z / 32))); } // y la de las calles
 M.enVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 6);
 M.sinVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 4.2); // aqui no crece nada ni se pone mobiliario
 despejaVia(M, PUEBLO.tram.p.map(n => n / 10));
@@ -64,7 +69,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25
 const env = createSky(scene, renderer), post = createPost(renderer);
 let charcos = null;
 const sun = env.sun, sunDir = env.sunDir;
-window.SV_TEX = [256, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
+window.SV_TEX = [MINIMO ? 384 : 512, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
 
 let chatter = null;
 const W = new World(scene, M); W.imp = creaImpostores(renderer, W.veg, W.m.prop);
@@ -113,7 +118,7 @@ function setQuality(q, manual) {
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
-  if (q > 0) { const an = renderer.capabilities.getMaxAnisotropy(); for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
+  { const an = Math.min(q > 0 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); /* el filtrado apenas cuesta y en bajo es lo que mas se nota */ for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
   $('qual').textContent = 'Gráficos: ' + ['bajos', 'medios', 'altos'][b];
   ponEscala();
