@@ -1,5 +1,7 @@
 import { aplanaVia, cercaDe, despejaVia } from './world/via.js';
 import { aplanaCalles } from './world/rasante.js';
+import { despeja } from './world/despeje.js';
+import EDIFICIOS_FUERA from './despeje.json';
 import { VERSION } from './protocolo.js';
 import { creaHud } from './hud.js';
 import { volante, ayuda } from './teclado.js';
@@ -48,6 +50,7 @@ const hot = window.claude?.hot;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('veg').textContent, det: $('det').textContent, suelo: $('suelo').textContent });
 aceleraMapa(M);
+despeja(M, EDIFICIOS_FUERA); // antes de que nadie mire las plantas (ni el terreno ni el WASM de choques)
 aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
 { // junto a los puentes no se toca (su tablero se calcula con el terreno) ni junto a la via, que ya tiene su rasante
   const via = cercaDe(PUEBLO.tram.p.map(n => n / 10), 22), puente = new Set();
