@@ -1,4 +1,5 @@
 import { creaAfluencia } from './afluencia.js';
+import { creaAccidentes } from './accidentes.js';
 import { creaSubida } from './subida.js';
 import { creaSueltas } from './sueltas.js';
 import { PLAZAS, clase, claseQ } from './fisica/subirse.js';
@@ -38,7 +39,7 @@ export class Sim {
     this.traffic = []; this.peds = []; this.boats = []; this.loose = [];
     this.p = { mode: 'foot', x: 0, y: 2, z: 0, h: 0, v: 0, vx: 0, vz: 0, vy: 0, phase: 0, hp: 100, veh: null, pitch: 0, roll: 0, thr: 0, look: (rnd() * 9999) | 0, swim: false };
     this.maxCars = 30; this.maxPeds = 55; this.obstaculos = [];
-    this.red = creaRed(M); this.agentes = []; this.agarre = creaAgarre(this); this.subida = creaSubida(this); this.zonas = creaAfluencia(M); this.piezas = creaSueltas(this, scene); this.mente = creaMente(this, { dice: (c, t) => this.dice?.(c, t), lluvia: () => CLIMA.lluvia }); this.trafico = creaTrafico(M, this.red); this.saltos = 0; this.luces = creaLuces(scene, M, this.red); this.deporte = creaDeporte(scene, M, this); this.playa = creaPlaya(scene, M, this, this.deporte); this.porTramo = new Map(); this.andando = new Map();
+    this.red = creaRed(M); this.agentes = []; this.agarre = creaAgarre(this); this.subida = creaSubida(this); this.zonas = creaAfluencia(M); this.accidentes = creaAccidentes(this); this.piezas = creaSueltas(this, scene); this.mente = creaMente(this, { dice: (c, t) => this.dice?.(c, t), lluvia: () => CLIMA.lluvia }); this.trafico = creaTrafico(M, this.red); this.saltos = 0; this.luces = creaLuces(scene, M, this.red); this.deporte = creaDeporte(scene, M, this); this.playa = creaPlaya(scene, M, this, this.deporte); this.porTramo = new Map(); this.andando = new Map();
     this.parkedBoats(); this.airport();
   }
   mesh(geo, mat, beam, blob = false) {
@@ -424,6 +425,7 @@ export class Sim {
       }
       c.mesh.rotation.x = c.pitch;
     }
+    this.accidentes.paso(dt); // los coches no se atraviesan
     // quien esta al telefono no se mueve hasta colgar
     const alHabla = this.peds.filter(c => c.llama > 0 && !c.down).map(c => [c, c.x, c.z, c.h]);
     // a pie, los coches son solidos; si vienen lanzados, te tiran
@@ -469,6 +471,7 @@ export class Sim {
       const ax = b.x + Math.sin(b.h) * 45, az = b.z + Math.cos(b.h) * 45;
       b.h += (M.H(ax, az) > -2.5 ? 1.2 : b.turn) * dt;
       b.x += Math.sin(b.h) * b.v * dt; b.z += Math.cos(b.h) * b.v * dt;
+      if (this.mar && Math.abs(b.x - p.x) + Math.abs(b.z - p.z) < 500) { const l = b.type === 'golondrina' ? 6 : 2.2, n = Math.sin(b.h), c = Math.cos(b.h), A = this.mar.altura, pr = A(b.x + n * l, b.z + c * l), po = A(b.x - n * l, b.z - c * l), iz = A(b.x + c * l * .4, b.z - n * l * .4), de = A(b.x - c * l * .4, b.z + n * l * .4); b.mesh.position.set(b.x, (pr + po) / 2, b.z); b.mesh.rotation.order = 'YXZ'; b.mesh.rotation.set(-Math.atan((pr - po) / 2 / l) - b.v * .004, b.h, Math.atan((iz - de) / (l * .8)) - b.turn * .25); continue; }
       b.mesh.position.set(b.x, Math.sin(t * 1.6 + b.x) * .08, b.z); b.mesh.rotation.set(Math.sin(t * 1.3 + b.z) * .02 - b.v * .004, b.h, -b.turn * .25);
     }
     if (this.airliner) {
@@ -611,7 +614,7 @@ export class Sim {
       this.solids(p, .35);
       let gy = W.groundY(p.x, p.z, p.h, p.y);
       p.swim = M.H(p.x, p.z) < -.7 && gy < .2;
-      if (p.swim) gy = -1.2;
+      if (p.swim) gy = -1.2 + (this.mar ? Math.max(-.6, this.mar.altura(p.x, p.z)) : 0); // se mece con las olas
       if (inp.jump && p.y <= gy + .05 && !p.swim) p.vy = 5.2;
       p.vy -= 16 * dt; p.y += p.vy * dt;
       if (p.y <= gy) { p.y = gy; p.vy = 0; }

@@ -22,6 +22,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
     for (let i = 0; i < n; i++) q[i] = (azar.flujo('efectos')() * 2 - 1) * (1 - i / n) ** 2 * (clase === 'cristal' && azar.flujo('efectos')() < .7 ? .2 : 1);
     const s = a.createBufferSource(), fl = a.createBiquadFilter(), gn = a.createGain(); s.buffer = b; fl.type = clase === 'cristal' ? 'highpass' : 'lowpass'; fl.frequency.value = f; gn.gain.value = g * vol * .35 / (1 + d / 25); s.connect(fl).connect(gn).connect(a.destination); s.start();
   }
+  sim.golpeCoche = (v, f, dx, dz) => dano.golpe(v, f, dx, dz);
   const vida = creaVida({ scene, M, W, sim, p, sonido }); sim.vida = vida;
   const destroz = creaDestroz({ scene, M, W, sim, sonido, delito, toast });
   const dano = creaDano({ scene, M, sim, sonido, toast, delito, herir: (x, z, r) => { for (const c of [...sim.peds, ...sim.agentes]) if (!c.down) { const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz); if (d < r) { const f = (1 - d / r) * 14 + 4, u = Math.max(d, .25); c.down = true; c.gone = 0; c.golpe = { x: dx / u * f, z: dz / u * f, up: 45 + (1 - d / r) * 90, fuerte: true }; } } herir(x, z, r); } });

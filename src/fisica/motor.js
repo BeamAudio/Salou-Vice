@@ -1,4 +1,4 @@
-import { creaMoto, creaBarco, creaAvion, MOTOS, BARCOS, AVIONES } from './otros.js';
+import { creaMoto, creaBarco, creaAvion, MOTOS, BARCOS, AVIONES, MAR } from './otros.js';
 // El mundo fisico del juego: muros de los edificios cercanos, el coche del jugador, los coches de trafico de cerca
 // y los munecos. El suelo es la altura del mapa (con puentes), no un colisionador.
 import { creaCoche, conduce, VEHICULOS } from './coche.js';
@@ -97,6 +97,10 @@ export function creaMotor(R, M, cerca = () => [], altura = null) {
         limpia(sitios); obstaculos(sitios, sueltos);
       }
       world.timestep = dt;
+      // en el agua todo flota o se hunde segun lo que pesa: los cuerpos quedan a flor de agua, los coches y las puertas se van al fondo
+      const moja = (b, flota, freno) => { const c = b.translation(); if (c.y > 1.2 || M.H(c.x, c.z) > -.25) return; const h = MAR.y(c.x, c.z) - c.y; if (h < -.1) return; const v = b.linvel(), k = b.mass(), e = Math.min(1, (h + .1) / .35), w = b.angvel(); b.applyImpulse({ x: -v.x * k * freno * e * dt, y: (9.81 * flota * e - v.y * freno * 1.6 * e) * k * dt, z: -v.z * k * freno * e * dt }, true); b.setAngvel({ x: w.x * (1 - e * dt * 2), y: w.y * (1 - e * dt * 2), z: w.z * (1 - e * dt * 2) }, true); };
+      for (const q of munecos) if (!q.guiado) for (const n in q.cuerpos) moja(q.cuerpos[n], n === 'pecho' || n === 'cabeza' ? 1.35 : 1.02, 2.4);
+      for (const b of piezas) moja(b, .55, 2); for (const c of coches) if (c.clase !== 'barco') moja(c.cuerpo, .72, 1.1);
       for (const c of coches) c.fuerzas(dt, suelo);
       for (const m of munecos) m.paso(dt, suelo);
       world.step();

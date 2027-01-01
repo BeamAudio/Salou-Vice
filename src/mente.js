@@ -39,6 +39,7 @@ const DICE = {
   enfado: ['¡Animal, que es una acera!', '¡Mira por dónde vas!', '¡A la policía contigo!', '¿Estás ciego o qué?', '¡Eh, tú, con más cuidado!'],
   civismo: ['¡Un poco de respeto!', '¡Eso a la papelera!', 'Qué poca vergüenza…', '¡Que aquí vive gente!'],
   agarra: ['¡Ven aquí!', '¡De aquí no te mueves!', '¡Te vas a enterar!', '¡Baja del coche!'],
+  accidente: ['¡Me has dado, animal!', '¿Pero tú miras por dónde vas?', '¡Ibas con el móvil!', '¡Si te has parado en seco!', 'Esto lo paga tu seguro.', '¡Mira cómo me has dejado el coche!', 'Hacemos un parte y ya está.', '¡Yo tenía preferencia!', 'Tranquilo, que nadie se ha hecho daño.', '¿Tú dónde te has sacado el carnet?'],
   micoche: ['¡Mi coche! ¡Ladrón!', '¡Devuélveme el coche!', '¡Eh, que es mío!'],
   empuja: ['¡Oye, perdona!', '¡Vigila por dónde vas, tío!', '¡Me has empujado!', '¡Tranquilo, eh!', '¡Ep, ves amb compte!'],
   recuerda: ['Otra vez ese… vámonos.', 'Es él. Cruza, cruza.', 'Ese es el de antes.'],
@@ -118,7 +119,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
     c.x = x; c.z = z; c.av = v; c.curV = v; c.phase += v * dt * 3.4; return false;
   }
 
-  return {
+  return { frase: tema => DICE[tema][rnd() * DICE[tema].length | 0],
     sucesos,
     // algo ha pasado en (x, z). mio: lo ha hecho el jugador
     pasa(tipo, x, z, mio = false) { if (SUCESOS[tipo] && !sucesos.some(s => s.tipo === tipo && Math.hypot(s.x - x, s.z - z) < 4 && s.edad < 1)) sucesos.push({ tipo, x, z, mio, edad: 0, n: sucesos.length + rnd() }); },
@@ -161,6 +162,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
       if (p.mode === 'foot' && p.armado && !p.down) this.pasa('arma', p.x, p.z, true);
       if (p.mode === 'car' && Math.abs(p.v) > 5) { const r = M.nearRoad(p.x, p.z, 12, e => e.cls < 9); if (!r || r.d > r.e.hw + 1) this.pasa('acera', p.x, p.z, true); }
       L.forEach((c, i) => {
+        if (c.disputa) return;
         if (c.down) { if (!c.avisado) { c.avisado = true; this.pasa('derribado', c.x, c.z); } return; }
         const q = c.mente ||= creaEstado(c.look);
         if (q.empujaCd > 0) q.empujaCd -= dt;

@@ -30,6 +30,9 @@ export function creaSueltas(sim, scene) {
 
   return {
     piezas, coches, arranca,
+    // su conductor la abre y la deja asi mientras discute
+    abre(v, a = .8) { if (contorno(v.type, 0) && v.mesh) { const s = ficha(v); if (!s.puertas[0]?.fuera) s.puertas[0] = { a, w: 0, fija: true }; } },
+    cierra(v) { const s = coches.get(v); if (!s || s.puertas[0]?.fuera) return; delete s.puertas[0]; if (v.mesh) ponPuerta(v.mesh, v.type, v.color, 0, 0, !v.sueltas); },
     // fuerza 0..1 y direccion del golpe en el mundo: la puerta de ese lado cede, y si ya colgaba se arranca
     golpe(v, f, dx, dz) {
       if (!v?.mesh || f < .3 || !contorno(v.type, 0) || v.viaje) return; const [lx, lz] = lat(v, dx, dz), s = ficha(v), der = Math.abs(lx) > .3 ? lx < 0 : Math.random() < .5, n = f > .75 ? 2 : 1;
@@ -49,7 +52,7 @@ export function creaSueltas(sim, scene) {
         const m = v.mesh; if (!m?.parent || v.dead) { coches.delete(v); continue; } const q = m.position, vx = (q.x - s.x) / dt, vz = (q.z - s.z) / dt; s.x = q.x; s.z = q.z; if (Math.hypot(vx, vz) > 90) continue; // lo han movido de sitio
         const lim = a => Math.max(-45, Math.min(45, a)), ax = lim((vx - s.vx) / dt), az = lim((vz - s.vz) / dt), h = m.rotation.y, c = Math.cos(h), n = Math.sin(h); s.vx = vx; s.vz = vz; if (Math.hypot(q.x - p.x, q.z - p.z) > 60) { cierraPuertas(m); continue; }
         for (const k in s.puertas) { const d = s.puertas[k]; if (p.subida?.v === v && +k === 0 && !d.fuera) { if (p.subida.u > .9) delete s.puertas[k]; continue; } // quien se sube la cierra
-          if (!d.fuera) { const g = bisagra(d, k % 2 ? -1 : 1, ax * c - az * n, ax * n + az * c, vx * n + vz * c, dt); if (g > 7.5) { arranca(v, +k, s); continue; } }
+          if (!d.fuera && !d.fija) { const g = bisagra(d, k % 2 ? -1 : 1, ax * c - az * n, ax * n + az * c, vx * n + vz * c, dt); if (g > 7.5) { arranca(v, +k, s); continue; } }
           ponPuerta(m, v.type, v.color, +k, d.fuera ? 1 : d.a, !v.sueltas); if (d.fuera) { const o = m.userData.puertas?.hojas[k]; if (o) o.visible = false; } }
       }
       for (let i = piezas.length - 1; i >= 0; i--) { const q = piezas[i], c = q.cuerpo.translation(), r = q.cuerpo.rotation(); if ((q.t -= dt) < 0 || Math.hypot(c.x - p.x, c.z - p.z) > 90) { quita(i); continue; } q.mesh.quaternion.set(r.x, r.y, r.z, r.w); q.mesh.position.copy(q.centro).negate().applyQuaternion(q.mesh.quaternion).add(_p.set(c.x, c.y, c.z)); }

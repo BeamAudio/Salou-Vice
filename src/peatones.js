@@ -126,6 +126,7 @@ export function pasoPeatones(sim, dt, t) {
 
   for (const c of sim.peds) {
     if (c.down) { c.gone += dt; c.av = 0; c.gesto = 0; continue; }
+    if (c.disputa) continue; // conductor de un accidente: lo lleva src/accidentes.js
     if (c.cojeaT > 0) { c.cojeaT -= dt; if (c.cojeaT <= 0) c.cojea = 0; else c.cojea = Math.min(1, c.cojeaT / 14); }
     const rol = c.mente?.rol || rolDe(c.look);
     const limpK = c.cojea > 0 ? (1 - c.cojea * .42) : 1;

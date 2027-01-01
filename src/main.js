@@ -26,6 +26,9 @@ import { creaResolucion, topePixeles, graficaModesta } from './core/resolucion.j
 import { creaRitmo, LIMITES } from './core/ritmo.js';
 import * as THREE from 'three';
 import { creaMedidor } from './medidor.js';
+import { creaMar } from './agua.js';
+import { MAR } from './fisica/otros.js';
+import { alcance as alcanceCamara, ajusta } from './camara.js';
 import { PLAZAS, ojos } from './fisica/subirse.js';
 import { aceleraMapa } from './geo.js';
 import { toque } from './toque.js';
@@ -299,6 +302,7 @@ function cycleCam() { if (ride) { ride.cam ^= 1; return; } camMode = (camMode + 
 let ride = null; const rM = new THREE.Matrix4(), rM2 = new THREE.Matrix4(), rA = new THREE.Vector3(), rB = new THREE.Vector3(), rC = new THREE.Vector3(), rQ = new THREE.Quaternion(), rE = new THREE.Euler(0, 0, 0, 'YXZ');
 const reloj = ahoraS;
 function bajaRusa() { const r = ride; ride = null; p.x = r.x; p.z = r.z; p.y = r.y; p.v = 0; camYaw = r.yaw; camPitch = .18; }
+const mar = creaMar({ scene, M, env, modesta: MODESTA || touch }); sim.mar = mar; MAR.y = mar.altura;
 sim.avisa = t => toast(t); sim.alSubir = () => { camYaw = p.h; };
 function use() {
   if (!playing || p.sujeto) return;
@@ -557,7 +561,7 @@ function hud(dt, peers) {
 }
 
 // ------------------------------------------------------------------ bucle
-let ojoY = 0, paso = 0, fovK = 0;
+let marT = 0, ojoY = 0, paso = 0, fovK = 0, camD = 99;
 const camPos = new THREE.Vector3(), tgt = new THREE.Vector3();
 let last = performance.now(), T = 0, popT = 0;
 // ojos del conductor: [hacia la izquierda, altura, hacia delante]
@@ -593,15 +597,10 @@ function cameraStep(dt) {
     let dist = [3.3, 9][camMode] * zoom; const om = veh || camMode ? 0 : .42; if (veh && !camMode) dist = 5.2; if (p.mode === 'copiloto') dist *= p.va.tipo.startsWith('b_') ? 2 : 1.35; if (p.mode === 'car') dist *= esMoto(p.veh.type) ? .85 : p.veh.type === 'bus' ? 2.3 : p.veh.type === 'tramc' ? 3.3 : 1.35; if (p.mode === 'boat') dist = p.veh.type === 'golondrina' ? 28 : dist * 2; if (p.mode === 'plane') dist = dist * 2 + 6;
     tgt.set(p.x - fz * om, p.y + (veh ? 1.7 : 1.6), p.z + fx * om);
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch) + (camMode ? .12 : .03);
-    let d = dist;
-    for (let s = 1; s <= 12; s++) {
-      const dd = dist * s / 12, x = tgt.x - fx * cp * dd, z = tgt.z - fz * cp * dd, y = tgt.y + sp * dd;
-      const i = M.inBuilding(x, z); if (i >= 0 && y < M.bTop(i) + .5) { d = Math.max(.8, dist * (s - 1) / 12); break; }
-    }
-    if (!veh && !camMode) for (const c of W.near(p.x, p.z)) for (const [sx, sz, sr] of c.solids) { // nada se mete entre la camara y el jugador
-      const ax = tgt.x - sx, az = tgt.z - sz, al = ax * fx + az * fz, la = Math.abs(ax * fz - az * fx); if (al > .1 && al - sr - .35 < d * cp && la < sr + .32) d = Math.max(.9, Math.min(d, (al - sr - .35) / Math.max(.2, cp)));
-    }
-    camPos.set(tgt.x - fx * cp * d, tgt.y + sp * d + (d < dist * .5 ? (dist * .5 - d) * .5 : 0), tgt.z - fz * cp * d);
+    if (M.inBuilding(tgt.x, tgt.z) >= 0) { tgt.x = p.x; tgt.z = p.z; }
+    const largoC = Math.hypot(cp, sp), dirC = { x: -fx * cp / largoC, y: sp / largoC, z: -fz * cp / largoC }, propio = p.veh || (p.va && { mesh: sim.ajenos.get(p.va.id)?.mesh });
+    const d = camD = ajusta(Math.min(camD, dist * largoC), alcanceCamara({ M, W, sim }, tgt, dirC, dist * largoC, { propio, aPie: !veh }), dt); // nada entre la camara y el jugador, ni la camara dentro de nada
+    camPos.set(tgt.x + dirC.x * d, tgt.y + dirC.y * d, tgt.z + dirC.z * d);
     camPos.y = Math.max(camPos.y, Math.max(0, M.H(camPos.x, camPos.z)) + .5);
     camera.position.copy(camPos); camera.lookAt(tgt.x + fx * 2, tgt.y, tgt.z + fz * 2);
   }
@@ -619,6 +618,7 @@ const cargaMs = () => 1.5 + quality * .75; // ms por fotograma para construir zo
 // ------------------------------------------------------------------ sistemas a paso fijo (ver src/core/nucleo.js)
 // Se calculan 60 veces por segundo, sea cual sea la velocidad de la pantalla: el juego se comporta igual en cualquier equipo.
 const nucleo = creaNucleo(), cronometro = creaReloj();
+nucleo.registra({ name: 'mar', order: 58, step(h, t) { mar.fisica(h, sim, t); } });
 let ocupado = false;
 // donde estaba el jugador antes del ultimo paso: al dibujar se interpola (a 120 o 144 Hz no va a tirones)
 const antes = { x: 0, y: 0, z: 0 };
@@ -740,6 +740,7 @@ function quadro(now) {
   if (egain) { const on = playing && (p.veh || ride) && p.veh?.type !== 'bici'; egain.gain.value = on ? (p.mode === 'plane' ? .05 : ride ? .015 + p.v * .001 : .025) : 0; if (on) { const t = p.veh?.type, electrico = t === 'patin' || t === 'tramc'; engine.type = electrico ? 'sine' : 'sawtooth'; if (electrico) egain.gain.value = .004 + Math.abs(p.v) * .001; engine.frequency.value = p.mode === 'plane' ? 60 + p.thr * 120 : electrico ? 320 + Math.abs(p.v) * 70 : (esMoto(t) ? 70 : 45) + (Math.abs(p.v) % (esMoto(t) ? 11 : 14)) * (esMoto(t) ? 9 : 6) + Math.abs(p.v) * 1.3; } }
   if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: p.mode === 'car' || p.mode === 'plane' || !!ride });
   const tD = med.tiempo();
+  mar.dibuja(camera, T); if ((marT -= dt) < 0) { marT = .5; post.mar = quality >= 2 && !touch && mar.cerca(camera.position.x, camera.position.z) && camera.position.y < 60; }
   post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6), T);
   med.marca('dibujo', tD);
   { const r = playing && p.mode === 'car' && !juego.dentro && p.veh?.type !== 'kart' ? juego.radio : null; if (r !== radioVista) { radioVista = r; botonRadio.classList.toggle('hide', r === null); botonRadio.textContent = '📻 ' + (r || 'Radio') + (touch ? '' : ' · N'); } }

@@ -67,6 +67,7 @@ export function creaMoto(R, world, o) {
 }
 
 // ---- barco: flota por los puntos del casco sumergidos; el agua frena mucho de lado y poco de frente
+export const MAR = { y: () => 0 }; // altura del agua en (x, z): la pone src/agua.js
 export const BARCOS = { golondrina: [30000, 2.4, 9], velero: [4000, 1.6, 7], lancha: [1500, 1.2, 24], acuatica: [420, .55, 21] };
 export function creaBarco(R, world, o) {
   const [masa, ancho, punta] = BARCOS[o.tipo] || BARCOS.lancha, largoB = ancho * 2.8;
@@ -75,7 +76,7 @@ export function creaBarco(R, world, o) {
   function fuerzas(dt, suelo) {
     const delante = b.eje({ x: 0, y: 0, z: 1 }), lado = b.eje({ x: 1, y: 0, z: 0 });
     for (const [i, j] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
-      const p = b.punto3({ x: i * ancho * .8, y: 0, z: j * largoB * .8 }), hondo = -p.y + .25, vp = b.velEn(p);
+      const p = b.punto3({ x: i * ancho * .8, y: 0, z: j * largoB * .8 }), hondo = MAR.y(p.x, p.z) - p.y + .25, vp = b.velEn(p);
       if (hondo > 0) b.fuerza({ x: 0, y: masa * G * Math.min(hondo, 1.2) - vp.y * masa * .6, z: 0 }, dt, p);
       const tierra = suelo(p.x, p.z, p.y) - p.y; // encallar: el fondo empuja y frena
       if (tierra > 0) b.fuerza({ x: -vp.x * masa * .8, y: Math.min(tierra, .6) * masa * 12, z: -vp.z * masa * .8 }, dt, p);

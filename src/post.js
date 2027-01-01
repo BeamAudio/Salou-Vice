@@ -59,7 +59,7 @@ export function createPost(renderer) {
       float obj=w>0.?s/w:-1.8; float a=texture2D(antes,vec2(.5)).r;
       if(isnan(a)||isinf(a)||a<-50.) gl_FragColor=vec4(obj,0.,0.,1.); else gl_FragColor=vec4(mix(a,obj,k),0.,0.,1.); }`, { t: { value: null }, antes: { value: null }, k: { value: .06 } });
   // lluvia y reflejos en suelo mojado (solo corre cuando hay humedad o lluvia)
-  const reflejo = mk(SAFE + `uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform float uN, crece; uniform sampler2D uCharco; uniform vec4 uCharcoO; varying vec2 u;
+  const reflejo = mk(SAFE + `uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform float uN, crece, uMar; uniform sampler2D uCharco; uniform vec4 uCharcoO; varying vec2 u;
     float H(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float N(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+1.),f.x),f.y); }
     vec3 ver(vec2 q){ float z=texture2D(dt,q).r; vec4 v=iproj*vec4(q*2.-1., z*2.-1., 1.); return v.xyz/v.w; }
@@ -67,7 +67,13 @@ export function createPost(renderer) {
     void main(){
       vec4 sal=vec4(0.); vec3 p=ver(u); float z=texture2D(dt,u).r, dist=z>.99999?400.:length(p);
       vec3 w=(mundo*vec4(p,1.)).xyz, cam=mundo[3].xyz;
-      if(uMojado>.02 && z<.99999 && dist<65.){
+      if(uMar>0. && z<.99999 && w.y<.34 && w.y>-.9 && dist<260.){ // el mar refleja la costa, los barcos y las rocas que se ven en pantalla
+        vec3 a=ver(u+vec2(px.x*2.,0.))-p, e=ver(u+vec2(0.,px.y*2.))-p, cr=cross(a,e); float cl=length(cr); vec3 nw=cl>1e-6?normalize(mat3(mundo)*(cr/cl)):vec3(0.,1.,0.); if(nw.y<.5) nw=vec3(0.,1.,0.);
+        vec3 n2=normalize(mat3(vista)*normalize(mix(vec3(0.,1.,0.),nw,.35)+vec3(N(w.xz*2.3)-.5,0.,N(w.zx*2.3+9.)-.5)*.05)), V=normalize(p), R=reflect(V,n2); float fr=.02+.98*pow(clamp(1.-max(dot(-V,n2),0.),0.,1.),5.);
+        if(fr>.03){ float paso=.35+dist*.030, s=paso*(.4+H(u*731.)*.8), ant=0.; bool toca=false; vec2 q=u;
+          for(int i=0;i<22;i++){ vec3 r=p+R*s; if(r.z>-.3) break; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) break; float dz=ver(q).z-r.z; if(dz>0.&&dz<paso*2.5+.6&&texture2D(dt,q).r<.99999){ toca=true; break; } ant=s; s+=paso; paso*=1.24; }
+          if(toca){ float lo=ant, hi=s; for(int i=0;i<4;i++){ float m=(lo+hi)*.5; vec3 r=p+R*m; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(ver(q).z>r.z) hi=m; else lo=m; } float bo=smoothstep(0.,.08,min(min(q.x,1.-q.x),min(q.y,1.-q.y))); sal=vec4(safe3(texture2D(t,q).rgb),fr*.82*bo*(1.-smoothstep(180.,260.,dist))); } }
+      } else if(uMojado>.02 && z<.99999 && dist<65.){
         vec3 a=ver(u+vec2(px.x,0.))-p, b=p-ver(u-vec2(px.x,0.)), e=ver(u+vec2(0.,px.y))-p, f=p-ver(u-vec2(0.,px.y));
         vec3 cr=cross(abs(a.z)<abs(b.z)?a:b, abs(e.z)<abs(f.z)?e:f); float cl=length(cr);
         vec3 nw=cl>1e-5?normalize(mat3(mundo)*(cr/cl)):vec3(0.,1.,0.);
@@ -91,14 +97,14 @@ export function createPost(renderer) {
           }
         }
       }
-      gl_FragColor=sal; }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, uN: { value: 24 }, crece: { value: 1.18 }, uCharco: CLIMA.uCharco, uCharcoO: CLIMA.uCharcoO });
-  const mojada = mk(SAFE + `uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform sampler2D refl; uniform vec2 rpx; varying vec2 u;
+      gl_FragColor=sal; }`, { uMar: { value: 0 }, t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, uN: { value: 24 }, crece: { value: 1.18 }, uCharco: CLIMA.uCharco, uCharcoO: CLIMA.uCharcoO });
+  const mojada = mk(SAFE + `uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform sampler2D refl; uniform vec2 rpx; uniform float uMar; varying vec2 u;
     float H(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     vec3 ver(vec2 q){ float z=texture2D(dt,q).r; vec4 v=iproj*vec4(q*2.-1., z*2.-1., 1.); return v.xyz/v.w; }
     void main(){
       vec3 c=safe3(texture2D(t,u).rgb), p=ver(u); float z=texture2D(dt,u).r, dist=z>.99999?400.:length(p);
       vec3 cam=mundo[3].xyz;
-      if(uMojado>.02 && z<.99999 && dist<65.){
+      if(z<.99999 && (uMojado>.02 && dist<65. || uMar>0. && dist<260. && (mundo*vec4(p,1.)).y<.34)){
         vec2 f=u/rpx-.5, b=floor(f); f-=b; vec4 s=vec4(0.); float q=0.;
         for(int i=0;i<4;i++){ vec2 o=vec2(mod(float(i),2.),floor(float(i)*.5)), v=(b+o+.5)*rpx; float e=abs(ver(v).z-p.z)/(1.+dist*.06), g=(o.x>.5?f.x:1.-f.x)*(o.y>.5?f.y:1.-f.y)/(.02+e*e*4.); s+=texture2D(refl,v)*g; q+=g; }
         s/=max(q,1e-4); c=mix(c,s.rgb,s.a);
@@ -114,7 +120,7 @@ export function createPost(renderer) {
           if(r<lluvia*.48){ float ancho=abs(fract(g.x)-.5-(H(vec2(cel,col))-.5)*.6); m+=smoothstep(.12,0.,ancho)*smoothstep(0.,.35,f)*(1.-smoothstep(.5,.75,f))*(1.-float(i)*.13); } }
         c+=vec3(.56,.64,.76)*luz*m*.062*(1.-smoothstep(.5,.95,abs(dir.y)));
       }
-      gl_FragColor=vec4(c,1.); }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, refl: { value: null }, rpx: { value: new THREE.Vector2() } });
+      gl_FragColor=vec4(c,1.); }`, { uMar: { value: 0 }, t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, refl: { value: null }, rpx: { value: new THREE.Vector2() } });
   // LUT 3D (16x16x16 empaquetada en 256x16): look de camara de finales de los 90 / 2000s (estilo GTA IV)
   function buildCameraLUT() {
     const N = 16, data = new Uint8Array(N * N * N * 4);
@@ -278,10 +284,11 @@ export function createPost(renderer) {
       if (!this.enabled) { renderer.setRenderTarget(null); renderer.render(main, camera); return; }
       renderer.setRenderTarget(rt); renderer.render(main, camera);
       let escena = rt.texture;
-      if ((CLIMA.uMojado.value > .02 || CLIMA.lluvia > .02) && main.fog) {
+      if ((CLIMA.uMojado.value > .02 || CLIMA.lluvia > .02 || this.mar) && main.fog) {
         const L = mojada.uniforms; L.t.value = rt.texture; L.dt.value = rt.depthTexture; L.proj.value.copy(camera.projectionMatrix); L.iproj.value.copy(camera.projectionMatrixInverse);
         L.mundo.value.copy(camera.matrixWorld); L.vista.value.copy(camera.matrixWorldInverse); L.px.value.set(1 / size.x, 1 / size.y); L.lluvia.value = CLIMA.lluvia; L.luz.value = 1 - night * .75; L.niebla.value.copy(main.fog.color);
-        if (CLIMA.uMojado.value > .02) {
+        L.uMar.value = reflejo.uniforms.uMar.value = this.mar ? 1 : 0;
+        if (CLIMA.uMojado.value > .02 || this.mar) {
           const Q = reflejo.uniforms; for (const k of ['t', 'dt', 'proj', 'iproj', 'mundo', 'vista', 'px', 'lluvia', 'luz', 'niebla']) Q[k].value = L[k].value;
           Q.uN.value = this.finoLluvia ? 24 : 12; Q.crece.value = this.finoLluvia ? 1.18 : 1.32; pass(reflejo, rf); L.refl.value = rf.texture; L.rpx.value.set(1 / rf.width, 1 / rf.height);
         }

@@ -1,5 +1,5 @@
 // Modelos propios: barcos, mobiliario urbano y personas (los vehiculos estan en flota.js)
-import { ROCAS, geoRoca } from './world/rocas.js';
+import { MODELOS, geoRoca } from './world/rocas.js';
 import * as THREE from 'three';
 import { mueblesEje } from './ejes.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -51,7 +51,7 @@ export function boatGeo(type) {
 }
 export function props() {
   const P = {};
-  ROCAS.forEach((n, i) => { P[n] = geoRoca(i + 1, i > 2); });
+  for (const [n, s, l, f] of MODELOS) P[n] = geoRoca(s, !!l, f);
   { // palmera
     const L = []; let x = 0;
     for (let i = 0; i < 6; i++) { x = (i / 6) ** 2 * .7; L.push(part(Cyl(.16 - i * .008, .19 - i * .008, 1.26, 5), i % 2 ? '#8a6a48' : '#7a5c3e', x, .6 + i * 1.2, 0, 0, 0, -i * .032)); }

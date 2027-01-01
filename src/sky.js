@@ -155,7 +155,7 @@ export function createSky(scene, renderer) {
     fragmentShader: 'varying vec3 d; void main(){ vec3 n=normalize(d); float y=n.y; vec3 c = y>0. ? mix(vec3(1.18,1.06,.90), vec3(.14,.36,.84), pow(y,.42)) : mix(vec3(.52,.45,.36), vec3(.06,.055,.05), min(1.,-y*4.)); c+=vec3(2.4,2.1,1.7)*smoothstep(.91,1.,dot(n,normalize(vec3(.4,.7,.5)))); gl_FragColor=vec4(c,1.); }'
   })));
   const env = new THREE.PMREMGenerator(renderer).fromScene(es, 0, .1, 100).texture;
-  const out = { sun, sunDir, hemi, env, night: 0, hour: 12, uUltra: WU.uUltra };
+  const out = { sun, sunDir, hemi, env, night: 0, hour: 12, uUltra: WU.uUltra, sea, U: { ...WU, uNubesTex: uNubesB, uNubesAnt: uNubesA, uFunde } };
   let nubeTick = 0;
   out.set = hour => {
     let i = 0; while (i < K.length - 2 && hour >= K[i + 1][0]) i++;

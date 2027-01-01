@@ -1,4 +1,4 @@
-import { rocas, ROCAS } from './world/rocas.js';
+import { rocas, ROCAS, materialRoca } from './world/rocas.js';
 import { trocea } from './world/trocea.js';
 import { mosaico } from './lejos.js';
 import * as THREE from 'three';
@@ -24,6 +24,7 @@ import { CALLES } from './mundo/calles.js';
 import { CARGA } from './mundo/carga.js';
 
 // lo unico que puede estar sobre la calzada: pasos, obras y mojones puestos a proposito
+const INCLINA = new THREE.Quaternion(), ARRIBA = new THREE.Vector3(0, 1, 0), NORMAL = new THREE.Vector3();
 const EN_CALZADA = new Set(['jersey', 'hito', 'bollard', 'block', 'chorro', 'aro']);
 const CON_ALCORQUE = new Set(['palm', 'tree', 'ficus', 'platan', 'arbolon', 'pine', 'pinon', 'magnolia', 'olivo']);
 // la sombra de una copa se dibuja con algo menos de la mitad de sus hojas: en el suelo no se distingue y cuesta la mitad
@@ -110,7 +111,7 @@ export class World {
       mark: L({ map: TX.paint(), ...off(-3) }), roof: L({ map: TX.photo('roof', 4), normalMap: TX.photoNormal('roof', 3.0, 4), normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }), tile: this.tejaMat(),
       col: colMat, obra: L({ map: horm, normalMap: horm.userData.norm, normalScale: new THREE.Vector2(1.1, 1.1) }), talud: L({ map: cesp, normalMap: cesp.userData.norm, normalScale: new THREE.Vector2(1.0, 1.0), side: THREE.DoubleSide }), rail: this.railMat(),
       pint: L({ vertexColors: true, ...off(-2) }), sue: this.sueloMat(), agua: this.aguaMat(),
-      prop: propMat, car: materiales(this.uNight || (this.uNight = { value: 0 }), this.uUltra), cabina: materialesDentro(this.uNight, this.uUltra), boat: boatMat(this.uNight),
+      prop: propMat, roca: materialRoca(nt, this.uUltra), car: materiales(this.uNight || (this.uNight = { value: 0 }), this.uUltra), cabina: materialesDentro(this.uNight, this.uUltra), boat: boatMat(this.uNight),
       fac: this.facadeMat(), terr: this.terrainMat(),
       carSh: new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, ...off(-4) }),
       glow: new THREE.PointsMaterial({ map: TX.glow(), size: 2.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -293,8 +294,8 @@ export class World {
     };
     G.obra = new GB([['uv', 2]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
-    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z)) || M.ocupado?.(x, z)) { this.quitados = (this.quitados || 0) + 1; return; }
-      if (CON_ALCORQUE.has(type)) { const via = this.pavimento(x, z); if (via) put('alcorque', x, M.H(x, z) + via.y, z, Math.atan2(via.dx, via.dz), .76, 1, .76); } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz]); };
+    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s, tx = 0, tz = 0) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z)) || M.ocupado?.(x, z)) { this.quitados = (this.quitados || 0) + 1; return; }
+      if (CON_ALCORQUE.has(type)) { const via = this.pavimento(x, z); if (via) put('alcorque', x, M.H(x, z) + via.y, z, Math.atan2(via.dx, via.dz), .76, 1, .76); } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz, tx, tz]); };
     // ---- calles
     const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
     if (near && M.cV) { const V = M.cV, q = cz * M.NCX + cx; for (let i = V.off[q]; i < V.off[q + 1]; i++) if (V.k[i] >> 4 !== 3) G.evita.push([X + V.x[i] + hash(i * 1.37), Z + V.z[i] + hash(i * 2.91), .75]); }
@@ -391,7 +392,7 @@ export class World {
     }
     const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond', 'h_platano', 'h_pino', 'h_olivo', 'h_adelfa', 'h_ficus', 'h_almez']);
     const manada = (geo, mat, l, sh, tono) => {
-      const im = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); o.scale.set(v[4], v[5], v[6]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tono) { const a = hash(v[0] * 3.3 + v[2]), b = hash(v[0] + v[2] * 5.1); im.setColorAt(i, _tc.setRGB(.84 + a * .26, .88 + b * .2, .80 + a * .18)); } });
+      const im = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); if (v[7] || v[8]) o.quaternion.premultiply(INCLINA.setFromUnitVectors(ARRIBA, NORMAL.set(v[7], 1, v[8]).normalize())); o.scale.set(v[4], v[5], v[6]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tono) { const a = hash(v[0] * 3.3 + v[2]), b = hash(v[0] + v[2] * 5.1); im.setColorAt(i, _tc.setRGB(.84 + a * .26, .88 + b * .2, .80 + a * .18)); } });
       im.userData.t = l.t; im.castShadow = sh; im.receiveShadow = false; im.computeBoundingSphere(); return im;
     };
     for (const t in inst) {
@@ -406,7 +407,7 @@ export class World {
           lods.push({ x: c.x, z: c.z, r, hi: lo, mid: null, lo, far, d: 45, max: t === 'bush' || t === 'adelfa' ? 180 : 1e9 }); }
         else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush' && t !== 'adelfa'); hi.visible = false; if (far) far.visible = false;
           lods.push({ x: c.x, z: c.z, r, hi, mid: null, lo, far, d: t === 'seto' ? 48 : t === 'bush' || t === 'adelfa' ? 38 : 55, max: t === 'bush' || t === 'adelfa' ? 240 : 1e9 }); }
-      } else { const im = manada(this.P[t], ROCAS.includes(t) ? this.m.col : this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }
+      } else { const im = manada(this.P[t], ROCAS.includes(t) ? this.m.roca : this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }
     }
     if (near && this.treeShGeo && this.treeShMat) {
       const ts = [];
