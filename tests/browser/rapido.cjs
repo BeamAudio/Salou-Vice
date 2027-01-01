@@ -14,6 +14,9 @@ const { abre, cierra, comprueba } = require('./lib.cjs');
   await pg.waitForTimeout(1500);
   comprueba('una multa leve deja seguir', m.d < 1 && /Puede seguir/.test(m.t) && await pg.evaluate(() => !document.getElementById('fade').classList.contains('on')), JSON.stringify(m));
   await pg.waitForTimeout(1500);
+  // teletransporte: se marca un punto en el mapa y se pulsa el boton
+  const tp = await pg.evaluate(() => { const s = __sv; s.gps.pon(-415, 80, 'x', s.p); document.getElementById('bmTp').click(); return Math.hypot(s.p.x + 415, s.p.z - 80); });
+  comprueba('el teletransporte del mapa lleva al sitio', tp < 300, String(tp));
   comprueba('sin errores de la pagina', errores.length === 0, errores.slice(0, 3).join(' | ').slice(0, 300));
   await cierra(h); process.exit(process.exitCode || 0);
 })().catch(e => { console.log('FALLA rapido :: ' + e.message.slice(0, 300)); process.exit(1); });

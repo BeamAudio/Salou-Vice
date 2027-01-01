@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as TX from '../tex.js';
 import { casa } from '../casas.js';
 import { flat, ASF } from './base.js';
+import { SUELO_GL, PATRON, TERRENO_DET } from './suelos.js';
 
 export const MATERIALES = {
   // foto repetida + manchas a gran escala para que no se note la repeticion
@@ -10,9 +11,9 @@ export const MATERIALES = {
     const m = new THREE.MeshLambertMaterial({ map: n === 'dirt' ? TX.photo('asph') : TX.photo(n, 12) }), nt = this.nt || (this.nt = TX.noiseTex());
     m.onBeforeCompile = s => {
       s.uniforms.oN = { value: nt }; s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
-      s.fragmentShader = 'uniform sampler2D oN; varying vec3 vW;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      s.fragmentShader = 'uniform sampler2D oN; varying vec3 vW;\n' + SUELO_GL + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         float m1=(texture2D(oN,vW.xz/9.7).r-0.74)*2.2, m2=(texture2D(oN,vW.zx/37.0).r-0.74)*3.0;
-        diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2); ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''}`);
+        diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2); ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} ${PATRON[n] || ''}`);
     };
     m.customProgramCacheKey = () => 'foto' + n; return m;
   },
@@ -45,9 +46,9 @@ export const MATERIALES = {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), nt = this.nt || (this.nt = TX.noiseTex()), T = this.gT || (this.gT = TX.ground());
     m.onBeforeCompile = s => {
       s.uniforms.gTex = { value: T }; s.uniforms.oN = { value: nt }; s.vertexShader = 'attribute float capa; flat varying float vC; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz; vC=capa;');
-      s.fragmentShader = 'uniform highp sampler2DArray gTex; uniform sampler2D oN; flat varying float vC; varying vec3 vW;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      s.fragmentShader = 'uniform highp sampler2DArray gTex; uniform sampler2D oN; flat varying float vC; varying vec3 vW;\n' + SUELO_GL + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         float e=vC<1.5?2.7:2.3; float m1=texture2D(oN,vW.xz/7.7).r-0.74, m2=texture2D(oN,vW.zx/31.0).r-0.74; vec3 a=texture(gTex,vec3(vW.xz/e,vC)).rgb, b=texture(gTex,vec3(vW.zx/(e*3.7),vC)).rgb;
-        diffuseColor.rgb *= mix(a,b,.35)*(1.0+m1*1.1+m2*1.6); if(vC>1.5) diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.72),clamp(m2*3.0+.18,0.,.6));`);
+        diffuseColor.rgb *= mix(a,b,.35)*(1.0+m1*1.1+m2*1.6)*(1.0+(sN(vW.xz*19.)-.5)*.3*sVis(vW.xz*19.)); { vec2 s=sSueltos(vW.xz,6.,.3,1.6); diffuseColor.rgb*=1.0+s.x*(s.y-.5)*.8; } if(vC>1.5) diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.72),clamp(m2*3.0+.18,0.,.6));`);
     };
     return m;
   },
@@ -119,7 +120,7 @@ export const MATERIALES = {
   // suelo fotografico: mezcla de tierra, arena, cesped, losa, bosque y grava segun el mapa
   groundGL() {
     const M = this.M;
-    return `uniform sampler2D clsTex, ntex; uniform highp sampler2DArray gTex; varying vec3 vW;
+    return SUELO_GL + `uniform sampler2D clsTex, ntex; uniform highp sampler2DArray gTex; varying vec3 vW;
       float cw[6]; vec3 ct_;
       void addC(int c, float w, float n3, float n4){ vec3 t=vec3(1.0);
         if(c==1) cw[1]+=w;
@@ -149,6 +150,7 @@ export const MATERIALES = {
         if(cw[3]>0.02) b+=cw[3]*textureGrad(gTex,vec3(vW.xz/3.2,3.0),dx/3.2,dy/3.2).rgb;
         if(cw[4]>0.02) b+=cw[4]*textureGrad(gTex,vec3(vW.xz/2.9,4.0),dx/2.9,dy/2.9).rgb;
         if(cw[5]>0.02) b+=cw[5]*textureGrad(gTex,vec3(vW.xz/3.7,5.0),dx/3.7,dy/3.7).rgb;
+${TERRENO_DET}
         return b*ct_*(0.62+0.52*n2)*(0.72+0.38*n3);
       }\n`;
   },

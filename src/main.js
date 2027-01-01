@@ -387,9 +387,7 @@ const salta = (x, z) => {
   if (juego.dentro) return toast('Sal del local primero'), false;
   if (p.down) return false;
   if (juego.estrellas > 0) return toast('Con la policía detrás no puedes teletransportarte'), false;
-  if (p.mode !== 'foot') sim.exit?.();
-  if (p.mode !== 'foot') return toast('Baja del vehículo primero'), false;
-  const q = M.clear(x, z); sim.teleport(q.x, q.z); W.update(p.x, p.z, 9); toast('Has llegado');
+  sim.teleport(x, z); W.update(p.x, p.z, 9); toast('Has llegado'); // teleport ya baja del vehiculo y busca la calle
 };
 const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => juego.mapaMundo(g, m), iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
 const toggleMap = () => mapa.abre();
