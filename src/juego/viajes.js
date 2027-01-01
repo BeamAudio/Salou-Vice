@@ -10,9 +10,10 @@ const $ = id => document.getElementById(id), rnd = () => azar.flujo('juego')(), 
 
 export function creaViajes(jg) {
   function coge(q, r) {
-    if (!jg.paga(2)) return;
+    const bono = jg.E.inv?.bonoBus > 0;
+    if (bono) { jg.E.inv.bonoBus--; jg.guarda(); jg.toast(`Bono bus: te quedan ${jg.E.inv.bonoBus} viajes`); } else if (!jg.paga(2)) return;
     const via = r.v ? jg.transito.subeBus(r.v, r.k) : jg.transito.subeTram(r.j, r.k);
-    jg.esperando = { x: q.x, z: q.z, via }; jg.toast(r.v ? 'Tu ' + r.v.linea.ref + ' está llegando' : 'Tu tranvía está llegando');
+    jg.esperando = { x: q.x, z: q.z, via, bono }; jg.toast(r.v ? 'Tu ' + r.v.linea.ref + ' está llegando' : 'Tu tranvía está llegando');
   }
   function sube(conductor) {
     const via = jg.transito.via, bus = via.tipo === 'bus';
@@ -95,7 +96,7 @@ export function creaViajes(jg) {
     if (jg.curro.tipo === 'reparto') return 'Reparto a ' + jg.curro.n + ' · ' + d + ' · ' + (jg.curro.t < jg.curro.limite ? 'prima si llegas en ' + Math.ceil(jg.curro.limite - jg.curro.t) + ' s' : 'sin prima');
     return (jg.curro.fase ? 'Taxi a ' : 'Recoge al cliente en ') + jg.curro.n + ' · ' + d;
   }
-  $('objX').onclick = () => { if (jg.esperaTram) { jg.esperaTram = null; jg.toast('Ya no esperas el tranvía'); return; } const via = jg.transito.via; if (jg.esperando) { jg.transito.deja(); jg.esperando = null; jg.cobra(2, 'billete devuelto'); } else if (via && !via.esperando) pideBajar(); else fin('Trabajo cancelado'); };
+  $('objX').onclick = () => { if (jg.esperaTram) { jg.esperaTram = null; jg.toast('Ya no esperas el tranvía'); return; } const via = jg.transito.via; if (jg.esperando) { const { bono } = jg.esperando; jg.transito.deja(); jg.esperando = null; if (bono) { jg.E.inv.bonoBus++; jg.guarda(); jg.toast('Viaje devuelto al bono'); } else jg.cobra(2, 'billete devuelto'); } else if (via && !via.esperando) pideBajar(); else fin('Trabajo cancelado'); };
   function pideTaxi() {
     if (jg.p.mode !== 'foot' || jg.dentro || jg.estrellas) return jg.toast('Ahora no puedes pedir un taxi');
     if (!jg.gps.dest) return jg.toast('Marca antes tu destino en el mapa');

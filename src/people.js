@@ -1,3 +1,4 @@
+import { posturas } from './fisica/posturas.js';
 import { PARTES } from './fisica/muneco.js';
 // Personas realistas (Microsoft Rocketbox, licencia MIT) con esqueleto en GPU: una textura de huesos para todas
 import * as THREE from 'three';
@@ -13,7 +14,8 @@ const SWIM = ['#d8364a', '#1f6fc2', '#f0b429', '#1c8f6a', '#1d2330', '#e8e6df', 
 const CAPS = ['#16181d', '#b3202c', '#e9e6de', '#1f3d75', '#6a5138', '#2f5a3c'];
 const BAGS = ['#17181b', '#5f4126', '#26354f', '#7d1f26', '#c9c2b0'];
 // avance por zancada -> radianes de fase por metro
-export const stride = v => 4.05 + (2.45 - 4.05) * Math.max(0, Math.min(1, (v - 2.2) / 1.6));
+// (1,31 m por ciclo andando y 2,71 corriendo: lo que avanzan las posturas calculadas de src/fisica/posturas.js)
+export const stride = v => 4.81 + (2.32 - 4.81) * Math.max(0, Math.min(1, (v - 2.2) / 1.6));
 function unpack(txt) {
   const raw = gunzipSync(bytes(txt)), n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
   return { meta: JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), buf, o: 4 + n };
@@ -87,9 +89,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       dep.customProgramCacheKey = () => 'gente-sombra';
       const mk = (q, sh) => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
       const mesh = mk(g, !(typeof window !== 'undefined' && window.SV_Q === 0)), lo = mk(g2, false);
-      const mq = at(Int16Array, p.m, meta.clips.reduce((s, c) => s + c[1], 0) * B * 12), anim = new Float32Array(mq.length); for (let i = 0; i < mq.length; i++) anim[i] = mq[i] / 32767 * (i % 4 === 3 ? 4 : 2);
-      const clips = {}; let f = 0; meta.clips.forEach(([n, N], i) => { clips[n] = { f, N, len: p.info[i * 2], dur: p.info[i * 2 + 1] }; f += N; });
-      const K = { ...p, mesh, row, lo, row2, anim, clips }; K.sit = this.sitPose(K); K.poses = { moto: this.ridePose(K, 'moto'), vespa: this.ridePose(K, 'vespa'), silla: this.ridePose(K, 'silla'), patin: this.ridePose(K, 'patin'), bici: this.ridePose(K, 'bici') }; for (let i = 0; i < 8; i++) K.poses['bici' + i] = this.ridePose(K, 'bici', i / 8); return K;
+      const K = { ...p, mesh, row, lo, row2 }; this.posturasDe(K); K.sit = this.sitPose(K); K.poses = { moto: this.ridePose(K, 'moto'), vespa: this.ridePose(K, 'vespa'), silla: this.ridePose(K, 'silla'), patin: this.ridePose(K, 'patin'), bici: this.ridePose(K, 'bici') }; for (let i = 0; i < 8; i++) K.poses['bici' + i] = this.ridePose(K, 'bici', i / 8); return K;
     });
     this.street = this.kinds.filter(k => !k.use); this.beach = this.kinds.filter(k => k.use);
     // accesorios: gorra con marca inventada y riñonera
@@ -142,6 +142,22 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const j = K.joints[jb], q = o + jb * 12, x = A[q] * j[0] + A[q + 1] * j[1] + A[q + 2] * j[2] + A[q + 3], y = A[q + 4] * j[0] + A[q + 5] * j[1] + A[q + 6] * j[2] + A[q + 7], z = A[q + 8] * j[0] + A[q + 9] * j[1] + A[q + 10] * j[2] + A[q + 11];
     const R = new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationFromEuler(rot)).multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z)).elements;
     for (const b of bones) { const s = o + b * 12, M = A.slice(s, s + 12); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) A[s + r * 4 + c] = R[r] * M[c] + R[4 + r] * M[4 + c] + R[8 + r] * M[8 + c] + (c === 3 ? R[12 + r] : 0); }
+  }
+  // las posturas de quieto, andar y correr, calculadas por reglas (src/fisica/posturas.js) y llevadas a este esqueleto
+  posturasDe(K) {
+    const P = posturas(), L = this.B * 12, E = [['idle', P.quieto], ['walk', P.anda], ['run', P.corre]], total = E.reduce((s, [, c]) => s + c.posturas.length, 0);
+    K.anim = new Float32Array(total * L); K.clips = {}; let f = 0;
+    for (const [n, c] of E) { K.clips[n] = { f, N: c.posturas.length, dur: 4 }; for (const q of c.posturas) this.viste(K, n_ => q[n_], K.anim, f++ * L, 0, 0, 0); }
+  }
+  // coloca los huesos de K segun las partes de un cuerpo, respecto a (cx, cy, cz)
+  viste(K, parte, D, o, cx, cy, cz) {
+    for (const [nombre, b] of Object.entries(this.bi)) {
+      const h = this.hueso(K, nombre, b), c = (/Foot|Toe/.test(nombre) && parte('pie' + h.parte.slice(-1))) || parte(h.parte), p = c.p || c.translation(), q = c.q || c.rotation();
+      _q.set(q.x, q.y, q.z, q.w); _v.set(h.art[0], h.art[1], h.art[2]).applyQuaternion(_q); _v.x += p.x - cx; _v.y += p.y - cy; _v.z += p.z - cz;
+      _q.multiply(h.q);
+      const j = K.joints[b]; _m.compose(_v, _q, _u).multiply(_t.makeTranslation(-j[0], -j[1], -j[2]));
+      const e = _m.elements; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) D[o + b * 12 + r * 4 + k] = e[k * 4 + r];
+    }
   }
   sitPose(K) {
     const A = K.anim.slice(K.clips.idle.f * this.B * 12, (K.clips.idle.f + 1) * this.B * 12), i = this.bi, E = (x, y = 0, z = 0) => new THREE.Euler(x, y, z);
@@ -263,14 +279,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
   muneco(m, look, beach = 0, estilo = null, props = null) {
     if (this.n >= this.max) return;
     const T = this.traits(look, beach ? 1 : 0, estilo), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, c = m.posicion();
-    for (const [nombre, b] of Object.entries(this.bi)) {
-      const h = this.hueso(K, nombre, b), cuerpo = (/Foot|Toe/.test(nombre) && m.cuerpos['pie' + h.parte.slice(-1)]) || m.cuerpos[h.parte], p = cuerpo.translation(), q = cuerpo.rotation();
-      _q.set(q.x, q.y, q.z, q.w); _v.set(h.art[0], h.art[1], h.art[2]).applyQuaternion(_q); _v.x += p.x - c.x; _v.y += p.y - c.y; _v.z += p.z - c.z;
-      _q.multiply(h.q);
-      const j = K.joints[b];
-      _m.compose(_v, _q, _u).multiply(_t.makeTranslation(-j[0], -j[1], -j[2]));
-      const e = _m.elements; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) D[o + b * 12 + r * 4 + k] = e[k * 4 + r];
-    }
+    this.viste(K, n => m.cuerpos[n] || m.guia?.cuerpos[n], D, o, c.x, c.y, c.z);
     const mesh = K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m.makeTranslation(c.x, c.y, c.z)); mesh.setColorAt(i, _c.set(T.tint)); K.row.array[i] = row;
     const bi = this.bi; _m.makeTranslation(c.x, c.y, c.z);
     if (T.cap) { this.place('cap', bi.Head, T, _m, 0, .115, .018, T.cap); if (T.logo) this.place('logo', bi.Head, T, _m, 0, .115, .018, '#ffffff'); }

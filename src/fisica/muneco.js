@@ -32,8 +32,12 @@ const enX = a => ({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }), enZ =
 // giro que lleva un miembro colgando (0,-1,0) a apuntar hacia d
 const haciaD = (x, y, z) => { const l = Math.hypot(x, y, z) || 1, w = 1 - y / l, qx = -z / l, qz = x / l, n = Math.hypot(qx, qz, w); return n < 1e-6 ? { x: 1, y: 0, z: 0, w: 0 } : { x: qx / n, y: 0, z: qz / n, w: w / n }; };
 const GRUPO = 0x00020001; // las partes chocan con el mundo y los coches, no entre si
+const GRUPO_ANDA = 0x00020004; // andando solo los mueven los coches: de paredes y postes ya se aparta quien anda
+// fuerza del golpe (cambio de velocidad en m/s) que desequilibra a quien anda y la que lo tumba
+export const DESEQUILIBRA = 1.4, TUMBA = 3;
+const VECINAS = { cabeza: ['pecho'], pecho: ['cabeza', 'brazoI', 'brazoD'], pelvis: ['musloI', 'musloD', 'pecho'], brazoI: ['anteI'], brazoD: ['anteD'], anteI: ['brazoI'], anteD: ['brazoD'], musloI: ['piernaI'], musloD: ['piernaD'], piernaI: ['musloI'], piernaD: ['musloD'] };
 
-export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 }, desde = null }) {
+export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 }, desde = null, guia = null }) {
   const giro = qy(h), cuerpos = {}, uniones = [];
   for (const [n, [padre, c, medio, radio, masa, art]] of Object.entries(PARTES)) {
     const src = desde?.cuerpos?.[n];
@@ -82,7 +86,45 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     return Math.hypot(f.x, f.z) > .2 ? Math.atan2(f.x, f.z) : h;
   };
 
+  // ---- andando: el cuerpo fisico persigue a su guia (el andar por reglas de paso.js). Cada parte tiene su tono: con 1 la
+  // sigue al milimetro; tras un golpe baja en esa zona, cede a la fisica y se recupera. Un golpe fuerte corta la guia y cae
+  let sigue = null; const tonos = {}, orden = {}, previa = {}, ff = {};
+  function encarna(g, desdeCero = false) {
+    sigue = g; for (const n in cuerpos) { tonos[n] = desdeCero ? .12 : 1; orden[n] = null; previa[n] = null; ff[n] = { x: 0, y: 0, z: 0 }; const b = cuerpos[n]; b.setGravityScale(0, true); b.collider(0).setCollisionGroups(GRUPO_ANDA); }
+  }
+  function cae() {
+    if (!sigue) return; sigue = null; tono = .3; t = 0; enPie = 0; quieto = 0; sube = -1;
+    for (const n in cuerpos) { const b = cuerpos[n]; b.setGravityScale(1, true); b.collider(0).setCollisionGroups(GRUPO); }
+    vPrev = { ...pelvis.linvel() };
+  }
+  let edad = 0;
+  function pasoGuiado(dt) {
+    const M = sigue.cuerpos; if (!M.pelvis) return; edad += dt;
+    // ¿le han dado? lo que se ha desviado el cuerpo de lo que se le pidio en el paso anterior
+    for (const n of ['pelvis', 'pecho', 'piernaI', 'piernaD']) {
+      const o = orden[n]; if (!o) continue; const v = cuerpos[n].linvel(), d = Math.hypot(v.x - o.x, v.y - o.y, v.z - o.z);
+      if (d > TUMBA && tonos[n] > .5) { ultimoImpacto = d; cae(); return; }
+      if (d > DESEQUILIBRA && tonos[n] > .8) { afloja(n, .3); ultimoImpacto = Math.max(ultimoImpacto, d); }
+    }
+    const P = M.pelvis.p, A = pelvis.translation(), salto = Math.hypot(P.x - A.x, P.z - A.z) > 1.1;
+    const nueva = previa.pelvis !== P, hace = edad; if (nueva) edad = 0;
+    for (const n in cuerpos) {
+      const b = cuerpos[n], g = M[n]; if (!g) continue;
+      const k = tonos[n] = Math.min(1, tonos[n] + dt);
+      if (salto) { b.setTranslation(g.p, true); b.setRotation(g.q, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); orden[n] = null; previa[n] = g.p; continue; }
+      const T = g.p, f = ff[n]; if (previa[n] !== T) { const a = previa[n], h = Math.max(dt, hace); if (a) { f.x = (T.x - a.x) / h; f.y = (T.y - a.y) / h; f.z = (T.z - a.z) / h; } previa[n] = T; }
+      const p = b.translation(), v = b.linvel(), w = b.angvel(), K = .5 / dt, c = { x: (T.x - p.x) * K + f.x * .5, y: (T.y - p.y) * K + f.y * .5, z: (T.z - p.z) * K + f.z * .5 }, l = Math.hypot(c.x, c.y, c.z); if (l > 9) { c.x *= 9 / l; c.y *= 9 / l; c.z *= 9 / l; }
+      const q = b.rotation(), e = mulq(g.q, conj(q)), sg = e.w < 0 ? -1 : 1, s = Math.hypot(e.x, e.y, e.z), a = s < 1e-6 ? 0 : 2 * Math.atan2(s, e.w * sg) / s * sg * .5 / dt, W = { x: e.x * a, y: e.y * a, z: e.z * a }, lw = Math.hypot(W.x, W.y, W.z); if (lw > 22) { W.x *= 22 / lw; W.y *= 22 / lw; W.z *= 22 / lw; }
+      const u = k * k * (k < 1 ? .55 : 1), caeG = (1 - u) * 9.81 * dt * .6;
+      const o = { x: v.x + (c.x - v.x) * u, y: v.y + (c.y - v.y) * u - caeG, z: v.z + (c.z - v.z) * u };
+      b.setLinvel(o, true); b.setAngvel({ x: w.x + (W.x - w.x) * u, y: w.y + (W.y - w.y) * u, z: w.z + (W.z - w.z) * u }, true); orden[n] = o;
+    }
+  }
+  const afloja = (n, a) => { if (tonos[n] === undefined) return; tonos[n] = Math.min(tonos[n], a); for (const o of VECINAS[n] || []) tonos[o] = Math.min(tonos[o], a + .3); };
+  if (guia) encarna(guia);
+
   function paso(dt, suelo) {
+    if (sigue) return pasoGuiado(dt);
     t += dt;
     const c = pelvis.translation(), v = pelvis.linvel(), rap = Math.hypot(v.x, v.y, v.z), piso = suelo(c.x, c.z, c.y);
     const dv = Math.hypot(v.x - vPrev.x, v.y - vPrev.y, v.z - vPrev.z);
@@ -167,7 +209,8 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     enPie = erguido > .88 && c.y - piso > .78 && rap < .55 && t > .6 && tropiezo < .2 ? enPie + dt : 0;
   }
   return {
-    cuerpos, paso,
+    cuerpos, paso, encarna, cae,
+    get guia() { return sigue; }, get guiado() { return !!sigue; }, // anda con su cuerpo fisico
     get recuperado() { return enPie > .5; },
     get tono() { return tono; },
     get fase() { return fase; },
@@ -176,6 +219,11 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     mata() { if (!muerto) { muerto = true; sube = -1; tono = .04; fase = 'muerto'; } },
     golpea(nombre, impulso, opts = null) {
       const b = cuerpos[nombre] || pelvis;
+      if (sigue) {
+        const floja = opts?.fuerte === false || opts?.fuerte !== true && Math.hypot(impulso.x || 0, impulso.y || 0, impulso.z || 0) < 110;
+        if (floja) { afloja(nombre, .12); orden[nombre] = null; for (const o of VECINAS[nombre] || []) orden[o] = null; const im = 1 / b.mass(), v = b.linvel(); b.setLinvel({ x: v.x + Math.max(-4, Math.min(4, (impulso.x || 0) * im)), y: v.y, z: v.z + Math.max(-4, Math.min(4, (impulso.z || 0) * im)) }, true); return; }
+        cae();
+      }
       b.applyImpulse(impulso, true);
       const mag = Math.hypot(impulso.x || 0, impulso.y || 0, impulso.z || 0);
       if (opts?.fuerte === false || (opts?.fuerte !== true && mag < 110)) {

@@ -5,7 +5,8 @@ import { creaCoche, conduce, VEHICULOS } from './coche.js';
 import { creaMuneco } from './muneco.js';
 import { key } from '../map.js';
 
-const CERCA = 45, MAX_COCHES = 12, MAX_MUNECOS = 14;
+const CERCA = 45, MAX_COCHES = 12, MAX_MUNECOS = 18;
+const FIJO = 0x0001ffff; // muros, postes y aparcados: no estorban a quien anda (ver GRUPO_ANDA en muneco.js)
 
 // cerca(x, z) devuelve los bloques cargados alrededor, con sus objetos fijos (arboles, farolas) y coches aparcados
 // altura(x, z, ya): la del suelo tal como se dibuja (aceras, puentes); sin ella, la del terreno
@@ -38,14 +39,14 @@ export function creaMotor(R, M, cerca = () => [], altura = null) {
         const x0 = B.xy[2 * q], z0 = B.xy[2 * q + 1], x1 = B.xy[2 * k], z1 = B.xy[2 * k + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, medio = Math.hypot(x1 - x0, z1 - z0) / 2;
         if (Math.hypot(mx - x, mz - z) > 22 + medio || medio < .15) continue;
         const h = Math.atan2(x1 - x0, z1 - z0);
-        muros.set(id, { mx, mz, medio, col: world.createCollider(R.ColliderDesc.cuboid(.15, 3, medio).setTranslation(mx, M.H(mx, mz) + 2.5, mz).setRotation({ x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }).setFriction(.3)) });
+        muros.set(id, { mx, mz, medio, col: world.createCollider(R.ColliderDesc.cuboid(.15, 3, medio).setTranslation(mx, M.H(mx, mz) + 2.5, mz).setRotation({ x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }).setFriction(.3).setCollisionGroups(FIJO)) });
       }
     }
   }
   // troncos, farolas y bancos como cilindros; coches aparcados (y los dejados) como cajas
   function obstaculos(sitios, sueltos = []) {
     const vistos = new Set();
-    const pon = (id, crea) => { vistos.add(id); if (!fijos.has(id)) fijos.set(id, world.createCollider(crea())); };
+    const pon = (id, crea) => { vistos.add(id); if (!fijos.has(id)) fijos.set(id, world.createCollider(crea().setCollisionGroups(FIJO))); };
     const coche = c => {
       const [, ax, ay, az] = VEHICULOS[c.type] || VEHICULOS.sedan;
       pon(`c${c.x.toFixed(1)}:${c.z.toFixed(1)}`, () => R.ColliderDesc.cuboid(ax, ay, az).setTranslation(c.x, M.H(c.x, c.z) + ay, c.z).setRotation({ x: 0, y: Math.sin(c.h / 2), z: 0, w: Math.cos(c.h / 2) }).setFriction(.4));
@@ -76,13 +77,13 @@ export function creaMotor(R, M, cerca = () => [], altura = null) {
     libres: () => ({ coches: MAX_COCHES - coches.size, munecos: MAX_MUNECOS - munecos.size }),
     muneco(o) {
       const m = creaMuneco(R, world, { ...o, y: suelo(o.x, o.z, o.y ?? M.H(o.x, o.z)) });
-      munecos.add(m); alza(o.x, o.z); return m;
+      munecos.add(m); if (!o.guia) alza(o.x, o.z); return m;
     },
     quitaMuneco(m) { if (munecos.delete(m)) m.quita(); },
     paso(dt, sueltos) {
       if (!coches.size && !munecos.size) return;
       if (cuenta++ % 15 === 0) {
-        const sitios = [...[...coches].map(c => c.cuerpo.translation()), ...[...munecos].map(m => m.posicion())];
+        const sitios = [...[...coches].map(c => c.cuerpo.translation()), ...[...munecos].filter(m => !m.guiado).map(m => m.posicion())];
         for (const s of sitios) alza(s.x, s.z);
         limpia(sitios); obstaculos(sitios, sueltos);
       }

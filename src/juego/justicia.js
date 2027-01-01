@@ -38,6 +38,21 @@ export function creaJusticia(jg) {
   }
   const ficha = creaFicha(jg.E, jg.p, () => jg.guarda());
   const pers = creaPersecucion({ scene: jg.scene, M: jg.M, W: jg.W, sim: jg.sim, p: jg.p, gps: jg.gps, patrulla, geoVeh, toast: m => jg.toast(m), ficha, delito: (n, o) => delito(n, o), multa: () => multa(), control: () => controlTrafico() }), polis = pers.coches;
+  // forcejeos (src/agarre.js): quien te coge, quien gana y que pasa despues
+  const A = jg.sim.agarre.al;
+  A.aviso = a => { if (a.tipo === 'policia') jg.x.dice?.(a.quien, a.enCoche ? '¡Policía! ¡Baje del vehículo!' : '¡Quieto! ¡Queda detenido!'); };
+  A.sacado = (a, veh) => { if (a.tipo === 'policia') jg.toast('La policía te ha sacado del coche'); else { jg.toast('Te han sacado del coche'); if (a.quien.dueno === veh) jg.sim.recupera(a.quien); } };
+  A.reducido = a => { if (a.tipo === 'policia') return multa(); jg.p.derribado = 1.5; jg.p.hp = Math.max(5, jg.p.hp - 8); jg.toast('Te han tirado al suelo'); if (a.quien.mente) a.quien.mente.confronta = null; };
+  A.suelto = a => { jg.toast('¡Te has soltado!'); if (a.tipo === 'policia') delito(1, { visto: true }); }; // resistirse tambien cuenta
+  jg.sim.agredido = (a, n) => { delito(n, { visto: true }); };
+  // de tu lado: entregarte, o preguntar a un agente que pasa
+  const agenteCerca = () => pers.agentes.find(a => !a.down && !a.muneco && !a.sujeta && Math.hypot(a.x - jg.p.x, a.z - jg.p.z) < (jg.estrellas ? 9 : 2.6));
+  const CHARLA = ['Buenas. Todo tranquilo por aquí.', 'La comisaría está en el mapa, con el icono azul.', 'Cuidado con los tirones en el paseo.', 'Si ve algo raro, llame al 112.', 'Circule, por favor. Buenas noches.'];
+  function conAgente(prueba) {
+    const a = !jg.p.sujeto && agenteCerca(); if (!a) return;
+    if (jg.estrellas) prueba(2.5, 9, 'Entregarse', () => { habla('Ha hecho bien. Acompáñeme.'); multa(); });
+    else prueba(1.5, 3, 'Hablar con el agente', () => { a.miraA = a.h = Math.atan2(jg.p.x - a.x, jg.p.z - a.z); a.aturdido = 3; jg.x.dice?.(a, CHARLA[Math.floor(Math.random() * CHARLA.length)]); });
+  }
   function controlTrafico() {
     habla('Buenas. Documentación y permiso, por favor.');
     if (ficha.conocido()) { jg.toast('Te han reconocido en el control'); jg.estrellas = 1; return multa(); }
@@ -89,5 +104,5 @@ export function creaJusticia(jg) {
   function aCasa(h = jg.cercana()) { interrumpe(); if (jg.p.veh) jg.sim.exit(true); jg.x.viaja(h.x, h.z); jg.enLaPuerta(h); jg.vista.pitch = .12; }
   function alHospital() { const q = jg.centro(), n = cobroHospital(jg.E.dinero); jg.E.dinero -= n; limpia(); jg.guarda(); aCasa(q); jg.toast('Te han atendido en ' + q.n + (n ? ' · ' + n + ' €' : '')); }
 
-  return { delito, ficha, pers, polis, pasoPolicia, multa, interrumpe, aCasa, alHospital };
+  return { conAgente, delito, ficha, pers, polis, pasoPolicia, multa, interrumpe, aCasa, alHospital };
 }

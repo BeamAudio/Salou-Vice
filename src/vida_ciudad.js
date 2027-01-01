@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { lienzo } from './interior.js';
 import { PELOS, COLORES_PELO, BARBAS, normalizaEstilo } from './personaje.js';
 import { azar } from './core/semilla.js';
+import { PLAYAS, torreEn, rescateEn } from './world/playas.js';
 
 const rnd = () => azar.flujo('vida_ciudad')();
 
@@ -19,13 +20,6 @@ const BARBERIAS = [
   ['Peluquería Ponent', 'Carrer de Barcelona, 29', 41.0769, 1.1338],
   ['Barber Club Salou', 'Via Roma, 14', 41.0785, 1.1404],
   ['Barbería Port', 'Carrer del Port, 8', 41.0659, 1.0628],
-];
-
-const PLAYAS = [
-  ['Platja de Llevant', 41.0740, 1.1390],
-  ['Platja de Ponent', 41.0755, 1.1255],
-  ['Platja dels Capellans', 41.0715, 1.1538],
-  ['Platja Llarga', 41.0698, 1.1632],
 ];
 
 const CAT_COLOR = {
@@ -149,18 +143,9 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
 
   // ---- torres de socorrista 3D en las playas reales de Salou
   const banderas = [];
-  for (const [nom, lat, lon] of PLAYAS) {
-    const [bx, bz] = jg.geo(lat, lon);
-    // busca arena seca real junto al borde del mar avanzando hacia el sur (+z)
-    let tx = bx, tz = bz, ok = false;
-    for (let dz = -40; dz < 420 && !ok; dz += 12) for (let dx = -90; dx <= 90 && !ok; dx += 18) {
-      const cx = bx + dx, cz = bz + dz, h = M.H(cx, cz);
-      if (M.playa(cx, cz) && h > .25 && h < 4.0 && M.H(cx, cz + 28) < -.2) { tx = cx; tz = cz; ok = true; }
-    }
-    if (!ok) for (let dz = 0; dz < 480 && !ok; dz += 12) {
-      const cx = bx, cz = bz + dz, h = M.H(cx, cz);
-      if (h > .25 && h < 4.0 && M.H(cx, cz + 24) < -.2) { tx = cx; tz = cz; ok = true; }
-    }
+  for (const [, bx, bz] of PLAYAS) {
+    const sitio = torreEn(M, bx, bz); if (!sitio) continue; // sin arena no hay torre
+    const [tx, tz] = sitio;
     const gy = W.groundY(tx, tz);
     const T = new THREE.Group(); T.position.set(tx, gy, tz);
     // pilotes de madera y plataforma
@@ -177,7 +162,6 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
     flag.position.set(-.4, 5.65, -.85); T.add(flag); banderas.push(flag);
     scene.add(T);
     marcaIcono({ x: tx, z: tz }, '#d92626', '✚');
-    void nom;
   }
 
   // ---- estado de turnos activos (policia / socorrista)
@@ -227,22 +211,8 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
   }
 
   function buscaRescate() {
-    const [nombre, lat, lon] = PLAYAS[Math.floor(rnd() * PLAYAS.length)];
-    const [px, pz] = jg.geo(lat, lon);
-    // recorre hacia el mar (+z) para garantizar agua real junto a la playa
-    for (let dz = 20; dz < 600; dz += 16) for (let dx = -90; dx <= 90; dx += 30) {
-      const x = px + dx, z = pz + dz, h = M.H(x, z);
-      if (h < -.55 && h > -3.8) {
-        let sx = x, sz = z - 28;
-        for (let b = 8; b < 90; b += 8) {
-          if (M.H(x, z - b) > .25) { sx = x; sz = z - b; break; }
-        }
-        return { nombre, x, z, sx, sz, fase: 0, look: 100 + Math.floor(rnd() * 5000) };
-      }
-    }
-    // ultimo recurso frente al espigon de Salou (agua asegurada)
-    const [fx, fz] = jg.geo(41.0705, 1.1325);
-    return { nombre: 'Platja de Llevant', x: fx, z: fz, sx: fx, sz: fz - 90, fase: 0, look: 312 };
+    const [nombre, px, pz] = PLAYAS[Math.floor(rnd() * PLAYAS.length)], r = rescateEn(M, px, pz, rnd());
+    return r && { nombre, ...r, fase: 0, look: 100 + Math.floor(rnd() * 5000) };
   }
 
   function empiezaSocorrista() {
@@ -257,7 +227,7 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
 
   function asignaRescate() {
     if (servicio?.tipo !== 'socorrista') return;
-    const r = buscaRescate();
+    const r = buscaRescate(); if (!r) return; // se intenta otra vez al cabo de unos segundos
     servicio.rescate = r;
     servicio.txt = `Rescate en ${r.nombre}: nada hasta el bañista`;
     gps.pon(r.x, r.z, `Bañista en ${r.nombre}`, p);
@@ -285,16 +255,17 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
         if (premio >= 50) noticias.registra('rasca_premio', { barrio: 'Salou', eur: premio }, { enfriar: 10 });
       } else toast('Sin premio esta vez. ¡Suerte a la próxima!');
     };
-    const fuma = (nom, eur, seg, dmg) => {
+    const fuma = (nom, eur, seg, dmg, que) => {
       if (!paga(eur)) return;
+      E.inv[que] = (E.inv[que] || 0) + 1;
       p.fuma = seg;
       p.hp = Math.max(20, p.hp - dmg);
       E.energia = Math.min(100, E.energia + 10);
       toast(`${nom} encendido`);
     };
     panel(s.n, `${s.dir} · Tienes ${E.dinero} €`, [
-      ['Tabaco (cajetilla) · 6 €', () => { E.inv.tabaco = (E.inv.tabaco || 0) + 1; fuma('Cigarro', 6, 45, 2); }],
-      ['Puro habano · 12 €', () => { E.inv.puro = (E.inv.puro || 0) + 1; fuma('Puro', 12, 70, 3); }],
+      ['Tabaco (cajetilla) · 6 €', () => fuma('Cigarro', 6, 45, 2, 'tabaco')],
+      ['Puro habano · 12 €', () => fuma('Puro', 12, 70, 3, 'puro')],
       ['Mechero · 2 €', () => { if (paga(2)) { E.inv.mechero = (E.inv.mechero || 0) + 1; toast('Has comprado un mechero'); } }],
       ['Rasca y gana · 5 € (premios hasta 150 €)', rasca],
       ['Prensa: Diario de Salou · 1 €', () => { if (paga(1)) abreNoticias(); }],
@@ -450,12 +421,15 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
     }
   }
 
+  // el infractor que se puede detener ahora mismo: a pie, de cerca; al volante, a los coches de alrededor
+  const aTiro = () => { if (servicio?.tipo !== 'policia' || p.down) return null; const alVolante = p.mode === 'car', ev = delitos.masCercano(p.x, p.z, alVolante ? 16 : 9.5); return ev && (p.mode === 'foot' || alVolante && ev.kind === 'car') ? ev : null; };
+
   function contexto(prueba, a) {
-    for (const s of estancos) if (Math.abs(s.x - p.x) < 5 && Math.abs(s.z - p.z) < 5) prueba(a(s), 3.6, 'Estanco', () => abreEstanco(s));
-    for (const s of barberias) if (Math.abs(s.x - p.x) < 5 && Math.abs(s.z - p.z) < 5) prueba(a(s), 3.6, 'Barbería', () => abreBarberia(s));
-    if (servicio?.tipo === 'policia') {
-      const ev = delitos.masCercano(p.x, p.z, 9.5);
-      if (ev) prueba(Math.hypot(ev.x - p.x, ev.z - p.z) - 2, 8.5, ev.kind === 'car' ? 'Multar conductor' : 'Detener infractor', () => {
+    if (p.mode === 'foot') for (const s of estancos) if (Math.abs(s.x - p.x) < 5 && Math.abs(s.z - p.z) < 5) prueba(a(s), 3.6, 'Estanco', () => abreEstanco(s));
+    if (p.mode === 'foot') for (const s of barberias) if (Math.abs(s.x - p.x) < 5 && Math.abs(s.z - p.z) < 5) prueba(a(s), 3.6, 'Barbería', () => abreBarberia(s));
+    {
+      const ev = aTiro();
+      if (ev) prueba(-1, 8.5, ev.kind === 'car' ? 'Multar conductor' : 'Detener infractor', () => {
         const res = delitos.detiene(ev.id, p);
         if (!res) return;
         const xp = (eco.eco.xp.policia || 0) + 1; eco.eco.xp.policia = xp;
@@ -478,7 +452,7 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
 
   return {
     estancos, barberias,
-    get servicio() { return servicio; },
+    get servicio() { return servicio; }, aTiro,
     textoServicio: () => servicio?.txt || '',
     empiezaPolicia, empiezaSocorrista, terminaServicio,
     abreNoticias, cierraNoticias, abreBarberia, abreEstanco,

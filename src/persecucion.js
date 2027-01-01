@@ -43,7 +43,7 @@ function solape(a, b) {
 
 export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, toast, ficha, delito, multa, control }) {
   const zonas = ZONAS.map(([n, pueblo, lat, lon, r, coches]) => { const [x, z] = geo(lat, lon); return { n, pueblo, mossos: !pueblo, x, z, r, coches }; });
-  const coches = [], agentes = [], pendientes = [], controles = [];
+  const coches = [], agentes = sim.agentes = [], pendientes = [], controles = []; let huida = 0; // huida: segundos escapando en coche
   let silencio = 0; // tras una llamada por algo leve, durante un rato nadie mas llama
   let ultima = null, vistos = false, sinVer = 0, avisado = false, reparto = 0, proximo = 10 + rnd() * 120, velo = 0, rojo = 0, relevo = null, preso = 0, T = 0;
   const salidas = [];
@@ -142,7 +142,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
 
   // ---- agentes a pie
   const uniformeDe = (x, z, coche) => (coche?.mosso ?? rnd() < .25) ? 2 : z < -6500 ? 5 : { Salou: 1, Cambrils: 3, 'Vila-seca': 4, 'La Pineda': 4, Reus: 5 }[municipio(x, z)] || 1;
-  const nuevoAgente = (x, z, h, coche, ronda) => agentes.push({ x, z, h, coche, ronda, phase: rnd() * 9, v: 0, look: UNIFORME * uniformeDe(x, z, coche) + (rnd() * 999 | 0), visto: false, ver: rnd() * .3 });
+  const nuevoAgente = (x, z, h, coche, ronda) => agentes.push({ agente: true, gone: 0, x, z, h, coche, ronda, phase: rnd() * 9, v: 0, look: UNIFORME * uniformeDe(x, z, coche) + (rnd() * 999 | 0), visto: false, ver: rnd() * .3 });
   function pasoAgentes(dt, estrellas, noche, escondido) {
     for (const r of rondas) {
       const hay = agentes.filter(a => a.ronda === r).length, cerca = Math.hypot(r.e.p[0] - p.x, r.e.p[1] - p.z) < 320;
@@ -150,17 +150,30 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       else if ((!noche || !cerca) && hay) for (let i = agentes.length - 1; i >= 0; i--) if (agentes[i].ronda === r && !estrellas) agentes.splice(i, 1);
     }
     for (let i = agentes.length - 1; i >= 0; i--) {
-      const a = agentes[i], d = Math.hypot(p.x - a.x, p.z - a.z);
+      const a = agentes[i], d = Math.hypot(p.x - a.x, p.z - a.z), fuera = () => { if (a.coche) a.coche.bajados = Math.max(0, a.coche.bajados - 1); agentes.splice(i, 1); };
+      a.av = 0;
+      // en el suelo: lo mueve la fisica (sim.fisicaPeatones); lejos de la camara no hay cuerpo y se levanta al rato
+      if (a.down || a.muneco) { a.v = 0; a.suelo = (a.suelo || 0) + dt; if (a.muerto ? a.suelo > 45 : d > 120) fuera(); else if (!a.muerto && !a.muneco && a.suelo > 6) { a.down = false; a.golpe = null; a.aturdido = 1; } continue; }
+      a.suelo = 0;
+      if (a.sujeta) { a.v = 0; continue; } // te tiene cogido: lo lleva agarre.js
+      if (a.aturdido > 0) { a.aturdido -= dt; a.v = 0; continue; }
       if ((a.ver -= dt) < 0) { a.ver = .3; a.visto = !escondido && veo(a.x, a.z, p.x, p.z, estrellas ? 80 : 35); }
       let tx = null, tz, v = 0;
-      if (estrellas && (a.visto || a.coche) && d < 90 && !escondido) { tx = p.x; tz = p.z; v = d > 1.1 ? 4.2 : 0; }
+      if (estrellas && (a.visto || a.coche) && d < 90 && !escondido) {
+        // a por ti: a pie te echan mano; con el coche parado, van a tu puerta y te sacan si la cosa es seria o has huido
+        const serio = estrellas >= 2 || huida > 8, alCoche = p.mode === 'car' && serio && Math.abs(p.v) < 2.5;
+        [tx, tz] = alCoche ? sim.agarre.meta() : [p.x, p.z]; const q = Math.hypot(tx - a.x, tz - a.z);
+        v = q > (alCoche ? .35 : .8) ? Math.min(d > 8 ? 5 : 4.2, q * 3.5) : 0; a.miraA = Math.atan2(p.x - a.x, p.z - a.z);
+        if (alCoche || p.mode === 'foot' && (serio || p.v > 1)) sim.agarre.intenta(a, 'policia');
+        if (a.sujeta) continue;
+      }
       else if (a.coche) { tx = a.coche.x; tz = a.coche.z; v = 3; if (Math.hypot(tx - a.x, tz - a.z) < 2) { a.coche.bajados--; agentes.splice(i, 1); continue; } }
       else if (a.ronda) { const r = a.ronda; if (agentes.find(o => o.ronda === r) === a) { r.s += r.dir * 1.1 * dt; if (r.s > r.e.len || r.s < 0) { r.dir = -r.dir; r.s = Math.max(0, Math.min(r.e.len, r.s)); } } const q = M.at(r.e, r.s); tx = q.x + q.mx * r.e.hw * .5; tz = q.z + q.mz * r.e.hw * .5; v = Math.min(1.5, Math.hypot(tx - a.x, tz - a.z)); }
       if (a.coche && d > 120) { a.coche.bajados--; agentes.splice(i, 1); continue; }
-      if (tx !== null && v > .15) { a.h += angDiff(Math.atan2(tx - a.x, tz - a.z), a.h) * Math.min(1, dt * 8); a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = v; } else a.v = 0;
+      if (tx !== null && v > .15) { a.h += angDiff(Math.atan2(tx - a.x, tz - a.z), a.h) * Math.min(1, dt * 8); a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = a.av = v; } else a.v = 0;
       // si le das con el coche sale despedido de verdad (cuerpo de muneco), y eso es muy grave
       if (p.mode === 'car' && Math.abs(p.v) > 4 && d < 2.6 && sim.toca_?.(a, p)) {
-        const v = p.v; agentes.splice(i, 1); sim.peds.push({ x: a.x, z: a.z, h: a.h, look: a.look, phase: a.phase, v: 0, fijo: true, beach: true, sit: false, down: true, gone: 0, golpe: { x: Math.sin(p.h) * v, z: Math.cos(p.h) * v } });
+        a.down = true; a.gone = 0; a.golpe = { x: Math.sin(p.h) * p.v, z: Math.cos(p.h) * p.v, fuerte: true };
         sim.atropellos = (sim.atropellos || 0) + 1; continue;
       }
       // los agentes rodean los coches, no los atraviesan
@@ -208,7 +221,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   }
 
   // ¿algun policia lo esta viendo ahora mismo?
-  const agenteVe = (x, z) => coches.some(c => Math.hypot(c.x - x, c.z - z) < 42 && veo(c.x, c.z, x, z)) || agentes.some(a => Math.hypot(a.x - x, a.z - z) < 30 && veo(a.x, a.z, x, z));
+  const agenteVe = (x, z) => coches.some(c => Math.hypot(c.x - x, c.z - z) < 42 && veo(c.x, c.z, x, z)) || agentes.some(a => !a.down && Math.hypot(a.x - x, a.z - z) < 30 && veo(a.x, a.z, x, z));
   const mirones = (x, z, r) => sim.peds.filter(c => !c.down && !(c.susto > 0) && Math.hypot(c.x - x, c.z - z) < r && veo(c.x, c.z, x, z, r));
   const testigos = (x, z, r) => mirones(x, z, r).length + sim.traffic.filter(c => Math.hypot(c.x - x, c.z - z) < r * .6).length;
   const descripcion = () => ({ look: p.look, veh: p.mode === 'car' && p.veh ? p.veh.type + p.veh.color : null });
@@ -231,8 +244,8 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       pendientes.push({ ...dato, en }); return { ya: false, dato, llama: true, quien };
     },
     avisa,
-    calma() { for (const c of coches) { c.modo = c.control ? 'control' : 'patrulla'; c.ruta = null; c.cruzado = false; } for (let i = agentes.length - 1; i >= 0; i--) if (agentes[i].coche) { agentes[i].coche.bajados = 0; agentes.splice(i, 1); } ultima = null; preso = 0; pendientes.length = 0; },
-    dibuja(C) { for (const a of agentes) C.add(a.x, W.groundY(a.x, a.z), a.z, a.h, a.phase, a.v, a.look); },
+    calma() { huida = 0; sim.agarre.suelta(); for (const c of coches) { c.modo = c.control ? 'control' : 'patrulla'; c.ruta = null; c.cruzado = false; } for (let i = agentes.length - 1; i >= 0; i--) if (agentes[i].coche) { agentes[i].coche.bajados = 0; agentes.splice(i, 1); } ultima = null; preso = 0; pendientes.length = 0; },
+    dibuja(C) { for (const a of agentes) if (a.muneco) C.muneco(a.muneco, a.look); else if (a.andante && sim.conPaso?.has(a)) C.muneco(a.cuerpo || a.andante, a.look); else C.add(a.x, W.groundY(a.x, a.z), a.z, a.h, a.phase, a.down ? 0 : a.v, a.look, a.down ? 1 : 0); },
     paso(dt, t, { estrellas, dentro, noche }) {
       T = t;
       const escondido = dentro || p.mode === 'boat' || p.mode === 'plane';
@@ -308,10 +321,12 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       velo -= dt;
       // detencion: un agente pegado a ti (a pie o con el vehiculo parado) durante tres segundos
       if (estrellas) {
-        const junto = !dentro && p.mode !== 'plane' && Math.abs(p.v) < 2.5 && agentes.some(a => Math.hypot(a.x - p.x, a.z - p.z) < (p.mode === 'car' ? 3 : 1.7));
+        huida = vistos && p.mode === 'car' && Math.abs(p.v) > 6 ? huida + dt : huida;
+        const junto = !dentro && !sim.agarre.activo && p.mode !== 'plane' && Math.abs(p.v) < 2.5 && agentes.some(a => !a.down && !a.muneco && Math.hypot(a.x - p.x, a.z - p.z) < (p.mode === 'car' ? 3 : 1.7));
         preso = junto ? preso + dt : Math.max(0, preso - dt * 2);
         if (preso > (p.mode === 'car' ? 2 : 3)) { preso = 0; multa(); }
       }
+      else huida = 0;
       let escapado = false;
       if (estrellas) {
         if (visto) { sinVer = 0; avisado = false; }

@@ -371,10 +371,11 @@ export function creaJuego(x) {
     }
     const via = transito.via;
     if (via && !via.esperando) return [via.manual ? 'Dejar turno' : via.pide ? 'Parada pedida' : via.v < 1 ? 'Bajar' : 'Pedir parada', pideBajar];
-    if (p.mode !== 'foot' || p.down) return null;
     let mejor = null, md = 1e9; const prueba = (d, max, et, fn) => { if (d < max && d < md) { md = d; mejor = [et, fn]; } }, a = q => Math.hypot(q.x - p.x, q.z - p.z);
+    if (p.mode === 'car' && !p.down && vida.aTiro()) { vida.contexto(prueba, a); return mejor; } // de servicio, dar el alto sin bajarse
+    if (p.mode !== 'foot' || p.down) return null;
     for (const h of hogares) prueba(a(h), 3, 'Tu casa', () => casaFuera(h));
-    eco.contexto(prueba, a); ocio.contexto(prueba, a); historia.contexto(prueba, a); vida.contexto(prueba, a);
+    eco.contexto(prueba, a); ocio.contexto(prueba, a); historia.contexto(prueba, a); vida.contexto(prueba, a); modJusticia.conAgente(prueba);
     for (const d of discos) if (Math.abs(d.x - p.x) < 5 && Math.abs(d.z - p.z) < 5) prueba(a(d), 4, 'Discoteca', () => discoFuera(d));
     for (const r of cercanos.slice(0, 8)) prueba(a(pu(r)) + .4, 3.6, 'Restaurante', () => restaurante(r));
     for (const q of transito.paradas) if (Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5) prueba(a(q), 3.6, 'Parada bus', () => paradaBus(q));

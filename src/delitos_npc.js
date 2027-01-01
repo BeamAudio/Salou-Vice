@@ -37,7 +37,7 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
       c.quieto = 10;
     }
     dice(c, frase);
-    sim.mente?.pasa(tipo === 'pelea' ? 'golpe' : tipo === 'hurto' ? 'acera' : 'derribado', c.x, c.z, false);
+    sim.mente?.pasa(tipo === 'pelea' ? 'golpe' : tipo === 'hurto' ? 'acera' : 'molestia', c.x, c.z, false);
     const ev = { id: seq++, kind: 'ped', ent: c, tipo, desc, paga, calle, x: c.x, z: c.z, t: 0, maxT: 75 };
     activos.push(ev);
     noticias?.registra(tipo, { calle }, { silencio: tipo === 'basura', enfriar: 55 });
@@ -53,7 +53,7 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
     const tipo = rojo ? 'semaforo_rojo' : 'exceso_vel';
     const calle = nombreCalle(v.x, v.z);
     v.infractor = tipo;
-    if (v.con) { v.con.v = Math.max(v.con.v || 1, 1.48); v.con.ambar = true; v.con.saltaRojo = rojo; }
+    if (v.con) { v.conAntes = { v: v.con.v, ambar: v.con.ambar, saltaRojo: v.con.saltaRojo }; v.con.v = Math.max(v.con.v || 1, 1.48); v.con.ambar = true; v.con.saltaRojo = rojo; }
     const ev = { id: seq++, kind: 'car', ent: v, tipo, desc: rojo ? 'Saltarse semáforo en rojo' : 'Exceso de velocidad', paga: rojo ? 65 : 55, calle, x: v.x, z: v.z, t: 0, maxT: 65 };
     activos.push(ev);
     noticias?.registra(tipo, { calle }, { silencio: false, enfriar: 60 });
@@ -68,7 +68,7 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
       const viva = a.kind === 'ped' ? sim.peds.includes(a.ent) && !a.ent.down : sim.traffic.includes(a.ent) && !a.ent.dead;
       if (!viva || a.t > a.maxT) {
         if (a.kind === 'ped' && a.ent.delito) delete a.ent.delito;
-        if (a.kind === 'car' && a.ent.infractor) { delete a.ent.infractor; if (a.ent.con) a.ent.con.saltaRojo = false; }
+        if (a.kind === 'car' && a.ent.infractor) { delete a.ent.infractor; if (a.ent.con) Object.assign(a.ent.con, a.ent.conAntes); }
         activos.splice(i, 1);
       } else {
         a.x = a.ent.x; a.z = a.ent.z;

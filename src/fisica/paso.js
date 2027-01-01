@@ -53,8 +53,8 @@ export function creaAndante(semilla = 0) {
   const puntaPie = (.02 + hashS(semilla, 6) * .08) * var_;
   const pieLado = (.1 + (hashS(semilla, 7) - .5) * .025 * var_);
   let reloj = var_ ? hashS(semilla, 8) * 40 : 0;
-  let miraYaw = 0, miraPitch = 0, gestoS = 0, manosS = 0, movilS = 0, fumaS = 0, sustoS = 0, cojeaS = 0;
-  function actualiza(dt, { x, z, h, v = 0, miraH = null, miraP = 0, gesto = 0, manos = false, movil = false, fuma = false, cojea = 0, susto = 0, enfado = 0 }, suelo) {
+  let miraYaw = 0, miraPitch = 0, gestoS = 0, manosS = 0, agarraS = 0, movilS = 0, fumaS = 0, sustoS = 0, cojeaS = 0;
+  function actualiza(dt, { x, z, h, v = 0, miraH = null, miraP = 0, gesto = 0, manos = false, agarra = false, movil = false, fuma = false, cojea = 0, susto = 0, enfado = 0 }, suelo) {
     const dtC = Math.max(1e-3, Math.min(.06, dt));
     const f = { x: Math.sin(h), y: 0, z: Math.cos(h) }, lado = { x: Math.cos(h), y: 0, z: -Math.sin(h) };
     const casa = l => ({ x: x + lado.x * l, z: z + lado.z * l });
@@ -64,6 +64,7 @@ export function creaAndante(semilla = 0) {
     }
     const sm = Math.min(1, dtC * 8);
     manosS += ((manos ? 1 : 0) - manosS) * sm;
+    agarraS += ((agarra ? 1 : 0) - agarraS) * sm;
     movilS += ((movil ? 1 : 0) - movilS) * sm;
     fumaS += ((fuma ? 1 : 0) - fumaS) * sm;
     sustoS += ((susto > 0 ? 1 : 0) - sustoS) * sm;
@@ -78,11 +79,12 @@ export function creaAndante(semilla = 0) {
     const ciclo = corre > 0 ? LADOS.map((_, i) => zancadaCarrera(v, fase + i * .5)) : null;
     if (ciclo) fase = (fase + dt * ciclo[0].ciclos) % 1; else fase = .3; // al arrancar, el primer pie sale volando
     // cojera: pierna izquierda da zancadas algo mas cortas y apoya menos tiempo
-    const zBase = Math.min(1.25, (.24 + .27 * v) * pasoK);
+    // como una persona: a 1,35 m/s unos dos pasos por segundo de 70 cm, y mas deprisa, pasos mas largos y mas seguidos
+    const pasosS = (1.25 + .52 * v) / pasoK, zBase = Math.max(.2, Math.min(.86, v / pasosS));
     const zancadaI = zBase * (1 - cojeaS * .26), zancadaD = zBase * (1 + cojeaS * .06);
     const duraDe = i => {
       const z = i === 0 ? zancadaI : zancadaD;
-      return Math.max(.18, Math.min(.45, z / (2 * v + .35)));
+      return Math.max(.2, Math.min(.48, .78 * z / Math.max(v, .35))); // el pie vuela el 39 % del ciclo
     };
     const falta = LADOS.map((_, i) => {
       const sl = i === 0 ? pieLado : -pieLado, c = casa(sl), dura = duraDe(i);
@@ -98,12 +100,12 @@ export function creaAndante(semilla = 0) {
     if (corre < 1) for (const i of falta[0] >= falta[1] ? [0, 1] : [1, 0]) {
       const p = pies[i], otro = pies[1 - i], sl = i === 0 ? pieLado : -pieLado, dura = duraDe(i), zan = i === 0 ? zancadaI : zancadaD;
       const c0 = casa(sl), atras = (c0.x - p.x) * f.x + (c0.z - p.z) * f.z;
-      if (p.t >= 1 && ((otro.t >= 1 && falta[i] > (v > .15 ? zan * .5 : .14)) || (v > 2.6 && atras > .32))) {
+      if (p.t >= 1 && ((otro.t >= 1 && falta[i] > (v > .15 ? zan * 1.03 : .14)) || (v > 2.6 && atras > .58))) {
         p.t = 0; p.de = { x: p.x, z: p.z, y: p.y };
       }
       if (p.t < 1) {
         p.t = Math.min(1, p.t + dt / dura);
-        const c = casa(sl), ya = v * dura * (1 - p.t) + (v > .15 ? zan * .5 : 0);
+        const c = casa(sl), ya = v * dura * (1 - p.t) + (v > .15 ? zan * .48 : 0);
         const a = { x: c.x + f.x * ya, z: c.z + f.z * ya }, k = suave(p.t);
         p.x = p.de.x + (a.x - p.de.x) * k; p.z = p.de.z + (a.z - p.de.z) * k;
         const arco = Math.sin(Math.PI * Math.pow(p.t, .84));
@@ -129,13 +131,15 @@ export function creaAndante(semilla = 0) {
     ladeo += (metaLad - ladeo) * k;
 
     // la cadera baja hasta que las dos piernas llegan, con amortiguacion al apoyar el talon
+    // el pie que se queda atras levanta el talon: la pierna alcanza mas y la cadera no se hunde a cada paso
+    const talon = i => { if (pies[i].t < 1 || corre > 0) return 0; const a = (x - pies[i].x) * f.x + (z - pies[i].z) * f.z; return clamp((a - .1) * .36, 0, .1); };
     const base = suelo(x, z), alcance = (MUSLO + PIERNA) * .997;
-    let cadera = base + TOBILLO + alcance - .014 - Math.min(.055, vSuave * .010) - cojeaS * .025;
+    let cadera = base + TOBILLO + alcance - .014 - Math.min(.05, vSuave * .022) - cojeaS * .025;
     const minimo = base + TOBILLO + .74;
     for (let i = 0; i < 2; i++) {
       if (pies[i].t < 1) continue;
       const sl = i === 0 ? pieLado : -pieLado, c = casa(sl), d = Math.hypot(pies[i].x - c.x, pies[i].z - c.z);
-      cadera = Math.min(cadera, pies[i].y + TOBILLO + Math.sqrt(Math.max(.09, alcance * alcance - d * d)));
+      cadera = Math.min(cadera, pies[i].y + TOBILLO + talon(i) + Math.sqrt(Math.max(.09, alcance * alcance - d * d)));
     }
     cadera = Math.max(minimo, cadera);
     // corriendo: rodillas algo flexionadas, baja al pisar y sube en el vuelo
@@ -152,7 +156,7 @@ export function creaAndante(semilla = 0) {
     const bote = (Math.max(vuelo(0), vuelo(1)) * .018 * anda - amort) * (1 - corre);
     // donde queda cada tobillo: el de andar, mezclado con el del ciclo de carrera
     const tobillos = LADOS.map((_, i) => {
-      const p = pies[i], A = { x: p.x, y: p.y + TOBILLO, z: p.z };
+      const p = pies[i], A = { x: p.x, y: p.y + TOBILLO + talon(i), z: p.z };
       if (corre <= 0) return A;
       const sl = i === 0 ? pieLado : -pieLado, c = casa(sl), g = ciclo[i], fijo = corre >= 1 && g.apoyo, x1 = fijo ? p.x : c.x + f.x * g.s, z1 = fijo ? p.z : c.z + f.z * g.s;
       return { x: A.x + (x1 - A.x) * corre, y: A.y + (suelo(x1, z1) + TOBILLO + g.alto - A.y) * corre, z: A.z + (z1 - A.z) * corre };
@@ -232,6 +236,11 @@ export function creaAndante(semilla = 0) {
         giroB += (-.62 - giroB) * mr;
         giroA += (-2.05 - giroA) * mr;
         ab += (-.28 - ab) * mr;
+      }
+      if (agarraS > .02) { // sujeta a alguien: brazos al frente, con tirones
+        giroB += (-1.3 + Math.sin(reloj * 11 + i * 2) * .12 - giroB) * agarraS;
+        giroA += (-.45 - giroA) * agarraS;
+        ab += ((l > 0 ? -.04 : .04) - ab) * agarraS;
       }
       // manos arriba (atraco / pistola)
       if (manosS > .02) {

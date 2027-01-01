@@ -116,6 +116,7 @@ let quality = initialQ;
 // la resolucion se adapta sola; la calidad elegida no cambia nunca por su cuenta (cambiarla obliga a recompilar y da un tiron)
 const resol = creaResolucion({ paso0: +(store.get('sv_esc') ?? 0) });
 // cuantos fotogramas se dibujan: siempre uno de cada N refrescos de la pantalla, a intervalos iguales (core/ritmo.js)
+sim.maxCuerpos = MINIMO ? 3 : touch ? 5 : MODESTA ? 7 : 10;
 const ritmo = creaRitmo({ limite: store.get('sv_fps') || 'auto', modesta: MODESTA || MINIMO || FLOJO }); resol.objetivo = ritmo.fps;
 let ligero = false; // con la resolucion al minimo se recortan adornos que no recompilan nada
 const PIXELES = touch ? [.38e6, .82e6, 1.45e6, 2.2e6] : MODESTA ? [.85e6, 1.15e6, 1.75e6, 3.0e6] : [1.7e6, 2.3e6, 4e6, 9e6];
@@ -306,9 +307,10 @@ let ride = null; const rM = new THREE.Matrix4(), rM2 = new THREE.Matrix4(), rA =
 const reloj = ahoraS;
 function bajaRusa() { const r = ride; ride = null; p.x = r.x; p.z = r.z; p.y = r.y; p.v = 0; camYaw = r.yaw; camPitch = .18; }
 function use() {
-  if (!playing) return;
+  if (!playing || p.sujeto) return;
   if (ride) return bajaRusa();
-  if (juego.dentro || juego.viajando || (!p.veh && !sim.findVehicle())) { if (juego.accion() !== undefined || juego.dentro || juego.viajando) return; }
+  // de servicio, detener va antes que subirse a un coche
+  if (juego.dentro || juego.viajando || juego.vida?.aTiro() || (!p.veh && !sim.findVehicle())) { if (juego.accion() !== undefined || juego.dentro || juego.viajando) return; }
   if (!p.veh && !sim.findVehicle()) { const c = W.rusas && W.rusas.cerca(p.x, p.z); if (c) { ride = { ...W.rusas.sube1(c, reloj()), x: p.x, y: p.y, z: p.z, yaw: camYaw, cam: 0 }; camYaw = 0; camPitch = 0; audio(); toast('¡Agárrate! ' + c.n.split(' - ')[0]); return; } }
   if (p.veh) { if (!sim.exit(false)) toast('Frena para bajar'); }
   else if (sim.enter()) { camYaw = p.h; audio(); if (p.mode === 'plane') toast('Gas para acelerar. A más de 110 km/h, tira hacia atrás para despegar'); }
@@ -446,22 +448,22 @@ function tracer(x, y, z, h, len = 40) {
 }
 let cool = 0;
 function fire() {
-  if (p.mode !== 'foot' || ride || cool > 0 || p.hp <= 0 || p.swim || juego.dentro || armas.abierta) return;
+  if (p.mode !== 'foot' || ride || cool > 0 || p.hp <= 0 || p.swim || p.sujeto || juego.dentro || armas.abierta) return;
   const A = armas.datos; if (!A.alcance) return; // con las manos vacias un clic no hace nada
   const cuerpo = armas.actual === 'punos'; cool = A.pausa; audio(); if (!cuerpo) { bang(); sim.susto(p.x, p.z); }
   const aim = camYaw; let best = null, bd = A.alcance, tgt = '';
   const test = (x, z, obj, id) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < bd && d > .5 && Math.abs(angDiff(Math.atan2(dx, dz), aim)) < Math.max(A.abre || .5, (cuerpo ? 1 : 1.2) / d)) { bd = d; best = obj; tgt = id || ''; } };
-  for (const c of sim.peds) if (!c.down) test(c.x, c.z, c);
+  for (const c of [...sim.peds, ...sim.agentes]) if (!c.down && !c.muneco) test(c.x, c.z, c);
   for (const [id, q] of net.peers) if (q.m === 0 && !q.dentro && q.hp > 0) test(q.x, q.z, q, id);
   const h = best ? Math.atan2(best.x - p.x, best.z - p.z) : aim;
   p.h = h; p.aim = cuerpo ? .25 : .7;
   if (cuerpo) { // un puñetazo: tumba a quien se tiene delante, sin ruido de disparo
-    if (best && !tgt) { best.down = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 5.2, z: Math.cos(h) * 5.2, parte: 'cabeza', fuerte: true }; sim.mente.pasa('golpe', best.x, best.z, true); juego.delito(1, {}); }
+    if (best && !tgt) { best.down = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 5.2, z: Math.cos(h) * 5.2, parte: 'cabeza', fuerte: true }; sim.mente.pasa('golpe', best.x, best.z, true); juego.delito(best.agente ? 2 : 1, best.agente ? { visto: true } : {}); }
     return;
   }
   me.sh++; me.tg = tgt;
   for (let i = 0; i < A.tiros; i++) { const o = A.tiros > 1 ? (i / (A.tiros - 1) - .5) * A.abre : 0; tracer(p.x, p.y + 1.35, p.z, h + o, best ? bd : A.alcance * .75); }
-  if (best && !tgt) { best.down = true; best.muerto = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 7.5, z: Math.cos(h) * 7.5, parte: 'pecho', fuerte: true }; juego.delito(2, { ruido: true }); } else juego.delito(1, { ruido: true });
+  if (best && !tgt) { best.down = true; best.muerto = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 7.5, z: Math.cos(h) * 7.5, parte: 'pecho', fuerte: true }; juego.delito(best.agente ? 3 : 2, best.agente ? { visto: true } : { ruido: true }); } else juego.delito(1, { ruido: true });
   siniestros.disparo(p.x, p.y + 1.35, p.z, h, best ? bd : A.alcance * .75);
 }
 function damage(n, by, name) {
@@ -683,6 +685,8 @@ function quadro(now) {
   W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60, p.mode === 'plane' && p.y > 25); // presupuesto de milisegundos por fotograma
   const peers = updateRemote(dt);
   voz.update(dt, peers);
+  { const a = sim.agarre.activo, e = $('forcejeo'); if (e.classList.contains('hide') !== !a) e.classList.toggle('hide', !a);
+    if (a) { const t = a.enCoche ? '¡Te están sacando del coche! Acelera' : touch ? '¡Te agarran! Toca Saltar muchas veces' : '¡Te agarran! Pulsa Espacio muchas veces'; if (e.firstChild.textContent !== t) e.firstChild.textContent = t; e.lastChild.style.width = Math.round((a.enCoche ? 0 : Math.min(1, a.fuerza)) * 100) + '%'; } }
   if (juego.dentro) { // dentro de casa o de una discoteca se dibuja esa sala y no la calle
     const sala = juego.pinta(dt, T, inp, peers);
     if (egain) egain.gain.value = 0; if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: true });

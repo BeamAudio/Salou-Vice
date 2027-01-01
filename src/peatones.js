@@ -133,7 +133,6 @@ export function pasoPeatones(sim, dt, t) {
 
     if (c.fijo || c.quieto > 0) {
       if (c.quieto > 0 && !c.susto) {
-        c.quieto -= dt;
         c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 6);
         c.av = c.curV;
         if (c.mente?.confronta || c.mente?.enfado > .35) c.gesto = .85;

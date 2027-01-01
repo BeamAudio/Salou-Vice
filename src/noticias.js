@@ -177,11 +177,10 @@ export function creaNoticias(E, { toast = () => {}, guarda = () => {}, hora = ()
     est.cicloT = (est.cicloT || 0) + dt;
     // cada ~3.5 minutos cambia de tema o sale una noticia municipal realista
     if (est.cicloT >= 210) {
-      est.cicloT = 0;
+      est.cicloT = 0; est.dia = (est.dia || 1) + 1;
       if (rnd() < .55) {
         cambiaOrdenanza();
       } else {
-        est.dia = (est.dia || 1) + 1;
         const extra = TITULARES_ALCALDE_EXTRA[Math.floor(rnd() * TITULARES_ALCALDE_EXTRA.length)];
         publica('Ayuntamiento', `${est.alcalde}: ${extra}`, { sev: 1, silencio: false }, rel);
         est.crimen = Math.max(0, (est.crimen || 0) - 3);
