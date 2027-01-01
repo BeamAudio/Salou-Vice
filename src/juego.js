@@ -1,6 +1,7 @@
 import { creaLugares } from './juego/lugares.js';
 import { creaViajes } from './juego/viajes.js';
 import { creaJusticia } from './juego/justicia.js';
+import { creaOcio } from './juego/ocio.js';
 import { elige, estado, foto as fotoPartida, cobroHospital, esGrave } from './partida.js';
 import { azar } from './core/semilla.js';
 import { ahoraS } from './core/reloj.js';
@@ -76,7 +77,7 @@ export function creaJuego(x) {
   function funde(fn) { if (fundiendo) return; fundiendo = true; const f = $('fade'); f.classList.add('on'); setTimeout(() => { fundiendo = false; fn(); setTimeout(() => f.classList.remove('on'), 90); }, 260); }
 
   const modLugares = creaLugares(jg);
-  const { hogar, hogares, POLI, mossos, puestos, tropical, flash, kiss, discos, comer, globos } = modLugares;
+  const { hogar, hogares, POLI, mossos, puestos, tropical, flash, kiss, discos, comer, globos, repasaFrentes } = modLugares;
   function puerta(...a) { return modLugares.puerta(...a); }
   function marca(...a) { return modLugares.marca(...a); }
   function portal(...a) { return modLugares.portal(...a); }
@@ -119,6 +120,7 @@ export function creaJuego(x) {
   let cercanos = [];
   function repasaLocales() {
     cercanos = comer.filter(r => Math.abs(r.lx - p.x) < 90 && Math.abs(r.lz - p.z) < 90).sort((a, b) => Math.hypot(a.lx - p.x, a.lz - p.z) - Math.hypot(b.lx - p.x, b.lz - p.z));
+    repasaFrentes(cercanos);
     globos.forEach((s, i) => { const r = cercanos[i]; s.visible = !!r; if (r) { const q = pu(r); s.position.set(q.x, W.groundY(q.x, q.z) + 2.9, q.z); } });
   }
 
@@ -128,7 +130,7 @@ export function creaJuego(x) {
   const abierta = () => { const h = x.hora(); return h >= 21 || h < 6.5; };
   function local_(clave, lugar, tipo) {
     let S = salas.get(clave);
-    if (!S) salas.set(clave, S = tipo === 'casa' ? casa() : clave === 'main' ? salaPrincipal(x.calidad()) : clave === 'house' ? salaHouse(x.calidad()) : PROPIAS[clave]?.(x.calidad()) ?? disco(lugar.n, lugar.i + 1, x.calidad()));
+    if (!S) salas.set(clave, S = tipo === 'ocio' ? ocio.sala(lugar) : tipo === 'casa' ? casa() : clave === 'main' ? salaPrincipal(x.calidad()) : clave === 'house' ? salaHouse(x.calidad()) : PROPIAS[clave]?.(x.calidad()) ?? disco(lugar.n, lugar.i + 1, x.calidad()));
     return S;
   }
   function cambiaSala(clave) { // de una sala a otra del mismo local
@@ -163,6 +165,7 @@ export function creaJuego(x) {
   function toma([nombre, precio, salud, energia, alcohol]) { if (!paga(precio)) return; if (alcohol) ley.bebe(alcohol); funde(() => { p.hp = Math.min(100, p.hp + salud); E.energia = Math.min(100, E.energia + energia); guarda(); toast(nombre + ' · ¡buen provecho!'); }); }
   function usaSitio(id) {
     if (id === 'salir') funde(sal);
+    else if (id.startsWith('ocio:')) ocio.usa(id.slice(5));
     else if (id.startsWith('sala:')) cambiaSala(id.slice(5));
     else if (id === 'cama') panel('Cama', 'Dormir recupera salud y energía y guarda la partida', [['Dormir hasta la mañana', () => duerme(1)], ['Dormir hasta la noche', () => duerme(3)]]);
     else if (id === 'armario') armario();
@@ -189,6 +192,7 @@ export function creaJuego(x) {
     const [cx, cz] = geo(p.x < -3000 ? 41.0640 : 41.0715, p.x < -3000 ? 1.0620 : 1.1290);
     for (let r = 10; r < 500; r += 12) for (let a = 0; a < 6.28; a += .4) { const bx = cx + Math.cos(a) * r, bz = cz + Math.sin(a) * r; if (M.H(bx, bz) < -1.5) { const v = sim.vehicle('boat', t, '', bx, bz, 0); v.propio = 'b:' + t; gps.pon(bx, bz, 'Tu barco', p); return; } }
   }
+  const ocio = creaOcio({ scene, M, W, sim, p, E, toast, cobra, paga, panel, toma, marcaIcono, funde, vista, guarda: () => guarda(), entraEn: (l, t) => entra(l, t), get eco() { return eco; } });
   function casaFuera(h = cercana()) {
     if (!eco.abierta(h)) return;
     panel('Tu casa · ' + h.calle, '', [['Entrar', () => entra(h, 'casa')], ['Garaje (' + E.garaje.length + ')', garaje]]);
@@ -318,7 +322,7 @@ export function creaJuego(x) {
     if (p.mode !== 'foot' || p.down) return null;
     let mejor = null, md = 1e9; const prueba = (d, max, et, fn) => { if (d < max && d < md) { md = d; mejor = [et, fn]; } }, a = q => Math.hypot(q.x - p.x, q.z - p.z);
     for (const h of hogares) prueba(a(h), 3, 'Tu casa', () => casaFuera(h));
-    eco.contexto(prueba, a);
+    eco.contexto(prueba, a); ocio.contexto(prueba, a);
     for (const d of discos) if (Math.abs(d.x - p.x) < 5 && Math.abs(d.z - p.z) < 5) prueba(a(d), 4, 'Discoteca', () => discoFuera(d));
     for (const r of cercanos.slice(0, 8)) prueba(a(pu(r)) + .4, 3.6, 'Restaurante', () => restaurante(r));
     for (const q of transito.paradas) if (Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5) prueba(a(q), 3.6, 'Parada bus', () => paradaBus(q));
@@ -337,9 +341,10 @@ export function creaJuego(x) {
   return {
     hogar, hogares, discos, comer, E,
     get dentro() { return dentro; }, get estrellas() { return estrellas; }, get viajando() { return !!transito.via && !transito.via.esperando; },
-    ley, eco, sitiosControl: () => pers.sitiosDelTurno(Math.floor(Date.now() / 270000)).map(s => s.nombre + " " + Math.round(s.x) + "," + Math.round(s.z)), get agentes() { return pers.agentes; }, get llamadas() { return pers.pendientes; }, get patrullas() { return polis; }, pasoPolicia: (dt, T) => pasoPolicia(dt, T), get controles() { return pers.controles; }, get salidas() { return pers.salidas; }, delito, interrumpe, aCasa, alHospital, puestos, comisaria, centro, multa, trabajos, ayuda, guarda, accion: () => actual?.[1](),
+    ley, eco, ocio, sitiosControl: () => pers.sitiosDelTurno(Math.floor(Date.now() / 270000)).map(s => s.nombre + " " + Math.round(s.x) + "," + Math.round(s.z)), get agentes() { return pers.agentes; }, get llamadas() { return pers.pendientes; }, get patrullas() { return polis; }, pasoPolicia: (dt, T) => pasoPolicia(dt, T), get controles() { return pers.controles; }, get salidas() { return pers.salidas; }, delito, interrumpe, aCasa, alHospital, puestos, comisaria, centro, multa, trabajos, ayuda, guarda, accion: () => actual?.[1](),
     // antes de la fisica: energia y viajes; devuelve true si el jugador va en transporte o esta dentro
     paso(dt, T, inp) {
+      if (ocio.paso(dt, T)) return true;
       if (carrera) { pasoTaxi(dt); return true; }
       const corre = p.mode === 'foot' && inp.run && p.v > 3;
       E.energia = Math.max(0, E.energia - dt * (corre ? .3 : p.mode === 'foot' && p.v > .3 ? .07 : .02));
@@ -406,6 +411,7 @@ export function creaJuego(x) {
       if (m > .7) for (const a of transito.andenes) { const [i, j] = at(a.x, a.z); texto(a.n, i, j - 11 * px, 11, '#0d6a53'); }
       for (const h of hogares) punto(h, '#e0762a', 8, 'Tu casa');
       for (const c of polis) if (Math.hypot(c.x - p.x, c.z - p.z) < 250) punto(c, c.modo === 'patrulla' || c.modo === 'control' ? '#2f7bff' : Date.now() % 500 < 250 ? '#2f7bff' : '#ff3040', 4.5, '');
+      ocio.mapa(punto, m);
       for (const q of puestos) punto(q, q.tipo === 'policia' ? '#1d4fd0' : '#d8323c', 7, m > .5 ? q.n : '');
     },
   };

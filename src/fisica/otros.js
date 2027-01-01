@@ -67,7 +67,7 @@ export function creaMoto(R, world, o) {
 }
 
 // ---- barco: flota por los puntos del casco sumergidos; el agua frena mucho de lado y poco de frente
-export const BARCOS = { golondrina: [30000, 2.4, 9], velero: [4000, 1.6, 7], lancha: [1500, 1.2, 24] };
+export const BARCOS = { golondrina: [30000, 2.4, 9], velero: [4000, 1.6, 7], lancha: [1500, 1.2, 24], acuatica: [420, .55, 21] };
 export function creaBarco(R, world, o) {
   const [masa, ancho, punta] = BARCOS[o.tipo] || BARCOS.lancha, largoB = ancho * 2.8;
   const b = base(R, world, { ...o, y: 0 }, masa, [ancho, .5, largoB], .25, 1.2);

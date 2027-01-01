@@ -11,6 +11,8 @@ import { _tc, ZERO } from './base.js';
 export const CARGA = {
   drop(ch) {
     for (const p of ch.parked) this.undetail(p);
+    if (ch.viejo) { this.drop(ch.viejo); ch.viejo = null; }
+    if (ch.cola) { ch.group.add(...ch.cola); ch.cola = null; }
     this.scene.remove(ch.group);
     ch.group.traverse(o => { if (o.userData.rot) { this.rotM.delete(o.userData.rot); o.userData.rot.map.dispose(); o.userData.rot.dispose(); } if (o.isInstancedMesh) o.dispose(); else if ((o.isMesh || o.isPoints) && o.geometry !== this.signGeo) o.geometry.dispose(); });
   },
@@ -104,18 +106,28 @@ export const CARGA = {
     for (const c of this.chunks.values()) c.group.visible = !this.aire;
     for (const t of this.terr.values()) if (t.m) t.m.visible = !this.aire;
     if (this.aire) need.length = 0;
-    this.trabaja(need, budget >= 999 ? Infinity : budget);
+    if (!this.sube(budget >= 999 ? Infinity : 24000)) this.trabaja(need, budget >= 999 ? Infinity : budget);
     for (const [k, c] of this.chunks) if (Math.abs(c.cx - cx) > R + 1 || Math.abs(c.cz - cz) > R + 1) { this.drop(c); this.chunks.delete(k); }
     let tm = 0;
     for (let i = -TR; i <= TR; i++) for (let j = -TR; j <= TR; j++) {
       const a = cx + i, b = cz + j, k = key(a, b); if (this.terr.has(k)) continue;
-      if (tm++ > 2 && budget < 999) break;
+      if (tm++ > 0 && budget < 999) break;
       this.terr.set(k, { m: this.terrain(a, b), a, b });
     }
     this.orthoStep(cx, cz); this.detailParked(x, z); this.detalle(x, z);
     (this.lejos ||= creaCiudadLejana(this.scene, M, this.uMo)).paso(cx, cz, this.aire ? 12 : TR, this.chunks, this.aire);
     for (const [k, t] of this.terr) if (Math.abs(t.a - cx) > TR + 1 || Math.abs(t.b - cz) > TR + 1) { if (t.m) { this.scene.remove(t.m); t.m.geometry.dispose(); } this.terr.delete(k); }
     return this.trabajos.size;
+  },
+  // entrega a la escena las mallas pendientes, hasta un tope de vertices; true si ha entregado algo
+  sube(tope) {
+    for (const ch of this.chunks.values()) {
+      if (!ch.cola) continue;
+      let n = 0; while (ch.cola.length && n < tope) { const o = ch.cola.pop(); ch.group.add(o); o.traverse(q => { if (q.geometry && !q.isInstancedMesh) n += q.geometry.attributes.position?.count || 0; else n += 300; }); }
+      if (!ch.cola.length) { ch.cola = null; if (ch.viejo) { this.drop(ch.viejo); ch.viejo = null; } }
+      if (tope !== Infinity) return true;
+    }
+    return false;
   },
   // true cuando el fotograma ya ha gastado su presupuesto: el generador de construccion cede aqui
   toca() { return performance.now() > this.plazo; },
@@ -135,17 +147,25 @@ export const CARGA = {
       this.plazo = fin;
       const r = t.gen.next();
       if (!r.done) break; // sigue en el fotograma siguiente, donde se quedo
-      const old = this.chunks.get(t.k); if (old) this.drop(old);
-      this.chunks.set(t.k, r.value); vivos.delete(t.k);
+      const old = this.chunks.get(t.k), ch = r.value;
+      // enviar un bloque entero a la grafica de golpe da un tiron: sus mallas entran unas pocas por fotograma,
+      // y mientras tanto se sigue viendo el bloque anterior
+      if (ms !== Infinity) { ch.cola = [...ch.group.children]; ch.group.remove(...ch.cola); ch.viejo = old; } else if (old) this.drop(old);
+      this.chunks.set(t.k, ch); vivos.delete(t.k);
+      if (ms !== Infinity) break;
     }
   },
+  // rejas de las pistas deportivas: van con el terreno, que se reconstruye; cada tramo se apunta una vez
+  cercaFija(p, q, y, h) { const k = `${p[0].toFixed(1)},${p[1].toFixed(1)},${q[0].toFixed(1)},${q[1].toFixed(1)}`; if (!this.yaFija.has(k)) { this.yaFija.add(k); this.fijas.pon(p, q, y, h, .1); } },
+  // una valla no corta una calle ni tapa la puerta de un sitio en el que se entra
+  cercaLibre(x, z) { return this.M.insideRoad(x, z, null, .2) || !!this.M.puertas?.some(q => Math.abs(q.x - x) < 2.6 && Math.abs(q.z - z) < 2.6); },
   detalle(x, z) {
     if ((this.deT = (this.deT || 0) + 1) % 8 !== 1) return; const f = [.62, .85, 1.15][this.R - 1] || 1;
     for (const c of this.chunks.values()) for (const l of c.lods) { const d = Math.hypot(l.x - x, l.z - z) - l.r, n = d < l.d * f * this.lodK; l.hi.visible = n; if (l.lo) { const lejos = !!l.far && d > 125 * f * this.lodK; l.lo.visible = !n && !lejos && d < l.max; if (l.far) l.far.visible = lejos && d < l.max; } }
   },
   near(x, z) {
     const M = this.M, cx = Math.floor((x - M.X0) / 256), cz = Math.floor((z - M.Z0) / 256), r = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = this.chunks.get(key(cx + i, cz + j)); if (c) r.push(c); }
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = this.chunks.get(key(cx + i, cz + j)); if (c) { c.pasa ||= (u, v) => this.cercaLibre(u, v); r.push(c); } }
     return r;
   },
   // los aparcados se dibujan simples; los 5 mas cercanos completos y hasta 44 a medio detalle, una sola malla por tipo

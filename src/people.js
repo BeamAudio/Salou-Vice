@@ -19,6 +19,7 @@ function unpack(txt) {
   return { meta: JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), buf, o: 4 + n };
 }
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(1, 1, 1), _m = new THREE.Matrix4(), _t = new THREE.Matrix4();
+export const UNIFORME = 1e6;
 export class Crowd {
   constructor(scene, max) {
     const { meta, buf, o } = unpack(document.getElementById('people').textContent), tex = JSON.parse(document.getElementById('faces').textContent);
@@ -40,11 +41,24 @@ export class Crowd {
       const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; const im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; mesh.visible = lo.visible = true; }; im.src = 'data:image/webp;base64,' + b64(tex[p.name]);
       const mat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .35, alphaToCoverage: true, side: THREE.DoubleSide }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
       mat.onBeforeCompile = s => {
-        s.uniforms.bones = { value: this.tex };
-        s.vertexShader = HEAD + s.vertexShader.replace('#include <beginnormal_vertex>', 'mat4 bM=boneM(); vec3 objectNormal = mat3(bM)*normal; if(dot(objectNormal,objectNormal)<0.01) objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vec3 transformed = (bM*vec4(position,1.)).xyz;');
+        s.uniforms.bones = { value: this.tex }; s.uniforms.uPiel = { value: meta.bones.map(b => /Head|Neck|Hand|Finger/.test(b) ? 1 : 0) };
+        const J = b => p.joints[this.bi[b]]?.[1] ?? 1; s.uniforms.uCota = { value: new THREE.Vector4(J('Pelvis'), J('R_UpperArm'), J('R_Calf'), J('R_Foot')) };
+        s.vertexShader = `uniform float uPiel[${B}]; varying float vPiel; varying vec3 vBase;\n` + HEAD + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vBase=position; vPiel=0.; for(int i=0;i<4;i++) vPiel+=wts[i]*uPiel[int(joints[i]+.5)];').replace('#include <beginnormal_vertex>', 'mat4 bM=boneM(); vec3 objectNormal = mat3(bM)*normal; if(dot(objectNormal,objectNormal)<0.01) objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vec3 transformed = (bM*vec4(position,1.)).xyz;');
         // la ropa (tonos que no son piel) admite tinte: la misma persona no se repite igual
-        s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `float cm = vMapUv.x<0.5 && vMapUv.y<0.667 ? smoothstep(-0.035,0.02,diffuseColor.b-diffuseColor.g) : 0.0;
-          ${p.use ? 'cm *= 1.0; float lm = dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*(0.35+lm*1.6), cm);' : 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, cm);'}`);
+        s.fragmentShader = 'varying float vPiel; varying vec3 vBase; uniform vec4 uCota;\n' + s.fragmentShader.replace('#include <color_fragment>', `
+          if(vColor.r>1.5){ // uniforme pintado sobre la ropa: camisa, franja del pecho, cinturon, pantalon y botas
+int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11)), pecho=uCota.y-.10; bool franja=abs(vBase.x)<.26 && y>pecho-.045 && y<pecho+.045, arriba=y>=pecho+.045; float dam=mod(floor(vBase.x/.045)+floor((y-pecho)/.03),2.);
+            vec3 c=vec3(.016,.034,.10); // camisa
+            if(u==1){ if(franja) c=dam<.5?vec3(.80,.80,.76):vec3(.02,.09,.42); }                                   // Salou: marino, damero azul y blanco
+            else if(u==2){ c=vec3(.012,.018,.05); if(franja) c=abs(y-pecho)<.014?vec3(.75,.75,.72):vec3(.42,.02,.03); } // Mossos: franja roja con linea clara
+            else if(u==3){ c=vec3(.20,.38,.62); if(franja) c=dam<.5?vec3(.85,.62,.04):vec3(.016,.05,.20); }        // Cambrils: camisa celeste, damero azul y amarillo
+            else if(u==4){ if(arriba) c=vec3(.58,.72,.03); if(franja) c=dam<.5?vec3(.80,.80,.76):vec3(.016,.034,.10); } // Vila-seca: hombros de alta visibilidad
+            else { c=vec3(.011,.013,.022); if(franja) c=dam<.5?vec3(.80,.80,.76):vec3(.38,.02,.05); }              // Reus: negro, damero blanco y granate
+            if(y<uCota.x+.02) c=u==5?vec3(.011,.013,.022):vec3(.012,.016,.035); if(abs(y-uCota.x-.045)<.028) c=vec3(.006); if(y<mix(uCota.w,uCota.z,.45)) c=vec3(.008);
+            diffuseColor.rgb=mix(c*(.75+lu*1.1), diffuseColor.rgb, smoothstep(.35,.65,vPiel));
+          } else {
+          float cm = vMapUv.x<0.5 && vMapUv.y<0.667 ? smoothstep(-0.035,0.02,diffuseColor.b-diffuseColor.g) : 0.0;
+          ${p.use ? 'cm *= 1.0; float lm = dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*(0.35+lm*1.6), cm);' : 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, cm);'} }`);
       };
       mat.customProgramCacheKey = () => 'gente' + p.use;
       dep.onBeforeCompile = s => { s.uniforms.bones = { value: this.tex }; s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', 'mat4 bM=boneM(); vec3 transformed = (bM*vec4(position,1.)).xyz;'); };
@@ -69,7 +83,12 @@ export class Crowd {
     const casco = new THREE.SphereGeometry(.138, 20, 14, 0, TAU, 0, Math.PI * .72); casco.scale(.96, 1.02, 1.1);
     const visor = new THREE.SphereGeometry(.141, 16, 6, Math.PI * .08, Math.PI * .84, Math.PI * .36, Math.PI * .2); visor.scale(.96, 1.02, 1.11);
     const helmet = mergeGeometries([part(casco, W, 0, 0, 0), part(visor, '#10141a', 0, 0, 0)]);
-    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = k !== 'logo'; m.count = 0; scene.add(m); this.todos.push(m); }
+    const espalda = new THREE.PlaneGeometry(.27, .118); espalda.rotateY(Math.PI); espalda.translate(0, .05, -.158); const poli = espalda;
+    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = k !== 'logo'; m.count = 0; scene.add(m); this.todos.push(m); }
+    ['POLICIA|SALOU', 'MOSSOS|D’ESQUADRA', 'POLICIA|CAMBRILS', 'POLICIA|VILA-SECA', 'POLICIA|REUS'].forEach((txt, i) => { // letras de la espalda, sin escudos
+      const c = document.createElement('canvas'); c.width = 256; c.height = 112; const g = c.getContext('2d'); g.fillStyle = ['#0c1834', '#0a1024', '#5d86b4', '#8ea61c', '#0c0d12'][i]; g.fillRect(0, 0, 256, 112); g.fillStyle = i === 3 ? '#0c1834' : '#f2f4f6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const [l1, l2] = txt.split('|'); g.font = '900 54px system-ui,sans-serif'; g.fillText(l1, 128, 36, 244); g.font = '800 38px system-ui,sans-serif'; g.fillText(l2, 128, 84, 236); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.acc['poli' + (i + 1)].material = new THREE.MeshLambertMaterial({ map: t });
+    });
     this.m1 = new THREE.Matrix4(); this.m2 = new THREE.Matrix4(); this.m3 = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.looks = new Map();
   }
   mueve(scene) { for (const m of this.todos) scene.add(m); } // las mismas personas, en otra escena (un interior)
@@ -108,6 +127,10 @@ export class Crowd {
   begin(ex = 0, ez = 0) { this.ex = ex; this.ez = ez; this.n = 0; for (const k of this.kinds) k.mesh.count = k.lo.count = 0; for (const k in this.acc) this.acc[k].count = 0; }
   traits(look, beach) {
     const id = look * 2 + beach; let T = this.looks.get(id); if (T) return T;
+    if (look >= UNIFORME) { // agentes: 1 Salou, 2 Mossos, 3 Cambrils, 4 Vila-seca, 5 Reus (por UNIFORME); el color fuera de rango avisa al material
+      const n = Math.floor(look / UNIFORME), l = this.street.filter(k => k.cap), L = l.length ? l : this.street, K = L[look % L.length];
+      T = { K, tint: new THREE.Color(1 + n, 0, 0), h: .99 + rand(look, 3) * .08, cap: ['#0e1730', '#0e1730', '#0b1020', '#14284e', '#0e1730', '#0c0d12'][n], logo: false, bag: null, t: rand(look, 9) * 40, poli: 'poli' + n }; this.looks.set(id, T); return T;
+    }
     const r = k => rand(look, k), l = beach ? this.beach : this.street, K = l[look % l.length];
     // accesorios al azar entre todos, sin relacion con el aspecto
     T = { K, tint: pick(K.use ? SWIM : CLOTH, r(2)), h: .95 + r(3) * .1, cap: K.cap && r(4) < .4 ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && r(7) < .3 ? pick(BAGS, r(8)) : null, t: r(9) * 40 };
@@ -145,6 +168,7 @@ export class Crowd {
     const casco = sit === 'moto' || sit === 'vespa';
     if (casco) this.place('helmet', i.Head, T, M, 0, .075, .012, CAPS[look % CAPS.length]);
     else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }
+    if (T.poli && !fallen) this.place(T.poli, i.Spine2 ?? i.Spine1 ?? i.Spine, T, M, 0, 0, 0, '#ffffff');
     if (T.bag && !sit) this.place('bag', i.Pelvis, T, M, 0, .06, 0, T.bag);
   }
   // dibuja un muneco fisico: cada hueso sigue a la parte del cuerpo que le toca, sin animacion

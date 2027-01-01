@@ -46,6 +46,7 @@ export const CALLES = {
         muro(p, q, ya - 1.1, yb - 1.1, ya + .65, yb + .65, nx, nz, a.s, b.s); // canto y pretil, de una pieza
         muro(pi, qi, ya, yb, ya + .65, yb + .65, -nx, -nz, a.s, b.s);
         cara(G.obra, [[p[0], ya + .65, p[1]], [q[0], yb + .65, q[1]], [qi[0], yb + .65, qi[1]], [pi[0], ya + .65, pi[1]]], 0, 1, 0, [[a.s / 4, 0], [b.s / 4, 0], [b.s / 4, .08], [a.s / 4, .08]]);
+        G.cercas?.pon([(p[0] + pi[0]) / 2, (p[1] + pi[1]) / 2], [(q[0] + qi[0]) / 2, (q[1] + qi[1]) / 2], Math.min(ya, yb), 1.1 + Math.abs(ya - yb), .3); // para a pie y en coche
         // barandilla: pasamanos y un montante en cada paso
         const mx = [p[0] - nx * .15, p[1] - nz * .15], nx1 = [q[0] - nx * .15, q[1] - nz * .15];
         cara(G.col, [[mx[0], ya + 1.02, mx[1]], [nx1[0], yb + 1.02, nx1[1]], [nx1[0], yb + 1.1, nx1[1]], [mx[0], ya + 1.1, mx[1]]], nx, 0, nz, [METAL, METAL, METAL, METAL]);

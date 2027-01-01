@@ -6,6 +6,7 @@ import { ahoraMs } from './core/reloj.js';
 // testigo cuando llama al 112. Persiguen, se relevan al cambiar de municipio, cortan el paso, bajan del coche para
 // detener y montan controles de noche. juego.js pone las multas.
 import * as THREE from 'three';
+import { UNIFORME } from './people.js';
 import { stride } from './people.js';
 import { angDiff } from './angulo.js';
 
@@ -38,9 +39,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     coches.push({ zona, x: q.x, z: q.z, y: 0, h: Math.atan2(q.dx, q.dz), v: 8, mesh: null, parpadea: null, modo: 'patrulla', ruta: null, k: 0, t: rnd() * 2, atasco: 0, atras: 0, visto: false, ver: rnd(), espera: 0, meta: null, bajados: 0 });
   }
 
-  // ---- chalecos reflectantes para reconocer a los agentes a pie
-  const chaleco = new THREE.InstancedMesh(new THREE.BoxGeometry(.44, .42, .27), new THREE.MeshLambertMaterial({ color: '#d8f21a', emissive: '#3a4400' }), 24);
-  chaleco.count = 0; chaleco.frustumCulled = false; scene.add(chaleco); const o3 = new THREE.Object3D();
+  const o3 = new THREE.Object3D();
   // parejas a pie de noche por las calles de fiesta
   const rondas = [];
   for (const e of M.E) if (e.cls >= 3 && e.cls !== 10 && e.len > 60 && /Carles Bu[iï]gas|Jaume I/.test(M.names[e.name]) && municipio(e.p[0], e.p[1]) === 'Salou' && !rondas.some(r => Math.hypot(r.e.p[0] - e.p[0], r.e.p[1] - e.p[1]) < 350) && rondas.length < 4) rondas.push({ e });
@@ -121,7 +120,8 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   }
 
   // ---- agentes a pie
-  const nuevoAgente = (x, z, h, coche, ronda) => agentes.push({ x, z, h, coche, ronda, phase: rnd() * 9, v: 0, look: rnd() * 9999 | 0, visto: false, ver: rnd() * .3 });
+  const uniformeDe = (x, z, coche) => (coche?.mosso ?? rnd() < .25) ? 2 : z < -6500 ? 5 : { Salou: 1, Cambrils: 3, 'Vila-seca': 4, 'La Pineda': 4, Reus: 5 }[municipio(x, z)] || 1;
+  const nuevoAgente = (x, z, h, coche, ronda) => agentes.push({ x, z, h, coche, ronda, phase: rnd() * 9, v: 0, look: UNIFORME * uniformeDe(x, z, coche) + (rnd() * 999 | 0), visto: false, ver: rnd() * .3 });
   function pasoAgentes(dt, estrellas, noche, escondido) {
     for (const r of rondas) {
       const hay = agentes.filter(a => a.ronda === r).length, cerca = Math.hypot(r.e.p[0] - p.x, r.e.p[1] - p.z) < 320;
@@ -138,8 +138,6 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       if (a.coche && d > 120) { a.coche.bajados--; agentes.splice(i, 1); continue; }
       if (tx !== null && v > .15) { a.h += angDiff(Math.atan2(tx - a.x, tz - a.z), a.h) * Math.min(1, dt * 8); a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = v; } else a.v = 0;
     }
-    let n = 0; for (const a of agentes) { if (n >= 24) break; o3.position.set(a.x, W.groundY(a.x, a.z) + 1.22, a.z); o3.rotation.set(0, a.h, 0); o3.updateMatrix(); chaleco.setMatrixAt(n++, o3.matrix); }
-    chaleco.count = n; chaleco.instanceMatrix.needsUpdate = true;
   }
 
   function montaControl(k) {

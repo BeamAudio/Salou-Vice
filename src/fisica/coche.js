@@ -3,9 +3,9 @@
 import { rota, suma, resta, por, punto, cruz, qy } from './mat.js';
 
 // masa (kg), media anchura, media altura, medio largo, motor (m/s2), punta (m/s), frenada (m/s2), agarre
-export const VEHICULOS = {
+export const VEHICULOS = { // el kart no esta en la calle: solo sale en el karting
   sedan: [1400, .9, .55, 2.25, 6.5, 50, 10, 1.15], hatch: [1150, .88, .55, 1.95, 6, 44, 10, 1.1], suv: [1900, .98, .7, 2.3, 5.8, 44, 9.5, 1.05],
-  van: [2400, 1, .95, 2.6, 4.2, 34, 8, .95], sport: [1350, .95, .48, 2.2, 9, 64, 12, 1.4], bus: [11000, 1.25, 1.35, 6, 2.6, 27, 6, .85],
+  van: [2400, 1, .95, 2.6, 4.2, 34, 8, .95], sport: [1350, .95, .48, 2.2, 9, 64, 12, 1.4], kart: [165, .6, .3, .8, 6.2, 19.5, 11, 1.95], bus: [11000, 1.25, 1.35, 6, 2.6, 27, 6, .85],
 };
 const RUEDA = .33, REPOSO = .32, G = 9.81;
 

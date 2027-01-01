@@ -10,6 +10,9 @@ import { key, hash, RAIL } from './map.js';
 import { Obra } from './obra.js';
 import { casa, zona } from './casas.js';
 import { pasoRusas } from './rusas.js';
+import { Cercas } from './world/cercas.js';
+import { aguaParque } from './ocio/parque.js';
+import { enKarting } from './ocio/karting.js';
 import { pavimento, FACH } from './ejes.js';
 import { detalleCalle, seto, farola, pista } from './calle.js';
 import { GB, flat, inPoly, _tc, col, ROJO, LUZ, SOMBRA, RANGO, BORDA, TIERRA } from './mundo/base.js';
@@ -17,9 +20,13 @@ import { MATERIALES } from './mundo/materiales.js';
 import { CALLES } from './mundo/calles.js';
 import { CARGA } from './mundo/carga.js';
 
+// lo unico que puede estar sobre la calzada: pasos, obras y mojones puestos a proposito
+const EN_CALZADA = new Set(['jersey', 'hito', 'bollard', 'block', 'chorro', 'aro']);
 export class World {
   constructor(scene, M) {
-    this.scene = scene; this.M = M; this.chunks = new Map(); this.terr = new Map(); this.R = 2; this.trabajos = new Map(); this.plazo = Infinity; this.paso = pasoRusas();
+    // ¿este punto cae en una calzada por la que circulan coches?
+    M.calzada ||= (x, z, m = 0) => { for (const s of M.roadGrid.get(key(Math.floor(x / 32), Math.floor(z / 32))) || []) { if (s.e.cls > 8) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.e.hw + m) return true; } return false; };
+    this.scene = scene; this.M = M; this.chunks = new Map(); this.terr = new Map(); this.R = 2; this.trabajos = new Map(); this.plazo = Infinity; this.paso = (r => (x, z) => r(x, z) || aguaParque(x, z) || enKarting(x, z))(pasoRusas()); this.fijas = new Cercas(); this.yaFija = new Set();
     this.P = props(); this.veg = vegetation(); this.signCache = new Map();
     this.uUltra = { value: 0 }; this.lodK = 1;
     this.uNight = { value: 0 }; this.uSun = { value: new THREE.Vector3(.4, .7, .5) }; this.rotM = new Set(); this.texSize = 384;
@@ -189,9 +196,9 @@ export class World {
     };
     G.obra = new GB([['uv', 2]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
-    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { const q = type + '/' + (near ? (x - X > 128 ? 1 : 0) + (z - Z > 128 ? 2 : 0) : 0); (inst[q] || (inst[q] = [])).push([x, y, z, ry, s, sy, sz]); };
+    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && M.calzada(x, z, -.3)) { this.quitados = (this.quitados || 0) + 1; return; } const q = type + '/' + (near ? (x - X > 128 ? 1 : 0) + (z - Z > 128 ? 2 : 0) : 0); (inst[q] || (inst[q] = [])).push([x, y, z, ry, s, sy, sz]); };
     // ---- calles
-    const signed = new Set(); G.sol = solids; G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
+    const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
     if (near && M.cV) { const V = M.cV, q = cz * M.NCX + cx; for (let i = V.off[q]; i < V.off[q + 1]; i++) if (V.k[i] >> 4 !== 3) G.evita.push([X + V.x[i] + hash(i * 1.37), Z + V.z[i] + hash(i * 2.91), .75]); }
     for (const pc of M.cE.get(k) || []) { this.road(G, pc, near, put, parked, group, signed); if (this.toca()) yield; }
     detalleCalle(this, G, k, near, put, parked, solids);
@@ -305,7 +312,7 @@ export class World {
     // nada de esto se mueve: no se recalculan sus matrices en cada fotograma
     group.updateMatrixWorld(true); group.traverse(o => { o.matrixAutoUpdate = false; }); group.matrixWorldAutoUpdate = false;
     this.scene.add(group);
-    return { group, lod, parked, solids, cx, cz, roof, lods };
+    return { group, lod, parked, solids: solids.filter(([x, z]) => !M.calzada(x, z, -.3)), cercas: G.cercas, cx, cz, roof, lods };
   }
 }
 Object.assign(World.prototype, MATERIALES, CALLES, CARGA);

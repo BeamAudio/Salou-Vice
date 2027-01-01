@@ -53,6 +53,7 @@ export function creaMotor(R, M, cerca = () => [], altura = null) {
     for (const s of sitios) {
       for (const ch of cerca(s.x, s.z)) {
         for (const [x, z, r] of ch.solids) if (Math.hypot(x - s.x, z - s.z) < 18) pon(`s${x.toFixed(1)}:${z.toFixed(1)}`, () => R.ColliderDesc.cylinder(1.2, r).setTranslation(x, M.H(x, z) + 1.2, z));
+        if (ch.cercas) for (const w of ch.cercas.cerca(s.x, s.z, 12)) { const mx = (w.ax + w.bx) / 2, mz = (w.az + w.bz) / 2; if (ch.pasa?.(mx, mz)) continue; const a = Math.atan2(w.bx - w.ax, w.bz - w.az); pon(`v${w.ax.toFixed(1)}:${w.az.toFixed(1)}:${w.bx.toFixed(1)}:${w.y.toFixed(1)}`, () => R.ColliderDesc.cuboid(Math.max(.08, w.w), w.h / 2 + .2, w.l / 2).setTranslation(mx, w.y + w.h / 2 - .1, mz).setRotation({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }).setFriction(.25)); }
         for (const c of ch.parked) if (Math.hypot(c.x - s.x, c.z - s.z) < 18 && VEHICULOS[c.type]) coche(c);
       }
       for (const c of sueltos) if (!c.fis && VEHICULOS[c.type] && Math.hypot(c.x - s.x, c.z - s.z) < 18) coche(c);

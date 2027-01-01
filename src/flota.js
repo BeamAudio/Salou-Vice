@@ -1,5 +1,8 @@
 // Flota de vehiculos modelados (tools/veh): geometrias compartidas por color, ruedas sueltas y material
 import * as THREE from 'three';
+import { geoKart } from './ocio/kart.js';
+import { mate } from './ocio/piezas.js';
+export const matKart = mate;
 import { lee, decodifica, junta, geometria, material, CLASES } from './veh.js';
 
 export const CARTYPES = ['sedan', 'hatch', 'suv', 'van', 'sport'];
@@ -10,7 +13,7 @@ export const esMoto = t => BIKETYPES.includes(t);
 // velocidad punta (m/s), aceleracion, radio de choque, medio largo
 export const FISICA = {
   sedan: [50, 13, 1.05, 1.5], hatch: [44, 12, 1.0, 1.35], suv: [44, 12, 1.1, 1.5], van: [34, 9, 1.15, 1.7], sport: [64, 17, 1.05, 1.45],
-  bus: [27, 6, 1.35, 4.6], moto: [52, 16, .45, .7], vespa: [27, 9, .42, .65], patin: [7, 3.5, .35, .45],
+  bus: [27, 6, 1.35, 4.6], moto: [52, 16, .45, .7], kart: [19, 6, .6, .8], vespa: [27, 9, .42, .65], patin: [7, 3.5, .35, .45],
 };
 const ALIAS = { small: 'avioneta', big: 'avion' };
 let CAB; const cab = () => CAB || (CAB = lee(document.getElementById('veh').textContent));
@@ -46,7 +49,7 @@ export function geoVeh(type, color = '#e4e6e6', lod = 0, color2 = '#20242a', rue
   g.setAttribute('color', pinta(forma(n, lod, ruedas), color, color2)); g.setIndex(b.index); for (const q of b.groups) g.addGroup(q.start, q.count, q.materialIndex);
   g.boundingBox = b.boundingBox; g.boundingSphere = b.boundingSphere; GEOS.set(k, g); return g;
 }
-export const carGeo = (type, color, lod = 0, color2) => geoVeh(meta(type) ? type : 'sedan', color || '#e4e6e6', lod, color2);
+export const carGeo = (type, color, lod = 0, color2) => type === 'kart' ? geoKart(color || undefined, true) : geoVeh(meta(type) ? type : 'sedan', color || '#e4e6e6', lod, color2);
 export const materiales = uNight => [material(uNight), material(uNight, true)];
 export const materialesDentro = uNight => [material(uNight, false, true), material(uNight, true)];
 // pieza suelta (rueda o helice) para que gire

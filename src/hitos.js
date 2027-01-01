@@ -1,6 +1,7 @@
 // Edificios conocidos levantados a mano a partir de su planta real y de fotos de referencia
 import { LISO, SILLAR, MAMPO, LADRILLO, LAMA } from './obra.js';
 import { ShapeUtils, Vector2 } from 'three';
+import { SITIOS } from './hitos_sitios.js';
 const fila = (n, u0, u1, h) => Array.from({ length: n }, (_, i) => ({ ...h, u: u0 + (u1 - u0) * (n === 1 ? .5 : i / (n - 1)) }));
 const TRENC = ['#f1eee3', '#2f62a3', '#f1eee3', '#e0a53a', '#6fa79a', '#f1eee3', '#b5452f', '#23406e', '#cfdfe6'];
 const tren = (l = TRENC) => (i, j) => l[(i * 7 + j * 13 + (i * j) % 5) % l.length];
@@ -27,6 +28,7 @@ const local = (h, [x, z]) => [(x - h.o[0]) * h.F[1] - (z - h.o[1]) * h.F[0], (x 
 const carpa = (b, x, z, r, y) => { const P = [[x - r, z - r], [x - r, z + r], [x + r, z + r], [x + r, z - r]]; for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; b.cara([[p[0], y, p[1]], [q[0], y, q[1]], [x, y + r * .55, z]], '#f2f0ea'); b.cara([[q[0], y - .25, q[1]], [p[0], y - .25, p[1]], [p[0], y, p[1]], [q[0], y, q[1]]], '#e2dfd6'); b.caja(p[0] - .06, p[0] + .06, 0, y, p[1] - .06, p[1] + .06, '#c9c9c4'); } };
 
 export const HITOS = [
+  ...SITIOS,
   { n: 'Flash Back', b: [27439, 58079, 58080, 27454], ...FLASH, h: 8.6, libre: [[0, 6, 13], [-9, 5, 8], [9, 5, 8], [-16, -20, 13]],
     palmas: [...FLASH_PALMAS.map(([x, z]) => [x, z, 1.5, 'canaria', 1]), ...[-5.6, -3.9, -2.4, -.8, .9, 2.4, 4.1, 5.8, 7.4, 9, 10.6].map((x, i) => [x, .95 + (i % 3) * .2, .8 + (i % 4) * .12, i % 3 === 1 ? 'adelfa' : 'bush', .75])],
     coches: [[-4.6, 4.6, 0], [-1.8, 4.9, 5], [1.0, 4.5, 1], [3.8, 4.8, 6], [6.6, 4.6, 0], [9.4, 4.8, 3]],

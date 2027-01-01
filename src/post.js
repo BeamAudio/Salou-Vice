@@ -26,13 +26,13 @@ export function createPost(renderer) {
   const adapta = mk(`uniform sampler2D t, antes; uniform float k; void main(){ float s=0., w=0.; for(int i=0;i<16;i++) for(int j=0;j<16;j++){ vec2 q=(vec2(i,j)+.5)/16.; float p=1.-.6*length(q-.5); s+=texture2D(t,q).r*p; w+=p; }
       float a=texture2D(antes,vec2(.5)).r; gl_FragColor=vec4(a<-50.?s/w:mix(a,s/w,k),0.,0.,1.); }`, { t: { value: null }, antes: { value: null }, k: { value: .05 } });
   // lluvia: reflejos trazados en pantalla sobre el suelo mojado, cortinas de agua por capas de profundidad y neblina
-  const mojada = mk(`uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; varying vec2 u;
+  const reflejo = mk(`uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform float uN, crece; varying vec2 u;
     float H(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float N(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+1.),f.x),f.y); }
     vec3 ver(vec2 q){ float z=texture2D(dt,q).r; vec4 v=iproj*vec4(q*2.-1., z*2.-1., 1.); return v.xyz/v.w; }
     vec2 onda(vec2 p){ vec2 g=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(2.3+float(k)*.9)+float(k)*7.3, c=floor(q); vec2 d=fract(q)-.5-(vec2(H(c),H(c+3.1))-.5)*.4; float s=fract(uRel*1.4+H(c+9.)), r=length(d), x=(r-s*.55)*28.; g+=d/max(r,.01)*cos(x)*exp(-x*x*.12)*(1.-s)*(1.-s); } return g; }
-    void main(){
-      vec3 c=texture2D(t,u).rgb, p=ver(u); float z=texture2D(dt,u).r, dist=z>.99999?400.:length(p);
+    void main(){ // se traza a la resolucion que toque (mitad en medios): sale el color reflejado y cuanto pesa
+      vec4 sal=vec4(0.); vec3 p=ver(u); float z=texture2D(dt,u).r, dist=z>.99999?400.:length(p);
       vec3 w=(mundo*vec4(p,1.)).xyz, cam=mundo[3].xyz;
       if(uMojado>.02 && z<.99999 && dist<70.){
         vec3 a=ver(u+vec2(px.x,0.))-p, b=p-ver(u-vec2(px.x,0.)), e=ver(u+vec2(0.,px.y))-p, f=p-ver(u-vec2(0.,px.y));
@@ -45,16 +45,30 @@ export function createPost(renderer) {
           float k=clamp(fr*(.3+1.2*charco),0.,.92)*uMojado*(1.-smoothstep(45.,70.,dist));
           if(k>.012){
             float paso=.12+dist*.012, s=paso*(.5+H(u*731.)), ant=0.; bool toca=false; vec2 q=u;
-            for(int i=0;i<40;i++){ vec3 r=p+R*s; if(r.z>-.3) break; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) break;
-              float dz=ver(q).z - r.z; if(dz>0. && dz<paso*2.+.4 && texture2D(dt,q).r<.99999){ toca=true; break; } ant=s; s+=paso; paso*=1.09; }
+            for(int i=0;i<40;i++){ if(float(i)>=uN) break; vec3 r=p+R*s; if(r.z>-.3) break; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) break;
+              float dz=ver(q).z - r.z; if(dz>0. && dz<paso*2.+.4 && texture2D(dt,q).r<.99999){ toca=true; break; } ant=s; s+=paso; paso*=crece; }
             vec3 cielo=niebla*mix(.55,1.2,clamp(reflect(normalize(w-cam),vec3(0.,1.,0.)).y*2.,0.,1.));
             if(toca){ float lo=ant, hi=s; for(int i=0;i<5;i++){ float m=(lo+hi)*.5; vec3 r=p+R*m; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(ver(q).z>r.z) hi=m; else lo=m; }
               float borde=smoothstep(0.,.07,min(min(q.x,1.-q.x),min(q.y,1.-q.y)));
               vec2 v=vec2(px.x,px.y)*(1.-charco)*5.; vec3 ref=(texture2D(t,q).rgb*2.+texture2D(t,q+v).rgb+texture2D(t,q-v).rgb)*.25;
-              c=mix(c, mix(cielo,ref,borde), k); }
-            else c=mix(c, cielo, k*.6);
+              sal=vec4(mix(cielo,ref,borde), k); }
+            else sal=vec4(cielo, k*.6);
           }
         }
+      }
+      gl_FragColor=sal; }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, uN: { value: 40 }, crece: { value: 1.09 } });
+  const mojada = mk(`uniform sampler2D t, dt; uniform mat4 proj, iproj, mundo, vista; uniform vec2 px; uniform float uMojado, uRel, lluvia, luz; uniform vec3 niebla, uViento; uniform sampler2D refl; uniform vec2 rpx; varying vec2 u;
+    float H(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+    float N(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+1.),f.x),f.y); }
+    vec3 ver(vec2 q){ float z=texture2D(dt,q).r; vec4 v=iproj*vec4(q*2.-1., z*2.-1., 1.); return v.xyz/v.w; }
+    vec2 onda(vec2 p){ vec2 g=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(2.3+float(k)*.9)+float(k)*7.3, c=floor(q); vec2 d=fract(q)-.5-(vec2(H(c),H(c+3.1))-.5)*.4; float s=fract(uRel*1.4+H(c+9.)), r=length(d), x=(r-s*.55)*28.; g+=d/max(r,.01)*cos(x)*exp(-x*x*.12)*(1.-s)*(1.-s); } return g; }
+    void main(){
+      vec3 c=texture2D(t,u).rgb, p=ver(u); float z=texture2D(dt,u).r, dist=z>.99999?400.:length(p);
+      vec3 cam=mundo[3].xyz;
+      if(uMojado>.02 && z<.99999 && dist<70.){ // amplia el reflejo sin que manche los bordes: pesan mas las muestras a la misma distancia
+        vec2 f=u/rpx-.5, b=floor(f); f-=b; vec4 s=vec4(0.); float q=0.;
+        for(int i=0;i<4;i++){ vec2 o=vec2(mod(float(i),2.),floor(float(i)*.5)), v=(b+o+.5)*rpx; float e=abs(ver(v).z-p.z)/(1.+dist*.06), g=(o.x>.5?f.x:1.-f.x)*(o.y>.5?f.y:1.-f.y)/(.02+e*e*4.); s+=texture2D(refl,v)*g; q+=g; }
+        s/=max(q,1e-4); c=mix(c,s.rgb,s.a);
       }
       if(lluvia>.02){
         // neblina de agua: se pierde la vista a lo lejos
@@ -69,7 +83,7 @@ export function createPost(renderer) {
           if(r<lluvia*.55){ float ancho=abs(fract(g.x)-.5-(H(vec2(cel,col))-.5)*.6); m+=smoothstep(.12,0.,ancho)*smoothstep(0.,.35,f)*(1.-smoothstep(.5,.75,f))*(1.-float(i)*.11); } }
         c+=vec3(.55,.62,.72)*luz*m*.072*(1.-smoothstep(.5,.95,abs(dir.y)));
       }
-      gl_FragColor=vec4(c,1.); }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() } });
+      gl_FragColor=vec4(c,1.); }`, { t: { value: null }, dt: { value: null }, proj: { value: new THREE.Matrix4() }, iproj: { value: new THREE.Matrix4() }, mundo: { value: new THREE.Matrix4() }, vista: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, uMojado: CLIMA.uMojado, uRel: CLIMA.uRel, uViento: CLIMA.uViento, lluvia: { value: 0 }, luz: { value: 1 }, niebla: { value: new THREE.Color() }, refl: { value: null }, rpx: { value: new THREE.Vector2() } });
   const fin = mk(`uniform sampler2D t,bl,bl2,oc,ojo; uniform float alto; uniform float aoK; uniform float bloom,expo,sharp,vice; uniform vec3 tint; uniform sampler2D dt; uniform vec3 sol, solCol; uniform vec2 px; varying vec2 u;
     vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
     void main(){ float o=mix(1.,texture2D(oc,u).r,aoK); vec3 c0=texture2D(t,u).rgb;
@@ -85,22 +99,26 @@ export function createPost(renderer) {
         h+=vec3(-.028,.026,.06)*(1.-v)*(1.-v)+vec3(.075,.004,.012)*smoothstep(.35,1.,v)+vec3(.042,-.018,.03)*(1.-abs(v*2.-1.));
         h.b=mix(h.b,h.b*.93+.03,smoothstep(.55,1.,v)); g=mix(g,clamp(h,0.,1.),vice); }
       vec2 q=u-.5; g*=1.-dot(q,q)*.36; gl_FragColor=vec4(g,1.); }`, { t: { value: null }, bl2: { value: null }, ojo: { value: null }, alto: { value: 1.6 }, bl: { value: null }, oc: { value: null }, aoK: { value: 1 }, sharp: { value: 0 }, vice: { value: 0 }, dt: { value: null }, sol: { value: new THREE.Vector3() }, solCol: { value: new THREE.Color(1, .82, .55) }, px: { value: new THREE.Vector2() }, bloom: { value: .5 }, expo: { value: 1 }, tint: { value: new THREE.Vector3(1, 1, 1) } });
-  let rt, wt, b1, b2, o1, o2, c1, c2, lm, a1, a2, t0 = 0;
+  let rt, wt, rf, b1, b2, o1, o2, c1, c2, lm, a1, a2, t0 = 0;
   const size = new THREE.Vector2(), v = new THREE.Vector3();
   const pass = (m, target) => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam); };
   return {
     ok, enabled: ok,
+    // ejecuta algo con el mismo destino con el que se dibuja la escena (los programas dependen de el)
+    enEscena(fn) { const a = renderer.getRenderTarget(); renderer.setRenderTarget(this.enabled ? rt : null); try { return fn(); } finally { renderer.setRenderTarget(a); } },
+    materiales: [bright, blur, ao, aob, med, adapta, reflejo, mojada, fin], escenaPase: scene, camPase: cam, quad,
     set vice(v) { fin.uniforms.vice.value = v; }, get vice() { return fin.uniforms.vice.value; },
     resize() {
       renderer.getDrawingBufferSize(size); const w = size.x | 0, h = size.y | 0;
-      for (const t of [rt, wt, b1, b2, o1, o2, c1, c2, lm, a1, a2]) { t?.depthTexture?.dispose(); t?.dispose(); }
-      if (!this.enabled) { rt = wt = b1 = b2 = o1 = o2 = c1 = c2 = lm = a1 = a2 = null; return; }
-      rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.ultra ? Math.min(8, renderer.capabilities.maxSamples) : 4 }); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+      for (const t of [rt, wt, rf, b1, b2, o1, o2, c1, c2, lm, a1, a2]) { t?.depthTexture?.dispose(); t?.dispose(); }
+      if (!this.enabled) { rt = wt = rf = b1 = b2 = o1 = o2 = c1 = c2 = lm = a1 = a2 = null; return; }
+      rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: Math.min(this.muestras ?? 4, renderer.capabilities.maxSamples) }); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
       const k = this.ultra && this.oclusion ? 0 : 1; o1 = new THREE.WebGLRenderTarget(w >> k, h >> k, { depthBuffer: false }); o2 = o1.clone();
       b1 = new THREE.WebGLRenderTarget(w >> 2, h >> 2, { type: THREE.HalfFloatType, depthBuffer: false });
       b2 = b1.clone(); c1 = new THREE.WebGLRenderTarget(w >> 4, h >> 4, { type: THREE.HalfFloatType, depthBuffer: false }); c2 = c1.clone();
       const chico = n => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, depthBuffer: false });
       wt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+      const mr = this.finoLluvia ? 1 : 2; rf = new THREE.WebGLRenderTarget(Math.ceil(w / mr), Math.ceil(h / mr), { type: THREE.HalfFloatType, depthBuffer: false });
       lm = chico(32); a1 = chico(1); a2 = chico(1); this.nuevo = true;
     },
     render(main, camera, night, golden) {
@@ -110,6 +128,10 @@ export function createPost(renderer) {
       if ((CLIMA.uMojado.value > .02 || CLIMA.lluvia > .02) && main.fog) {
         const L = mojada.uniforms; L.t.value = rt.texture; L.dt.value = rt.depthTexture; L.proj.value.copy(camera.projectionMatrix); L.iproj.value.copy(camera.projectionMatrixInverse);
         L.mundo.value.copy(camera.matrixWorld); L.vista.value.copy(camera.matrixWorldInverse); L.px.value.set(1 / size.x, 1 / size.y); L.lluvia.value = CLIMA.lluvia; L.luz.value = 1 - night * .75; L.niebla.value.copy(main.fog.color);
+        if (CLIMA.uMojado.value > .02) { // en medios, menos pasos pero mas largos: el alcance es el mismo
+          const Q = reflejo.uniforms; for (const k of ['t', 'dt', 'proj', 'iproj', 'mundo', 'vista', 'px', 'lluvia', 'luz', 'niebla']) Q[k].value = L[k].value;
+          Q.uN.value = this.finoLluvia ? 40 : 16; Q.crece.value = this.finoLluvia ? 1.09 : 1.27; pass(reflejo, rf); L.refl.value = rf.texture; L.rpx.value.set(1 / rf.width, 1 / rf.height);
+        }
         pass(mojada, wt); escena = wt.texture;
       }
       bright.uniforms.t.value = escena; bright.uniforms.d.value.set(1 / size.x, 1 / size.y); bright.uniforms.th.value = 1.05 - night * .6; pass(bright, b1);

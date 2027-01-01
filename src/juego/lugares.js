@@ -11,10 +11,14 @@ import { fachadas } from '../fachadas.js';
 import { municipio } from '../persecucion.js';
 import { fotofachadas } from '../fotofachada.js';
 import { part } from '../models.js';
+import { POLI_SALOU, MOSSOS, delante } from '../hitos_sitios.js';
+import { frente } from '../ocio/restaurantes.js';
 
 export function creaLugares(jg) {
   // ------------------------------------------------------------ puertas: del punto del local a la fachada que da a la calle
-  function puerta(px, pz) {
+  jg.M.puertas = [];
+  function puerta(px, pz) { const q = puerta_(px, pz); jg.M.puertas.push(q); return q; }
+  function puerta_(px, pz) {
     const r = jg.M.nearRoad(px, pz, 70, e => e.cls >= 2 && e.cls <= 11); if (!r) return { x: px, z: pz, h: 0, pared: null };
     let dx = px - r.x, dz = pz - r.z; const L = Math.hypot(dx, dz); if (L < .5) { dx = -r.dz; dz = r.dx; } else { dx /= L; dz /= L; }
     let pared = null;
@@ -69,13 +73,13 @@ export function creaLugares(jg) {
   const hogares = [hogar, ...[['Cambrils', 41.0668, 1.0605], ['Vilafortuny', 41.0700, 1.0945], ['Cap Salou', 41.0622, 1.1690], ['La Pineda', 41.0772, 1.1830]].map(q => casaCerca(...q)).filter(Boolean)];
   for (const h of hogares) { portal(h, '#6b4428'); marca('casa', h, 3.5, 1); }
   // ---- comisarias y centros de salud reales (datos abiertos y web del Ajuntament de Vila-seca)
-  const puesto = (tipo, n, calle, lat, lon) => { const q = { ...puerta(...jg.geo(lat, lon)), tipo, n, calle }; portal(q, tipo === 'policia' ? '#1d3f7a' : '#dfe8ee'); marca(tipo, q, 4.4, .8);
+  const puesto = (tipo, n, calle, lat, lon, real) => { const q = { ...(real ? delante(real) : puerta(...jg.geo(lat, lon))), tipo, n, calle }; if (real) { jg.M.puertas.push(q); marca(tipo, q, 5.6, .8); return q; } portal(q, tipo === 'policia' ? '#1d3f7a' : '#dfe8ee'); marca(tipo, q, 4.4, .8);
     const c = lienzo(512, 96, g => { g.fillStyle = tipo === 'policia' ? '#14336e' : '#f2f6f8'; g.fillRect(0, 0, 512, 96); g.fillStyle = tipo === 'policia' ? '#fff' : '#0a5ea8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 50px system-ui,sans-serif'; g.fillText(tipo === 'policia' ? 'POLICIA LOCAL' : '✚ CENTRE DE SALUT', 256, 51, 490); });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .64), new THREE.MeshBasicMaterial({ map: c, side: THREE.DoubleSide })); m.position.set(q.x + Math.sin(q.h) * .55, jg.W.groundY(q.x, q.z) + 3.15, q.z + Math.cos(q.h) * .55); m.rotation.y = q.h + Math.PI; jg.scene.add(m); return q; };
-  const POLI = { Salou: puesto('policia', 'Policia Local de Salou', 'Carrer del Llobregat, 1', 41.08109, 1.13366), Cambrils: puesto('policia', 'Policia Local de Cambrils', "Plaça de l'Ajuntament, 4", 41.0711, 1.05754), 'Vila-seca': puesto('policia', 'Policia Local de Vila-seca', 'Carrer de Sant Antoni, 19', 41.11045, 1.14485) };
+  const POLI = { Salou: puesto('policia', 'Policia Local de Salou', 'Carrer del Llobregat, 1', 41.08109, 1.13366, POLI_SALOU), Cambrils: puesto('policia', 'Policia Local de Cambrils', "Plaça de l'Ajuntament, 4", 41.0711, 1.05754), 'Vila-seca': puesto('policia', 'Policia Local de Vila-seca', 'Carrer de Sant Antoni, 19', 41.11045, 1.14485) };
   const SALUD = { Salou: puesto('salud', 'CAP Salou', "Carrer de l'Arquitecte Ubach, 9B", 41.08369, 1.13315), Cambrils: puesto('salud', 'CAP Cambrils', 'Cambrils', 41.07009, 1.05713), 'La Pineda': puesto('salud', 'Consultori Mèdic de la Pineda', "Carrer d'Alfredo Kraus, 18", 41.0785, 1.1814) };
   // comisaria de los Mossos de Salou y Vila-seca, en la calle Salvador Espriu
-  const mossos = (() => { const e = jg.M.E.find(e => /Salvador Espriu/.test(jg.M.names[e.name]) && municipio(e.p[0], e.p[1]) !== 'Cambrils'); if (!e) return POLI.Salou; const c = jg.M.at(e, e.len / 2), q = { ...puerta(c.x + c.mx * 14, c.z + c.mz * 14), tipo: 'policia', n: "Mossos d'Esquadra", calle: 'Carrer de Salvador Espriu' }; portal(q, '#14234f'); marca('policia', q, 4.4, .8); return q; })();
+  const mossos = puesto('policia', "Mossos d'Esquadra", 'Carrer de Salvador Espriu', 0, 0, MOSSOS);
   const puestos = [mossos, ...Object.values(POLI), ...Object.values(SALUD)];
   // cada pueblo va a lo suyo; el que no tiene, a lo de su municipio
   const zona = () => { const lon = jg.p.x / 83916.68 + 1.14, lat = 41.0765 - jg.p.z / 111132; return lon < 1.117 ? 'Cambrils' : lat > 41.095 ? 'Vila-seca' : lon > 1.170 ? 'La Pineda' : 'Salou'; };
@@ -100,10 +104,16 @@ export function creaLugares(jg) {
   }
   fotofachadas(jg.scene, jg.M, jg.W);
   jg.sim.fiesta = discos;   // donde se junta la gente de noche
-  const comer = PUEBLO.lugares.comer.map(([n, tipo, lx, lz, dir], i) => ({ n, tipo, dir, i, lx, lz }));
+  const comer = [...PUEBLO.lugares.comer, ['La Morera de Pablo & Ester', 'mediterranea', -658, -431, 'Carrer de Berenguer de Palou, 10']].map(([n, tipo, lx, lz, dir], i) => ({ n, tipo, dir, i, lx, lz }));
   jg.sim.lugares = { comer, puerta: q => pu(q) };
   const pu = r => r.pu || (r.pu = puerta(r.lx, r.lz));
+  // el frente de cada restaurante se levanta al acercarse, uno por repaso, y se quita al alejarse
+  const frentesR = new Map();
+  function repasaFrentes(cercanos) {
+    for (const [r, g] of frentesR) if (Math.hypot(r.lx - jg.p.x, r.lz - jg.p.z) > 170) { if (g) { jg.scene.remove(g); g.traverse(o => { o.geometry?.dispose(); if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } }); } frentesR.delete(r); }
+    for (const r of cercanos) { if (frentesR.has(r)) continue; const q = pu(r), i = q.pared ? jg.M.inBuilding(q.pared.x + Math.sin(q.h) * .4, q.pared.z + Math.cos(q.h) * .4) : -1; if (i < 0 || jg.M.hito.has(i) || [...frentesR].some(([o, g]) => g && Math.hypot(pu(o).x - q.x, pu(o).z - q.z) < 5.5)) { frentesR.set(r, null); continue; } const g = frente(r, q, jg.W, jg.M); jg.scene.add(g); frentesR.set(r, g); return; }
+  }
   const globos = Array.from({ length: 16 }, () => { const s = new THREE.Sprite(IC.comer); s.scale.set(.55, .55, 1); s.visible = false; jg.scene.add(s); return s; });
 
-  return { puerta, hogar, marca, portal, hogares, POLI, mossos, puestos, comisaria, centro, cercana, tropical, flash, kiss, discos, comer, pu, globos };
+  return { puerta, hogar, marca, portal, hogares, POLI, mossos, puestos, comisaria, centro, cercana, tropical, flash, kiss, discos, comer, pu, globos, repasaFrentes };
 }
