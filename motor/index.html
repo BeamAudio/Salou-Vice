@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Salou Vice · motor nuevo (prueba)</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#101418;font:14px/1.4 system-ui,sans-serif;color:#fff}
+  canvas{width:100%;height:100%;display:block;touch-action:none}
+  .caja{position:fixed;left:12px;background:rgba(10,14,18,.62);border-radius:8px;padding:8px 12px;max-width:min(560px,calc(100vw - 48px))}
+  #datos{top:12px} #ayuda{bottom:12px} #aviso{top:50%;left:50%;transform:translate(-50%,-50%);text-align:center}
+  a{color:#ffd45e}
+</style>
+<canvas id="lienzo"></canvas>
+<div class="caja" id="datos">Motor nuevo (prueba)</div>
+<div class="caja" id="ayuda">WASD y arrastrar para pasear · Mayús corre · Espacio/C sube y baja · en móvil, arrastra a la izquierda para andar · <a href="../">volver al juego</a><br><small>Modelos, texturas y cielo: Poly Haven (CC0). Colores y estilo de fachadas tomados de fotos de Mapillary (5rmft, Franciscovalera, almorca, herrmannt, ildecoco, miguel_andrade, normanm), CC BY-SA 4.0. Mapa: © OpenStreetMap, Overture, ICGC.</small></div>
+<div class="caja" id="aviso">Cargando…</div>
+<script src="motor.js"></script>
