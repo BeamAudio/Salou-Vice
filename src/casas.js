@@ -1,4 +1,5 @@
 // Todos los edificios de la zona: planta real, alturas, cubierta medida en la foto aerea, comercios reales y composicion de fachada tipica de cada barrio
+import { bajos } from './mundo/bajos.js';
 import * as THREE from 'three';
 import { hash } from './map.js';
 const col = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, L = l => l.map(col), mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
@@ -185,6 +186,7 @@ export function casa(W, G, i, near, put) {
       }
     }
     if (st === 1 && g3 > .6 && nf > 2) bx(0, len, base + fh - .14, base + fh, 0, .14, CAP, 0);
+    if (hiTrim && st < 6) bajos({ bx, gl, gy, gt, bays, bw, len, base, fh, nf, id: i * 1.37 + k * 5.1, tiendas: new Set((sh || []).map(s => s.b)), viejo: old, lisa: st === 2 });
     // ---- comercios reales con su rotulo
     if (sh) for (const s of sh) {
       if (s.b >= bays) continue; const v = hash(i * 5.3 + s.b * 3.1 + k), [bg, fg] = pick(com && v < .55 ? RCOM : ROT[s.c] || ROT[2], hash(v * 53)), s0 = (s.b + .03) * bw, s1 = (s.b + .97) * bw, ya = gy[s.b] + .782 * (gt[s.b] - gy[s.b]), yb = gy[s.b] + .955 * (gt[s.b] - gy[s.b]), P = (q, y, d) => [a.x + ux * q + nx * d, y, a.y + uz * q + nz * d];

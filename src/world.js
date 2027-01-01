@@ -27,7 +27,7 @@ import { CARGA } from './mundo/carga.js';
 // lo unico que puede estar sobre la calzada: pasos, obras y mojones puestos a proposito
 const MATAS = new Set(['bush', 'adelfa', 'lentisco', 'romero', 'palmito']);
 const INCLINA = new THREE.Quaternion(), ARRIBA = new THREE.Vector3(0, 1, 0), NORMAL = new THREE.Vector3();
-const EN_CALZADA = new Set(['jersey', 'hito', 'bollard', 'block', 'chorro', 'aro']);
+const EN_CALZADA = new Set(['sumidero', 'jersey', 'hito', 'bollard', 'block', 'chorro', 'aro']);
 const CON_ALCORQUE = new Set(['palm', 'tree', 'ficus', 'platan', 'arbolon', 'pine', 'pinon', 'magnolia', 'olivo']);
 // la sombra de una copa se dibuja con algo menos de la mitad de sus hojas: en el suelo no se distingue y cuesta la mitad
 const mediaCopa = (r, o, c, sc, g) => { g.setDrawRange(0, Math.floor(g.attributes.position.count / 6 * .45) * 6); }, copaEntera = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
@@ -91,7 +91,7 @@ export class World {
           totalEmissiveRadiance += min(directionalLights[0].color * pow(max(dot(normal,_h),0.),22.) * max(dot(normal,_l),0.) * 0.085, vec3(2.)); }
 #endif`);
     };
-    colMat.customProgramCacheKey = () => 'col-stone-v2';
+    colMat.defines = { RUGO: '.93' }; propMat.defines = { RUGO: '.78' }; colMat.customProgramCacheKey = () => 'col-stone-v3';
     const shCv = document.createElement('canvas'); shCv.width = 64; shCv.height = 128;
     const sg = shCv.getContext('2d'), gr = sg.createRadialGradient(32, 64, 10, 32, 64, 58);
     gr.addColorStop(0, 'rgba(6,8,14,0.80)'); gr.addColorStop(0.55, 'rgba(6,8,14,0.48)'); gr.addColorStop(1, 'rgba(6,8,14,0)');

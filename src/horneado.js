@@ -35,7 +35,7 @@ vec2 mjOnda(vec2 p){ vec2 g=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(2.3+float(
 `;
 THREE.ShaderChunk.aomap_fragment += `
 #if defined( RE_Direct )
-#if defined( LAMBERT ) && NUM_DIR_LIGHTS > 0
+#if defined( LAMBERT ) && NUM_DIR_LIGHTS > 0 && ! defined( USE_ALPHATEST )
   // capa especular fisica (GGX) sobre los materiales mates: rugosidad propia, sol con su sombra y cielo reflejado
   if(uCalidad>1.5){
 #ifdef RUGO
@@ -54,7 +54,7 @@ THREE.ShaderChunk.aomap_fragment += `
 #else
     vec3 _ci = vec3(.35,.42,.52)*_ar;
 #endif
-    reflectedLight.indirectSpecular += _ci * _Fa * (1.-.55*_ru) * 1.5;
+    reflectedLight.indirectSpecular += _ci * _Fa * (1.-.72*_ru) * 1.3;
   }
 #endif
   if((uMojado>.01 && uCalidad>0.5) || uFarolasO.w>0. || hArea.w>0.){
@@ -102,18 +102,20 @@ THREE.ShaderChunk.aomap_fragment += `
       if(hb>0.){
         vec3 h = texture2D(hLuz, hq).rgb;
         float sol = smoothstep(-0.5, 0.5, _hp.y - h.g + 0.3), alto = clamp((_hp.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-_hn.y));
-        reflectedLight.directDiffuse *= mix(1.0, sol, hb);
+        reflectedLight.directDiffuse *= mix(1.0, sol, hb); reflectedLight.directSpecular *= mix(1.0, sol, hb); reflectedLight.indirectSpecular *= mix(1.0, ao*ao*ao, hb); // en una calle estrecha no se refleja el cielo entero
         vec3 coolShade = mix(vec3(0.90, 0.94, 1.02), vec3(1.0), sol);
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.23 + 0.77 * ao * ao), hb);
 #if NUM_DIR_LIGHTS > 0
         float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - _hn.y, 0.0, 1.0);
         reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.87,.70) * ((uCalidad > 1.5 ? .17 : .09) * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/(uCalidad > 1.5 ? 11.0 : 7.0)) * hb);
+#ifndef USE_ALPHATEST
         if(uCalidad > 2.5){ // ultra: cielo azul que entra por arriba, fachadas al sol que tinen la calle y brillo rasante
           vec3 V = normalize(cameraPosition - _hp); float cara = max(dot(_hn, V), 0.0), d = length(vViewPosition), haySol = max(directionalLights[0].color.g, .0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.34,.52,.86) * haySol * (.060 * max(_hn.y, 0.0) * ao * (1.0 - sol) * hb);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.42,.54,.78) * haySol * (.045 * max(_hn.y, 0.0) * ao * (1.0 - sol) * hb);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.84,.64) * (.055 * (1.0 - sol) * (1.0 - h.r) * hb);
           float fr = pow(1.0 - cara, 5.0) * (1.0 - smoothstep(40.0, 120.0, d)); vec3 hv = normalize(V + normalize(directionalLights[0].direction * mat3(viewMatrix)));
           totalEmissiveRadiance += min(vec3(.50,.66,.92) * haySol * fr * .045 * ao + directionalLights[0].color * pow(max(dot(_hn, hv), 0.0), 42.0) * .035 * sol, vec3(1.5)); }
+#endif
 #endif
       }
     }

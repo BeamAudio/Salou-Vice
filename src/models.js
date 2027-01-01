@@ -1,4 +1,5 @@
 // Modelos propios: barcos, mobiliario urbano y personas (los vehiculos estan en flota.js)
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MODELOS, geoRoca } from './world/rocas.js';
 import * as THREE from 'three';
 import { mueblesEje } from './ejes.js';
@@ -51,6 +52,14 @@ export function boatGeo(type) {
 }
 export function props() {
   const P = {};
+  // mobiliario tecnico de la acera, con sus cantos, tapas y tornillos
+  const caja = (w, h, d, c, x, y, z, b = .02) => part(new RoundedBoxGeometry(w, h, d, 2, b), c, x, y, z);
+  P.cuadroluz = merge([caja(1.02, .12, .44, '#8f8d86', 0, .06, 0), caja(.96, 1.22, .38, '#a9aca6', 0, .73, 0, .03), caja(1.02, .05, .44, '#999c96', 0, 1.36, 0), ...[-.235, .235].map(x => part(Box(.44, 1.08, .012), '#b3b6b0', x, .74, .193)), part(Box(.008, 1.1, .016), '#5c5f5a', 0, .74, .197), ...[0, 1, 2, 3, 4].flatMap(j => [-.235, .235].map(x => part(Box(.30, .014, .016), '#6f726c', x, .32 + j * .035, .2))), part(Cyl(.018, .018, .03, 8), '#3a3c3a', .05, .8, .205, Math.PI / 2), part(Box(.13, .11, .004), '#e5b91d', -.235, 1.12, .202)]);
+  P.parquim = merge([caja(.34, .08, .30, '#55595c', 0, .04, 0), caja(.28, 1.35, .22, '#1d5b93', 0, .75, 0, .04), part(Box(.30, .30, .05), '#e9ebea', 0, 1.60, 0), part(Box(.22, .2, .012), '#1d5b93', 0, 1.60, .03), part(Box(.06, .14, .016), '#ffffff', -.02, 1.60, .036), part(Box(.2, .15, .012), '#22292c', 0, 1.22, .115), part(Box(.09, .03, .014), '#c9ced0', 0, 1.03, .115), part(Box(.16, .1, .02), '#15181a', 0, .78, .112), ...[0, 1, 2].map(j => part(Cyl(.013, .013, .012, 8), ['#2fa84f', '#d8d8d4', '#c8332b'][j], -.06 + j * .06, 1.10, .116, Math.PI / 2)), part(Box(.3, .03, .3), '#12334f', 0, 1.77, -.02, -.25)]);
+  P.aparcabici = merge([0, 1, 2].flatMap(j => { const x = (j - 1) * .75, L = new THREE.TorusGeometry(.32, .024, 6, 12, Math.PI); return [part(L, '#aeb4b7', x, .48, 0, 0, Math.PI / 2), part(Cyl(.024, .024, .48, 6), '#aeb4b7', x, .24, .32), part(Cyl(.024, .024, .48, 6), '#aeb4b7', x, .24, -.32), part(Cyl(.055, .055, .012, 8), '#8a9093', x, .006, .32), part(Cyl(.055, .055, .012, 8), '#8a9093', x, .006, -.32)]; }));
+  P.sumidero = merge([part(Box(.72, .016, .32), '#3a3c3d', 0, 0, 0), ...Array.from({ length: 11 }, (_, j) => part(Box(.022, .012, .25), '#0e0f10', -.3 + j * .06, .009, 0))]);
+  P.arqueta = merge([part(Box(.44, .012, .44), '#7c7a74', 0, 0, 0), part(Box(.36, .014, .36), '#5f5e5a', 0, .002, 0), part(Box(.07, .016, .02), '#2b2b2a', 0, .004, .13), part(Box(.07, .016, .02), '#2b2b2a', 0, .004, -.13)]);
+  P.cubo = merge([part(new THREE.LatheGeometry([[.0, 0], [.20, 0], [.215, .03], [.25, .82], [.27, .83], [.27, .87], [.245, .88], [.2, .93], [0, .97]].map(([x, y]) => new THREE.Vector2(x, y)), 14), '#3c5a48', 0, 0, 0), part(new THREE.TorusGeometry(.256, .012, 5, 14), '#26382e', 0, .6, 0, Math.PI / 2), part(Box(.2, .07, .05), '#15181a', 0, .9, .215, -.35)]);
   for (const [n, s, l, f] of MODELOS) P[n] = geoRoca(s, !!l, f);
   { // palmera
     const L = []; let x = 0;

@@ -30,11 +30,11 @@ const ARBOL_ZONA = {
 };
 // [hasta que punto del sorteo, objeto, radio libre, radio solido, mira a la calzada]
 const MUEBLE = [[.14, 'bin', .4, .3], [.27, 'bench', 1.1, 0, true], [.39, 'jardinera', .9, .6], [.47, 'bollard', .3, .15], [.5, 'hydrant', .4, .2],
-  [.53, 'post_box', .4, .3, true], [.56, 'vend', .6, .5, true], [.59, 'info', .8, .3, true], [.66, 'flor', .4, 0]];
+  [.53, 'post_box', .4, .3, true], [.56, 'vend', .6, .5, true], [.59, 'info', .8, .3, true], [.66, 'flor', .4, 0], [.705, 'cuadroluz', .6, .4, true], [.735, 'parquim', .35, .18, true], [.775, 'aparcabici', 1.1, .7, true], [.835, 'cubo', .35, .24, true], [.90, 'arqueta', .3, 0]];
 const MUEBLE_CASCO = [[.14, 'papnegra', .4, .3], [.26, 'bench', 1.1, 0, true], [.38, 'maceta', .6, .35], [.48, 'bollard', .3, .15], [.52, 'barril', .45, .3],
-  [.56, 'buzon', .4, .3, true], [.60, 'info', .8, .3, true], [.66, 'flor', .4, 0]];
+  [.56, 'buzon', .4, .3, true], [.60, 'info', .8, .3, true], [.66, 'flor', .4, 0], [.705, 'cuadroluz', .6, .4, true], [.735, 'parquim', .35, .18, true], [.775, 'aparcabici', 1.1, .7, true], [.835, 'cubo', .35, .24, true], [.90, 'arqueta', .3, 0]];
 const MUEBLE_COSTA = [[.13, 'bin', .4, .3], [.25, 'bench', 1.1, 0, true], [.36, 'jardinera', .9, .6], [.43, 'bollard', .3, .15], [.48, 'maceta', .55, .3],
-  [.52, 'info', .8, .3, true], [.56, 'vend', .6, .5, true], [.60, 'postales', .45, .3], [.66, 'flor', .4, 0]];
+  [.52, 'info', .8, .3, true], [.56, 'vend', .6, .5, true], [.60, 'postales', .45, .3], [.66, 'flor', .4, 0], [.705, 'cuadroluz', .6, .4, true], [.735, 'parquim', .35, .18, true], [.775, 'aparcabici', 1.1, .7, true], [.835, 'cubo', .35, .24, true], [.90, 'arqueta', .3, 0]];
 
 // pieza = { e, s0, s1 }; pon(tipo, x, z, ry, escala); solido(x, z, r)
 export function adornaCalle(M, { e, s0, s1 }, near, parkW, sidewalkW, sitios, pon, solido) {
@@ -65,6 +65,9 @@ export function adornaCalle(M, { e, s0, s1 }, near, parkW, sidewalkW, sitios, po
       const [x, z, mira] = sitio(s, borde + (sw > 2 ? sw - .55 : .45)); if (!M.urban(x, z) || !cabe(x, z, m[2])) return;
       pon(m[1], x, z, m[4] || m[1] === 'jardinera' || m[1] === 'bin' || m[1] === 'papnegra' ? mira : h * 40, 1); sitios.mete(x, z, m[2]); if (m[3]) solido(x, z, m[3]);
     });
+    // sumideros al pie del bordillo y arquetas en la acera
+    cada(23, 11, (s, h) => { const [x, z, mira] = sitio(s, borde - .2); if (M.urban(x, z) && M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, .5)) pon('sumidero', x, z, mira, 1); });
+    cada(13, 4.4, (s, h) => { if (h > .6) return; const [x, z, mira] = sitio(s, borde + sw * (.35 + h * .5)); if (M.urban(x, z) && M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, .1)) pon('arqueta', x, z, mira, 1); });
     // verde al pie de las fachadas y en los huecos de la acera
     cada(3.2, 1, (s, h) => {
       if (h > .5) return;

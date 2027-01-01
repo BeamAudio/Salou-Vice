@@ -743,6 +743,7 @@ function quadro(now) {
   if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: p.mode === 'car' || p.mode === 'plane' || !!ride });
   const tD = med.tiempo();
   mar.dibuja(camera, T); if ((marT -= dt) < 0) { marT = .5; post.mar = quality >= 2 && !touch && mar.cerca(camera.position.x, camera.position.z) && camera.position.y < 60; }
+  { const dentroCoche = camMode === 2 && !ride && (p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart' || p.mode === 'copiloto' && !p.va.tipo.startsWith('b_') && !esMoto(p.va.tipo)), quiere = quality === 0 ? 0 : tiempo.lluvia * (dentroCoche ? 1 : camera.position.y < 80 ? .34 : .5); post.limpia = dentroCoche && tiempo.lluvia > .08; post.lente = (post.lente || 0) + (quiere - (post.lente || 0)) * Math.min(1, dt * 1.5); }
   post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6), T);
   med.marca('dibujo', tD);
   { const r = playing && p.mode === 'car' && !juego.dentro && p.veh?.type !== 'kart' ? juego.radio : null; if (r !== radioVista) { radioVista = r; botonRadio.classList.toggle('hide', r === null); botonRadio.textContent = '📻 ' + (r || 'Radio') + (touch ? '' : ' · N'); } }
