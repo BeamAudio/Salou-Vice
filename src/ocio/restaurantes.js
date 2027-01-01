@@ -11,9 +11,15 @@ const ESPECIAL = {
   'La Morera de Pablo & Ester': { w: 10, fondo: '#1f3327', letra: '#e6d3a3', sombrillas: '#efe8da', cristal: 1, mesas: 6, lema: 'LA MORERA', mantel: '#f4f0e6' },
 };
 export function frente(r, q, W, M, mapa) {
-  const e = ESPECIAL[r.n], s = [...r.n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), par = TIPO[r.tipo] && s % 3 ? TIPO[r.tipo] : VARIOS[s % 4], D = e || { w: 5, fondo: par[0], letra: par[1], toldo: s % 2 ? [par[0]] : null, sombrillas: s % 2 ? null : '#efe8da', mesas: 2 + s % 2, lema: r.n.replace(/^(restaurante?|bar) /i, '').slice(0, 24).toUpperCase(), mantel: '#f6f3ea' };
-  const G = new THREE.Group(), P = new Piezas(), o = q.pared, fx = -Math.sin(q.h), fz = -Math.cos(q.h); G.position.set(o.x, W.groundY(o.x + fx * 1.2, o.z + fz * 1.2), o.z); G.rotation.y = Math.atan2(fx, fz); G.userData.y = G.position.y; G.name = r.n;
-  const w = D.w / 2, at = (x, z) => { const X = o.x + fz * x + fx * z, Z = o.z - fx * x + fz * z; return [X, Z]; };
+  const e = ESPECIAL[r.n]; let D; const s = [...r.n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), par = TIPO[r.tipo] && s % 3 ? TIPO[r.tipo] : VARIOS[s % 4];
+  D = e || { w: 5, fondo: par[0], letra: par[1], toldo: s % 2 ? [par[0]] : null, sombrillas: s % 2 ? null : '#efe8da', mesas: 2 + s % 2, lema: r.n.replace(/^(restaurante?|bar) /i, '').slice(0, 24).toUpperCase(), mantel: '#f6f3ea' };
+  const G = new THREE.Group(), P = new Piezas(), o = { x: q.pared.x, z: q.pared.z }, fx = -Math.sin(q.h), fz = -Math.cos(q.h); G.position.set(o.x, W.groundY(o.x + fx * 1.2, o.z + fz * 1.2), o.z); G.rotation.y = Math.atan2(fx, fz); G.userData.y = G.position.y; G.name = r.n;
+  const at = (x, z) => { const X = o.x + fz * x + fx * z, Z = o.z - fx * x + fz * z; return [X, Z]; };
+  // el frente no es mas ancho que la pared que tiene detras, ni se mete en otro edificio
+  if (!D.cristal) { const pared = x => M.inBuilding(...at(x, -.6)) >= 0 && M.inBuilding(...at(x, .7)) < 0; let m = D.w / 2; while (m > 1.5 && !(pared(m - .15) && pared(.15 - m))) m -= .25; if (m < D.w / 2) D = { ...D, w: m * 2 }; }
+  const w = D.w / 2;
+  // si el edificio tiene un saliente delante de la pared, el frente entero se adelanta hasta librarlo
+  { let sale = 0; for (let z = .1; z < 3.5; z += .2) for (let x = .2 - w; x <= w - .2; x += .5) if (M.inBuilding(...at(x, z)) >= 0) sale = z + .2; if (sale) { const [X, Z] = at(0, sale); o.x = X; o.z = Z; G.position.x = X; G.position.z = Z; } }
   // sitio libre en la acera: ni calzada ni otro edificio
   const vale = (x, z) => { const [X, Z] = at(x, z); return M.inBuilding(X, Z) < 0 && !M.insideRoad(X, Z, null, .25) && Math.abs(W.groundY(X, Z) - G.userData.y) < .35; };
   P.caja(D.w, 3.2, .12, D.cristal ? '#39423c' : '#2b2724', 0, 1.6, .07).caja(D.w + .2, .95, .2, D.fondo, 0, 3.55, .12).caja(D.w + .3, .1, .3, D.letra, 0, 4.06, .14); // bastidor y marquesina

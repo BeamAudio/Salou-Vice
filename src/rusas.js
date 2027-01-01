@@ -140,6 +140,19 @@ function toboganes(G, M, cerca, lado) {
 const mul3 = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const TORRES = [{ x: 1594.8, z: -1487, H: 104, R: 4.2, c: '#a8553a', g: '#d9a441', n: 5, k: '#7b2f22', per: 74, off: 0 }, { x: 878.4, z: -941, H: 53, R: 3, c: '#c9ccd0', g: '#c4202a', n: 4, k: '#c4202a', per: 46, off: 11, up: 1 }, { x: 888, z: -944.4, H: 53, R: 3, c: '#c9ccd0', g: '#c4202a', n: 4, k: '#c4202a', per: 46, off: 31 }];
 
+function alturaTorre(T, i, tm) {
+  const p = (((tm + T.off + (T.n === 5 ? i * 13 : 0)) % T.per + T.per) % T.per) / T.per, A = T.H - 7; let h = 0;
+  if (T.up) h = p > .35 && p < .4 ? A * Math.sin((p - .35) / .05 * Math.PI / 2) : p >= .4 && p < .75 ? A * (.55 + .45 * Math.cos((p - .4) / .35 * Math.PI * 5)) * (1 - (p - .4) / .35) : 0; else if (p > .3 && p < .68) h = A * (p - .3) / .38; else if (p >= .68 && p < .78) h = A; else if (p >= .78 && p < .84) { const q = (p - .78) / .06; h = A * (1 - q * q * (2 - q)); }
+  return h;
+}
+const NOMBRE = ['Hurakan Condor', 'Thrill Towers', 'Thrill Towers'];
+function cartel(texto) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#17233f'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#f7c21e'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 118); g.textAlign = 'center';
+  g.fillStyle = '#fff'; g.font = '900 54px system-ui,sans-serif'; g.fillText(texto, 256, 66, 480); g.fillStyle = '#f7c21e'; g.font = '800 34px system-ui,sans-serif'; g.fillText('▼ SUBE AQUÍ ▼', 256, 110);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t })); s.scale.set(8, 2, 1); return s;
+}
+
 // celdas de 4 m por las que pasa una via: ahi no se plantan arboles
 export function pasoRusas() {
   const S = new Set(), pon = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) S.add((Math.floor(x / 3) + a) * 100003 + Math.floor(z / 3) + b); }, L = Object.values(PL).map(f => { const r = []; for (let i = 0; i < f.length; i += 2) r.push([f[i] / 10, f[i + 1] / 10]); return r; }); for (const T of TB.t) { const r = []; for (let i = 0; i < T.p.length; i += 2) r.push([T.p[i] / 10, T.p[i + 1] / 10]); L.push(r); } L.push([[1093, -828], [866, -905], [858, -880], [1098, -817], [1093, -828]]);
@@ -170,7 +183,14 @@ export class Rusas {
   // posicion a lo largo de la via segun la hora: igual para todos los jugadores
   enVia(O, t) { t = ((t % O.per) + O.per) % O.per; if (t >= O.T[O.N]) return O.N - .001; let a = 0, b = O.N; while (b - a > 1) { const m = a + b >> 1; O.T[m] <= t ? a = m : b = m; } return a + (t - O.T[a]) / (O.T[b] - O.T[a]); }
   pose(O, s, m, alt = .1) { s = ((s % O.N) + O.N) % O.N; const i = Math.floor(s), j = (i + 1) % O.N, f = s - i, L = (a, b) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f], t = uni(L(O.t[i], O.t[j])), u = L(O.u[i], O.u[j]), l = uni(cru(u, t)), w = cru(t, l), p = add(L(O.p[i], O.p[j]), w, alt); m.set(l[0], w[0], t[0], p[0], l[1], w[1], t[1], p[1], l[2], w[2], t[2], p[2], 0, 0, 0, 1); return m; }
+  carteles(px, pz) {
+    this.C ||= [];
+    const ver = (i, n, x, y, z) => { const d = Math.hypot(px - x, pz - z), c = this.C[i]; if (d < 220 && !c) { const s = this.C[i] = cartel(n); s.position.set(x, y, z); this.sc.add(s); } else if (c) c.visible = d < 220; };
+    this.V.forEach((v, i) => { if (v.O) { const p = v.O.p[0]; ver(i, v.n.split(' - ')[0], p[0], p[1] + 5, p[2]); } });
+    TORRES.forEach((T, i) => ver(20 + i, NOMBRE[i], T.x, this.M.H(T.x, T.z) + 7, T.z + T.R + 1));
+  }
   update(px, pz, tm) {
+    this.carteles(px, pz);
     const m = this._m ||= new THREE.Matrix4(); let hecho = false;
     for (const v of this.V) {
       const d = Math.hypot(px - v.x, pz - v.z), R = v.n === 'Shambhala' ? 260 : v.torres ? 480 : 170, cerca = d < R + 190, lejos = d < (v.agua ? 1100 : 2400);
@@ -182,10 +202,26 @@ export class Rusas {
     }
   }
   // estacion mas cercana a pie, viaje en primera persona y datos de la via
-  cerca(x, z, r = 34) { let b = null, m = r; for (const v of this.V) if (v.O) { const p = v.O.p[0], d = Math.hypot(p[0] - x, p[2] - z); if (d < m) { m = d; b = v; } } return b; }
-  sube1(v, tm) { v.off = tm - 0.01; return { v, t0: tm }; }
-  viaje(r, tm, m) { const O = r.v.O, t = tm - r.t0; if (t >= O.T[O.N]) return null; const s = this.enVia(O, t); this.pose(O, s + .95, m, 1.3); return { s, v: O.v[Math.floor(s) % O.N], f: t / O.T[O.N] }; }
+  cerca(x, z, r = 34) {
+    let b = null, m = r; for (const v of this.V) if (v.O) { const p = v.O.p[0], d = Math.hypot(p[0] - x, p[2] - z); if (d < m) { m = d; b = v; } }
+    TORRES.forEach((T, i) => { const d = Math.hypot(T.x - x, T.z - z); if (d < Math.min(m, 24)) { m = d; b = { n: NOMBRE[i], T }; } });
+    return b;
+  }
+  sube1(v, tm) {
+    if (v.T) { v.T.off = (((v.T.up ? .33 : .29) * v.T.per - tm) % v.T.per + v.T.per) % v.T.per; return { v, t0: tm }; } // arranca nada mas sentarse
+    v.off = tm - 0.01; return { v, t0: tm };
+  }
+  // el que va en la torre mira hacia fuera desde su asiento; v es la velocidad de subida o de caida
+  viajeTorre(r, tm, m) {
+    const T = r.v.T, h = alturaTorre(T, 0, tm), y0 = this.M.H(T.x, T.z), rad = T.R * .55 + 1.45;
+    if (tm - r.t0 > (T.up ? .45 : .6) * T.per) return null;
+    const C = new THREE.Vector3(1, 0, 0), B = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3().crossVectors(B, C);
+    m.makeBasis(A, B, C).setPosition(T.x + rad, y0 + 3 + h, T.z);
+    const v = Math.abs(h - (r.h ?? h)) / Math.max(.016, tm - (r.tm ?? tm)); r.h = h; r.tm = tm;
+    return { s: 0, v: Math.min(35, v), f: 0 };
+  }
+  viaje(r, tm, m) { if (r.v.T) return this.viajeTorre(r, tm, m); const O = r.v.O, t = tm - r.t0; if (t >= O.T[O.N]) return null; const s = this.enVia(O, t); this.pose(O, s + .95, m, 1.3); return { s, v: O.v[Math.floor(s) % O.N], f: t / O.T[O.N] }; }
   gondolas() { const G = new Geo(), k = C('#23262b'), N = TORRES.reduce((a, t) => a + t.n, 0); G.barra([-2, .2, 0], [2, .2, 0], .35, C('#ffffff'), 6); for (let i = 0; i < 4; i++) { const x = -1.5 + i; G.barra([x, -.6, .35], [x, .9, .35], .26, k, 5); G.barra([x, -.3, .6], [x, .45, .6], .2, C(['#3b6ea5', '#c9503c', '#e3d9c4', '#4a7a4f'][i]), 5); G.barra([x, .5, .6], [x, .78, .6], .12, C('#c99b78'), 5); } const m = new THREE.InstancedMesh(G.malla(this.cab, false).geometry, this.cab, N); let j = 0; for (const t of TORRES) for (let i = 0; i < t.n; i++) m.setColorAt(j++, new THREE.Color(t.k)); m.frustumCulled = false; this.sc.add(m); return m; }
-  sube(I, tm, m) { let j = 0; const e = this._e ||= new THREE.Euler(); for (const T of TORRES) { const y0 = this.M.H(T.x, T.z); for (let i = 0; i < T.n; i++) { const p = T.n === 5 ? ((tm + T.off + i * 13) % T.per) / T.per : ((tm + T.off) % T.per) / T.per, A = T.H - 7; let h = 0; if (T.up) h = p > .35 && p < .4 ? A * Math.sin((p - .35) / .05 * Math.PI / 2) : p >= .4 && p < .75 ? A * (.55 + .45 * Math.cos((p - .4) / .35 * Math.PI * 5)) * (1 - (p - .4) / .35) : 0; else if (p > .3 && p < .68) h = A * (p - .3) / .38; else if (p >= .68 && p < .78) h = A; else if (p >= .78 && p < .84) { const q = (p - .78) / .06; h = A * (1 - q * q * (2 - q)); }
+  sube(I, tm, m) { let j = 0; const e = this._e ||= new THREE.Euler(); for (const T of TORRES) { const y0 = this.M.H(T.x, T.z); for (let i = 0; i < T.n; i++) { const h = alturaTorre(T, i, tm);
     const a = i / T.n * Math.PI * 2, r = T.R * .55 + 1.05; e.set(0, Math.PI / 2 - a, 0); m.makeRotationFromEuler(e); m.setPosition(T.x + Math.cos(a) * r, y0 + 2 + h, T.z + Math.sin(a) * r); I.setMatrixAt(j++, m); } } I.instanceMatrix.needsUpdate = true; }
 }

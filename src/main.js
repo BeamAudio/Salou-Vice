@@ -23,6 +23,7 @@ import { toque } from './toque.js';
 import { loadMap, key } from './map.js';
 import { World } from './world.js';
 import { Hierba, HierbaLejos } from './hierba.js';
+import { creaDetalles } from './detalles.js';
 import { creaImpostores } from './lejos.js';
 import { creaHornero, HORNO } from './horneado.js';
 import { creaTiempo, MODOS, CLIMA } from './tiempo.js';
@@ -76,7 +77,7 @@ window.SV_TEX = [MINIMO ? 384 : 512, 768, 768, 1024][+(store.get('sv_q2') ?? por
 
 let chatter = null;
 const W = new World(scene, M); W.imp = creaImpostores(renderer, W.veg, W.m.prop);
-const hierba = new Hierba(scene, M, W), matas = new HierbaLejos(scene, M, W), puertos = barcos(scene);
+const hierba = new Hierba(scene, M, W), matas = new HierbaLejos(scene, M, W), detalles = creaDetalles(scene, M, W), puertos = barcos(scene);
 for (const m of [...W.m.car, ...W.m.cabina]) m.envMap = env.env; W.m.boat.envMap = env.env; W.uSun.value = sunDir;
 W.ortho = window.SV_ORTHO || (window.SV_TILES ? 'dentro' : null);
 const sim = new Sim(scene, M, W);
@@ -119,7 +120,7 @@ function setQuality(q, manual) {
   const caja = ultra ? 80 : q === 2 ? 48 : 34, /* la sombra viva solo cerca: de lejos ya la pone la luz horneada */ sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1536 : 2048, 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.normalBias = ultra ? .08 : q > 0 ? .11 : .3; sun.shadow.radius = ultra ? 2.4 : 1.5; /* pegada a los pies y a las ruedas */
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  W.sombraR = caja * 1.8; W.uUltra.value = ultra && gfx.relieve ? 1 : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
+  W.sombraR = caja * 1.8; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; W.lodK = sim.lodK = ultra ? 2.6 : 1;
   post.ultra = ultra; post.oclusion = gfx.oclusion; post.rayos = gfx.rayos; post.sol = sunDir;
   { const an = Math.min(q > 0 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); /* el filtrado apenas cuesta y en bajo es lo que mas se nota */ for (const t of [...Object.values(W.m).flat().map(m => m?.map), W.gT]) if (t && t.anisotropy < an) { t.anisotropy = an; t.needsUpdate = true; } }
   post.enabled = post.ok && q > (FLOJO ? 1 : 0); renderer.toneMapping = post.enabled ? THREE.NoToneMapping : THREE.NeutralToneMapping;
@@ -436,7 +437,7 @@ function hud(dt, peers) {
   const m = juego.dentro ? 'dentro' : ride ? 'rusa' : p.mode;
   document.body.dataset.mode = m;
   const f = m === 'foot' ? sim.findVehicle() || (W.rusas && W.rusas.cerca(p.x, p.z)) : null;
-  $('bUse').textContent = m === 'foot' ? (f && f.O ? f.n.split(' - ')[0] : 'Subir') : 'Bajar'; $('bUse').classList.toggle('hide', m === 'foot' && !f);
+  $('bUse').textContent = m === 'foot' ? (f && (f.O || f.T) ? f.n.split(' - ')[0] : 'Subir') : 'Bajar'; $('bUse').classList.toggle('hide', m === 'foot' && !f);
   const r = M.nearRoad(p.x, p.z, 25, e => e.name > 0); if (r) street = M.names[r.e.name];
   let zone = PLACES[0][0], zd = 1e9; for (const q of PLACES) { const d = Math.hypot(q[1] - p.x, q[2] - p.z); if (d < zd) { zd = d; zone = q[0]; } }
   $('street').textContent = juego.dentro ? juego.dentro.sala.nombre : r ? street : M.H(p.x, p.z) < -.3 ? 'Mar Mediterrani' : zone; $('zone').textContent = zone;
@@ -457,6 +458,7 @@ function cameraStep(dt) {
   if (ride) {
     rM.extractBasis(rA, rB, rC); const px = rM.elements;
     if (!ride.cam) { camera.position.set(px[12], px[13], px[14]); rM2.makeBasis(rA.negate(), rB, rC.negate()); rQ.setFromRotationMatrix(rM2); ride.q ? ride.q.slerp(rQ, 1 - Math.exp(-dt * 14)) : ride.q = rQ.clone(); rE.set(-camPitch, camYaw, 0); camera.quaternion.copy(ride.q).multiply(rQ.setFromEuler(rE)); }
+    else if (ride.v.T) { const T = ride.v.T; camera.position.set(T.x + 38, px[13] + 5, T.z + 16); camera.lookAt(T.x, px[13], T.z); }
     else { const s = ride.s; W.rusas.pose(ride.v.O, s - 24, rM2, 5); camera.position.setFromMatrixPosition(rM2); camera.lookAt(px[12], px[13], px[14]); }
     return;
   }
@@ -599,6 +601,7 @@ function quadro(now) {
   cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
   matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores a lo lejos
   env.follow(camera, T);
+  detalles(camera.position.x, camera.position.z, quality > 0 && p.mode !== 'plane' && camera.position.y - M.H(camera.position.x, camera.position.z) < 25);
   (charcos ||= creaCharcos(M)).paso(p.x, p.z);
   if (playing && juego.patrullas) { sim.radares = radares ||= creaRadares({ scene, M, sim, material: W.m, toast, multa: n => juego.multaRadar(n) }); radares.paso(p, p.mode === 'car' && !juego.dentro); }
   (farolas ||= creaFarolas(W))(p.x, p.z, W.uNight.value);

@@ -117,5 +117,7 @@ export function creaLugares(jg) {
   }
   const globos = Array.from({ length: 16 }, () => { const s = new THREE.Sprite(IC.comer); s.scale.set(.55, .55, 1); s.visible = false; jg.scene.add(s); return s; });
 
+  // el tramo de fachada de La Morera es suyo: ahi no se pinta el rotulo ni el toldo del local que trae la finca
+  { const q = pu(comer[comer.length - 1]); if (q.pared) for (const t of [-4, 0, 4]) { const x = q.pared.x + Math.cos(q.h) * t, z = q.pared.z - Math.sin(q.h) * t, i = jg.M.inBuilding(x + Math.sin(q.h) * .4, z + Math.cos(q.h) * .4); if (i >= 0) jg.M.clubs.set(i, [...(jg.M.clubs.get(i) || []), { x: q.pared.x, z: q.pared.z, r: 6.5 }]); } }
   return { puerta, hogar, marca, portal, hogares, POLI, mossos, puestos, comisaria, centro, cercana, tropical, flash, kiss, discos, comer, pu, globos, repasaFrentes };
 }

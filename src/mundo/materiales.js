@@ -39,7 +39,7 @@ export const MATERIALES = {
     const antes = m.onBeforeCompile, clave = m.customProgramCacheKey(), U = this.uUltra;
     m.onBeforeCompile = (s, r) => { antes.call(m, s, r); s.uniforms.uUltra = U; s.fragmentShader = 'uniform float uUltra;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if(uUltra>0.){ float hh=dot(diffuseColor.rgb,vec3(.333)); vec3 p1=dFdx(-vViewPosition), p2=dFdy(-vViewPosition), r1=cross(p2,normal), r2=cross(normal,p1); float det=dot(p1,r1);
-        normal=normalize(abs(det)*normal-sign(det)*(dFdx(hh)*r1+dFdy(hh)*r2)*uUltra*${alto.toFixed(3)}); }`); };
+        normal=normalize(abs(det)*normal-sign(det)*(dFdx(hh)*r1+dFdy(hh)*r2)*uUltra*(1.-smoothstep(22.,55.,length(vViewPosition)))*${alto.toFixed(3)}); }`); };
     m.customProgramCacheKey = () => clave + 'relieve' + alto;
     return m;
   },
