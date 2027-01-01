@@ -62,9 +62,9 @@ export function creaViajes(jg) {
     if (jg.p.mode !== 'foot') return;
     jg.funde(() => { jg.transito.subeBus(v, k, true); sube(true); jg.curro = { tipo: 'bus', paradas: 0 }; jg.gps.quita(); jg.toast('Recorre la línea ' + v.linea.ref + ' parando en cada parada'); });
   }
-  function conduceTram(j, k) {
+  function conduceTram(j, k, robado = false) {
     if (jg.p.mode !== 'foot') return;
-    jg.funde(() => { jg.transito.subeTram(j, k, true); sube(true); jg.curro = { tipo: 'tram', paradas: 0 }; jg.gps.quita(); jg.toast('Acelera, frena suave y para en cada andén'); });
+    jg.funde(() => { jg.transito.subeTram(j, k, true); sube(true); jg.curro = robado ? null : { tipo: 'tram', paradas: 0 }; jg.gps.quita(); if (!robado) jg.toast('Acelera, frena suave y para en cada andén'); });
   }
   function pasoCurro(dt) {
     if (!jg.curro || jg.dentro) return;
@@ -126,7 +126,6 @@ export function creaViajes(jg) {
       ['Taxi (súbete a un coche)', taxi, !!jg.curro],
       ['Reparto: ir a un restaurante', () => { const r = mas(jg.comer, c => Math.hypot(c.lx - jg.p.x, c.lz - jg.p.z)); hacia(jg.pu(r), r.n); }],
       ['Conducir un autobús: ir a una parada', () => { const q = mas(jg.transito.paradas, c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z)); hacia(q, 'Parada ' + q.n); }],
-      ['Conducir el tranvía: ir a un andén', () => { const a = mas(jg.transito.andenes, c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z)); hacia(a, 'Tranvía ' + a.n); }],
       ['Ir a casa', () => hacia(jg.cercana(), 'Tu casa')],
       ['Cómo se juega', ayuda]]);
   }

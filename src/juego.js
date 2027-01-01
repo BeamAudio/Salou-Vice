@@ -220,6 +220,11 @@ export function creaJuego(x) {
     if (!abierta()) return panel(d.n, nota + '. En el juego abre de 21:00 a 6:30.', [['Esperar a la noche', () => funde(() => { x.ponHora(3); setTimeout(() => discoFuera(d), 150); })]]);
     panel(d.n, nota, [['Entrar · 10 €', () => { if (paga(10)) entra(d, 'disco'); }], ['Trabajar de relaciones: repartir pases', () => encargo('Relaciones: lleva los pases', Math.round(20 * eco.temporada()), { x: d.x, z: d.z, n: d.n }, () => {}, 60, 250), !!curro]]);
   }
+  // robar el tranvia: lo llevas tu, sin sueldo, y es un delito grave a la vista de todos
+  function robaTram(j, k) {
+    conduceTram(j, k, true);
+    setTimeout(() => { delito(2, { visto: true, clave: 'delito2' }); toast('¡Has robado el tranvía!'); }, 500);
+  }
   function paradaBus(q) {
     const P = transito.proximos(q), filas = P.map(r => {
       const txt = r.v.linea.ref + ' → ' + r.v.destino + (r.hora === null ? '' : ' · ' + hhmm(r.hora) + (r.minutos < 90 ? ' (' + Math.max(0, r.minutos) + ' min)' : ''));
@@ -235,7 +240,7 @@ export function creaJuego(x) {
       const falta = proximaLlegada(ahora, D.t, j, kk), llega = falta < 45, cuando = new Date((ahora + falta) * 1000);
       const minutos = cuando.getHours() * 60 + cuando.getMinutes();
       horas.push(`hacia ${D.destino} ${hhmm(minutos)} (${llega ? 'llega ahora' : 'en ' + Math.ceil(falta / 60) + ' min'})`);
-      return [[`${llega ? 'Subir' : 'Esperar en el andén'} hacia ${D.destino} · 2 €`, () => { if (llega) return coge(a, { j, k: kk }); esperaTram = { a, j, k: kk, hora: ahora + falta, destino: D.destino }; toast('Espera en el andén: llega a las ' + hhmm(minutos)); }], ['Conducirlo', () => conduceTram(j, kk), !!curro]];
+      return [[`${llega ? 'Subir' : 'Esperar en el andén'} hacia ${D.destino} · 2 €`, () => { if (llega) return coge(a, { j, k: kk }); esperaTram = { a, j, k: kk, hora: ahora + falta, destino: D.destino }; toast('Espera en el andén: llega a las ' + hhmm(minutos)); }], llega ? ['Robar el tranvía', () => robaTram(j, kk), !!curro] : ['Esperarlo para robarlo', () => { esperaTram = { a, j, k: kk, hora: ahora + falta, destino: D.destino, roba: true }; toast('Espera en el andén: llega a las ' + hhmm(minutos)); }, !!curro]];
     });
     panel('TramCamp · ' + a.n, 'Horario previsto (la línea aún no existe): ' + horas.join(' · ') + '. Puedes esperarlo en el andén y subes solo cuando llega.', filas);
   }
@@ -334,7 +339,7 @@ export function creaJuego(x) {
   $('bJobs').onclick = () => { $('menu').classList.add('hide'); trabajos(); };
 
   // ------------------------------------------------------------ cada fotograma
-  let lento = 0, locales = 0, sinEnergia = false;
+  let lento = 0, locales = 0, avisoCansado = 0;
   let ahora = 0;
   sim.extras = C => { if (!dentro) pers.dibuja(C); if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 90) tropical.gente(C, ahora * 2, W.uNight.value); if (curro?.tipo === 'taxi' && curro.fase === 0 && !dentro) C.add(curro.x, W.groundY(curro.x, curro.z), curro.z, Math.atan2(p.x - curro.x, p.z - curro.z), 0, 0, curro.look, 0, 0, 0, Math.hypot(p.x - curro.x, p.z - curro.z) < 60 ? 1 : 0); };
 
@@ -348,7 +353,9 @@ export function creaJuego(x) {
       if (carrera) { pasoTaxi(dt); return true; }
       const corre = p.mode === 'foot' && inp.run && p.v > 3;
       E.energia = Math.max(0, E.energia - dt * (corre ? .3 : p.mode === 'foot' && p.v > .3 ? .07 : .02));
-      if (E.energia <= 0) { inp.run = false; if (!sinEnergia) { sinEnergia = true; toast('Sin energía: come algo o duerme en casa'); } } else if (E.energia > 8) sinEnergia = false;
+      // sin energia se sigue pudiendo correr, pero menos; y se dice cada vez que se intenta, para que no parezca un fallo
+      inp.cansado = E.energia <= 0;
+      if (inp.cansado && inp.run && p.mode === 'foot' && (avisoCansado -= dt) < 0) { avisoCansado = 8; toast('Sin energía: corres menos. Come algo o duerme en casa'); }
       const via = transito.via;
       if (via) {
         const r = transito.avanza(dt, inp);
@@ -356,7 +363,7 @@ export function creaJuego(x) {
           if (r.suceso === 'llega') { const q = esperando; esperando = null; if (q && p.mode === 'foot' && !dentro && Math.hypot(p.x - q.x, p.z - q.z) < 25) { via.esperando = false; sube(false); } else { transito.deja(); toast('Se te ha escapado'); } }
         } else {
           p.x = r.x; p.z = r.z; p.y = r.y; p.h = r.h; p.v = via.v; p.pitch = p.roll = 0;
-          if (r.suceso === 'parada') { if (via.manual) { if (curro) curro.paradas++; cobra(via.tipo === 'bus' ? 5 : 9, 'parada servida'); } else if (via.pide) baja(); else toast(via.nombres[Math.min(via.k, via.nombres.length - 1)]); }
+          if (r.suceso === 'parada') { if (via.manual) { if (curro) { curro.paradas++; cobra(via.tipo === 'bus' ? 5 : 9, 'parada servida'); } else toast(via.nombres[Math.min(via.k, via.nombres.length - 1)]); } else if (via.pide) baja(); else toast(via.nombres[Math.min(via.k, via.nombres.length - 1)]); }
           else if (r.suceso === 'pasada') toast('Te has saltado la parada');
           else if (r.suceso === 'fin') { const manual = via.manual, n = curro?.paradas || 0; baja(); if (manual) { curro = null; if (n > 2) cobra(25, 'línea completada'); else toast('Fin de línea'); } else toast('Fin de línea'); }
           if (transito.via) return true;
@@ -381,7 +388,7 @@ export function creaJuego(x) {
         if (esperaTram) {
           const falta = esperaTram.hora - ahoraS(), que = espera(falta, Math.hypot(p.x - esperaTram.a.x, p.z - esperaTram.a.z));
           if (que === 'esperar') t = `Tranvía a ${esperaTram.destino} en ${reloj_(falta)} · espera en el andén`;
-          else { const q = esperaTram; esperaTram = null; if (que === 'subir' && p.mode === 'foot' && !dentro) coge(q.a, { j: q.j, k: q.k }); else toast('Te has ido del andén'); }
+          else { const q = esperaTram; esperaTram = null; if (que === 'subir' && p.mode === 'foot' && !dentro) { if (q.roba) robaTram(q.j, q.k); else coge(q.a, { j: q.j, k: q.k }); } else toast('Te has ido del andén'); }
         }
         const o = $('obj'); o.classList.toggle('hide', !t || !!dentro); if (t) $('objT').textContent = t;
         const q = estadoPesquisa({ estrellas, llamadas: pers.pendientes, unidades: pers.coches, fichado: ficha.conocido() }), e = $('pesq'); e.textContent = q; e.classList.toggle('hide', !q);

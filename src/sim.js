@@ -149,8 +149,13 @@ export class Sim {
       const empujon = !c.down && !c.muneco && p.mode === 'foot' && p.v > 4 && d < .95;
       if (!c.muneco && (c.down || empujon) && !c.sinMuneco && d < 50 && F.libres().munecos > 0) {
         const g = c.golpe || { x: Math.sin(p.h) * (empujon ? p.v : 1.5), z: Math.cos(p.h) * (empujon ? p.v : 1.5) };
-        c.muneco = F.muneco({ x: c.x, z: c.z, h: c.h });
-        c.muneco.golpea(empujon ? 'pecho' : 'pelvis', { x: g.x * (empujon ? 8 : 28), y: empujon ? 0 : 30, z: g.z * (empujon ? 8 : 28) });
+        const rap = Math.hypot(g.x, g.z), k = rap > 18 ? 18 / rap : 1, gx = g.x * k, gz = g.z * k;
+        c.muneco = F.muneco({ x: c.x, z: c.z, h: c.h, vel: { x: gx * .3, y: 0, z: gz * .3 } });
+        if (empujon) c.muneco.golpea('pecho', { x: gx * 9, y: 0, z: gz * 9 });
+        else { // un coche pega en las piernas: se las lleva y el cuerpo voltea sobre el capo
+          for (const n of ['piernaI', 'piernaD']) c.muneco.golpea(n, { x: gx * 4, y: rap * .6, z: gz * 4 });
+          c.muneco.golpea('pelvis', { x: gx * 6, y: 11 * Math.min(3.5, rap * .28), z: gz * 6 });
+        }
         c.golpe = null; this.munecos.push(c);
       }
       if (!c.muneco) continue;
@@ -357,7 +362,7 @@ export class Sim {
     const p = this.p, M = this.M, W = this.W; p.aim = Math.max(0, (p.aim || 0) - dt);
     if (p.mode === 'foot') {
       let mx = inp.x, my = inp.y; const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
-      const sp = p.swim ? 2.2 : inp.run ? 7.8 : inp.trote ? 3.6 : 2.5, go = l > .08; p.sv = p.sv || 0; // se anda; para correr, el boton
+      const sp = p.swim ? 2.2 : inp.run ? (inp.cansado ? 5.2 : 7.8) : inp.trote ? 3.6 : 2.5, go = l > .08; p.sv = p.sv || 0; // se anda; para correr, el boton
       if (go) p.dir = camYaw + Math.atan2(-mx, my); p.sv += ((go ? sp * Math.min(1, l) : 0) - p.sv) * Math.min(1, dt * (go ? 6 : 11));
       if (p.sv > .06) {
         const a = p.dir;

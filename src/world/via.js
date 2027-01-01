@@ -50,15 +50,34 @@ export function aplanaVia(M, puntos) {
   return mejor.size;
 }
 
-// ¿esta (x, z) a menos de r metros del recorrido?
+// ¿esta (x, z) a menos de r metros del recorrido? Con rejilla de 32 m: se pregunta miles de veces (hierba y arboles)
 export function cercaDe(puntos, r) {
+  const L = 32, R = new Map(), K = (i, j) => i * 100003 + j;
+  for (let i = 2; i < puntos.length; i += 2) {
+    const ax = puntos[i - 2], az = puntos[i - 1], bx = puntos[i], bz = puntos[i + 1], s = [ax, az, bx - ax, bz - az];
+    for (let u = Math.floor((Math.min(ax, bx) - r) / L); u <= Math.floor((Math.max(ax, bx) + r) / L); u++)
+      for (let v = Math.floor((Math.min(az, bz) - r) / L); v <= Math.floor((Math.max(az, bz) + r) / L); v++) { let l = R.get(K(u, v)); if (!l) R.set(K(u, v), l = []); l.push(s); }
+  }
   return (x, z) => {
-    for (let i = 2; i < puntos.length; i += 2) {
-      const ax = puntos[i - 2], az = puntos[i - 1], ux = puntos[i] - ax, uz = puntos[i + 1] - az;
-      if (Math.abs(ax - x) > 60 || Math.abs(az - z) > 60) continue;
+    for (const [ax, az, ux, uz] of R.get(K(Math.floor(x / L), Math.floor(z / L))) || []) {
       const t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
       if (Math.hypot(x - ax - ux * t, z - az - uz * t) < r) return true;
     }
     return false;
   };
+}
+
+// ningun edificio sobre la via: los que la pisan (huellas mal situadas en los datos) se quitan. Su planta se encoge a un
+// punto fuera del mapa, asi no se dibujan, no chocan ni cuentan como edificio
+export function despejaVia(M, puntos, margen = 2.5) {
+  const B = M.bld, veces = new Map();
+  for (let i = 2; i < puntos.length; i += 2) {
+    const ax = puntos[i - 2], az = puntos[i - 1], l = Math.hypot(puntos[i] - ax, puntos[i + 1] - az) || 1, dx = (puntos[i] - ax) / l, dz = (puntos[i + 1] - az) / l;
+    for (let s = 0; s < l; s += 2) for (const o of [-margen, -margen / 2, 0, margen / 2, margen]) { const b = M.inBuilding(ax + dx * s - dz * o, az + dz * s + dx * o); if (b >= 0 && b < B.N) veces.set(b, (veces.get(b) || 0) + 1); }
+  }
+  for (const b of veces.keys()) {
+    for (let k = B.off[b]; k < B.off[b + 1]; k++) { B.xy[2 * k] = M.X0 - 500; B.xy[2 * k + 1] = M.Z0 - 500; }
+    M.hito.set(b, { fuera: true });
+  }
+  return veces.size;
 }

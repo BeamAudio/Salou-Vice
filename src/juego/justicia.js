@@ -68,7 +68,9 @@ export function creaJusticia(jg) {
     // lo leve es una multa en el sitio; lo grave acaba en la comisaria de los Mossos
     const L = cargos || ['delito1'], grave = esGrave(L), textos = [...new Set(L)].map(c => jg.ley.sanciona(c));
     ficha.borra(); limpia(); jg.guarda();
-    const q = grave ? jg.mossos : jg.comisaria(); jg.funde(() => { aCasa(q); jg.toast('Detenido. ' + textos.join(' · ') + ' · Sales de ' + q.n); });
+    // lo leve se paga alli mismo y se sigue camino, sin bajar del vehiculo
+    if (!grave) return jg.toast(textos.join(' · ') + ' · Puede seguir');
+    const q = jg.mossos; jg.funde(() => { aCasa(q); jg.toast('Detenido. ' + textos.join(' · ') + ' · Sales de ' + q.n); });
   }
   function interrumpe() { // antes de saltar a otro sitio
     if (jg.dentro) jg.sal(); if (jg.transito.via) { if (!jg.transito.via.esperando) jg.baja(); else jg.transito.deja(); } jg.esperando = null; if (jg.curro && (jg.curro.tipo === 'bus' || jg.curro.tipo === 'tram')) jg.curro = null;

@@ -21,10 +21,12 @@ export class Hierba {
     const N = this.N, M = this.M, k = ((i % N) + N) % N + (((j % N) + N) % N) * N, r = hash(i * 12.71 + j * 3.93), r2 = hash(r * 91.7), r3 = hash(r2 * 37.1), x = (i + r) * this.s, z = (j + r2) * this.s, c = M.C(x, z), I = this.I; let pr = 0, h = 0, G = null;
     if (c === 2 || c === 10) { pr = .95; h = .07 + r3 * .07; G = [.30 + r * .1, .46 + r2 * .1, .12]; } else if (c === 3) { pr = .6; h = .07 + r3 * .16; G = r < .5 ? [.42, .46, .2] : [.62, .55, .32]; } else if (c === 12) { pr = .8; h = .09 + r3 * .24; G = r < .4 ? [.36, .44, .18] : [.66, .58, .34]; }
     else if (c === 15) { pr = .5; h = .05 + r3 * .12; G = r < .6 ? [.33, .46, .15] : [.62, .56, .32]; } else if (c === 0 || c === 13) { pr = .85; h = .05 + r3 * .17; G = r < .35 ? [.38, .46, .18] : [.68, .6, .36]; } else if (c === 4 || c === 5) { pr = .25; h = .08 + r3 * .18; G = [.4, .46, .2]; }
+    h *= 2.1; // hierba larga
     const v = hash(Math.floor(x / 3.7) * 5.1 + Math.floor(z / 3.7) * 9.7); let ok = r3 < pr * (c === 2 || c === 10 ? 1 : .35 + v * 1.3);
+    if (ok && M.sinVia?.(x, z)) ok = false;
     if (ok) { const e = M.nearRoad(x, z, 12); if (e && e.d < e.e.hw + (M.urban(x, z) ? this.W.sidewalkW(e.e.cls) + (this.W.sidewalkW(e.e.cls) ? 2.3 : .15) : .15)) ok = false; if (ok && (M.inBuilding(x, z) >= 0 || M.H(x, z) < .5 || this.duro(x, z))) ok = false; if (ok) for (const p of M.cZ.get(this.ck(x, z)) || []) if (Math.hypot(p.x - x, p.z - z) < Math.max(p.w, p.h) / 2 + 1.6) { ok = false; break; } }
     const o = this.on || (this.on = new Uint8Array(N * N)); this.nOn = (this.nOn || 0) + (ok ? 1 : 0) - o[k]; o[k] = ok ? 1 : 0; if (!ok) { I.setMatrixAt(k, this.m0); return; }
-    const w = c === 2 || c === 10 ? .85 + r * .5 : .7 + h * 1.8; this.e.set((r - .5) * .3, r2 * 6.28, 0); this.m.makeRotationFromEuler(this.e); this.k.set(w * (this.ew || 1), h * (this.eh || 1), w * (this.ew || 1)); this.m.scale(this.k); this.m.setPosition(x, M.H(x, z) + .02, z); I.setMatrixAt(k, this.m); const a = I.instanceColor.array; a[k * 3] = G[0]; a[k * 3 + 1] = G[1]; a[k * 3 + 2] = G[2];
+    const w = c === 2 || c === 10 ? .85 + r * .5 : .7 + h * .9; this.e.set((r - .5) * .3, r2 * 6.28, 0); this.m.makeRotationFromEuler(this.e); this.k.set(w * (this.ew || 1), h * (this.eh || 1), w * (this.ew || 1)); this.m.scale(this.k); this.m.setPosition(x, M.H(x, z) + .02, z); I.setMatrixAt(k, this.m); const a = I.instanceColor.array; a[k * 3] = G[0]; a[k * 3 + 1] = G[1]; a[k * 3 + 2] = G[2];
   }
   update(x, y, z, t, on, fino) {
     this.I.geometry.setDrawRange(fino ? 18 : 0, fino ? 63 : 18);
@@ -50,7 +52,7 @@ function textura() {
 export class HierbaLejos extends Hierba {
   constructor(scene, M, W, N = 128, paso = 1.1) {
     super(scene, M, W, N, paso);
-    this.ew = 1.5; this.eh = 3.4; // cada impostor representa un corro de briznas
+    this.ew = 1.5; this.eh = 2.3; // cada impostor representa un corro de briznas
     const g = new THREE.BufferGeometry(), p = [], uv = [], idx = [];
     for (const a of [0, Math.PI / 2]) {
       const k = p.length / 3, x = Math.cos(a) * .5, z = Math.sin(a) * .5;

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
 import { creaCoche, conduce } from '../../src/fisica/coche.js';
-import { creaMuneco } from '../../src/fisica/muneco.js';
+import { creaMuneco, LIMITES, PARTES, aVector } from '../../src/fisica/muneco.js';
+import { mulq, conj } from '../../src/fisica/mat.js';
 import { creaMotor } from '../../src/fisica/motor.js';
 
 await R.init();
@@ -56,6 +57,18 @@ test('muneco: un golpe fuerte lo tumba y despues se levanta solo', () => {
   assert.ok(minimo < .45 && minimo > .08, `ha caido sobre el suelo, no dentro: ${minimo}`); assert.ok(levantado > 1, 'se ha levantado');
   for (const b of Object.values(m.cuerpos)) { const p = b.translation(); assert.ok(Number.isFinite(p.x + p.y + p.z) && p.y > -.3 && p.y < 3); }
 });
+test('muneco: en un golpe violento ninguna articulacion se dobla al reves', async () => {
+  const R = (await import('@dimforge/rapier3d-compat')).default; await R.init();
+  const w = new R.World({ x: 0, y: -9.81, z: 0 }), m = creaMuneco(R, w, { x: 0, y: 0, z: 0, vel: { x: 0, y: 1, z: 4 } });
+  m.golpea('piernaI', { x: 30, y: 12, z: 45 }); m.golpea('cabeza', { x: -18, y: 0, z: -9 });
+  let pasados = 0, medidos = 0, tarde = 0; const Q = n => m.cuerpos[n].rotation();
+  for (let i = 0; i < 360; i++) { m.paso(1 / 60, () => 0); w.timestep = 1 / 60; w.step();
+    for (const [n, L] of Object.entries(LIMITES)) { const padre = PARTES[n][0], v = aVector(mulq(conj(Q(padre)), Q(n))); const fuera = Math.max(...v.map((a, k) => Math.max(L[k][0] - a, a - L[k][1], 0))); if (i > 40) { medidos++; if (fuera > .6) pasados++; } if (i > 300) tarde = Math.max(tarde, fuera); } }
+  assert.ok(Object.values(m.cuerpos).every(b => Number.isFinite(b.translation().y) && b.translation().y > -.3 && b.translation().y < 6), 'sigue sobre el suelo');
+  console.log('fuera de limites', (pasados / medidos * 100).toFixed(1), '% del tiempo; en reposo', tarde.toFixed(2));
+  assert.ok(pasados / medidos < .08 && tarde < .4, `se sale de los limites: ${(pasados / medidos * 100).toFixed(1)} % y en reposo ${tarde.toFixed(2)}`);
+});
+
 test('muneco: un empujon suave no lo tira', () => {
   const w = mundo(), m = creaMuneco(R, w, { x: 0, y: 0, z: 0 });
   corre(w, m, 1); m.golpea('pecho', { x: 0, y: 0, z: 15 });

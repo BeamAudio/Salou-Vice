@@ -1,4 +1,4 @@
-import { aplanaVia, cercaDe } from './world/via.js';
+import { aplanaVia, cercaDe, despejaVia } from './world/via.js';
 import { VERSION } from './protocolo.js';
 import { creaHud } from './hud.js';
 import { volante, ayuda } from './teclado.js';
@@ -44,6 +44,8 @@ const M = loadMap($('map').textContent, { look: $('look').textContent, veg: $('v
 aceleraMapa(M);
 aplanaVia(M, PUEBLO.tram.p.map(n => n / 10)); // rasante de la via, antes de construir nada
 M.enVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 6);
+M.sinVia = cercaDe(PUEBLO.tram.p.map(n => n / 10), 4.2); // aqui no crece nada ni se pone mobiliario
+despejaVia(M, PUEBLO.tram.p.map(n => n / 10));
 M.puente = creaPuentes(PUEBLO.puentes, M, PUEBLO.tram.p.map(n => n / 10)); // calzadas sobre puentes, a partir de la red de calles
 const geo = (lat, lon) => [(lon - M.lon0) * M.kx, -(lat - M.lat0) * M.ky];
 const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668, 1.0605)], ['Vilafortuny', ...geo(41.0700, 1.0945)], ['Cap Salou', ...geo(41.0622, 1.1690)], ['La Pineda', ...geo(41.0772, 1.1830)], ['Aeroport de Reus', 0, 0], ['PortAventura', 1826, -1350]];
@@ -189,6 +191,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH' && !e.repeat) horn(true);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
+// Mayus tambien por el estado de la tecla que da el navegador: hay teclados que no mandan ShiftLeft/ShiftRight
+let mayus = false; for (const t of ['keydown', 'keyup', 'mousedown']) addEventListener(t, e => { mayus = e.shiftKey; }, true); addEventListener('blur', () => { mayus = false; });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyT') armas.suelta(); if (e.code === 'KeyH') horn(false); });
 // ---- PC: raton capturado (clic en la pantalla; Esc lo suelta) y mando
 const armas = creaArmas({ touch, alCambiar: k => { raton = false; btn.fire = false; if (k !== 'manos') sim.susto?.(p.x, p.z, 9); } });
@@ -487,7 +491,7 @@ function quadro(now) {
   const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
   inp.x = kx || jx; inp.y = ky || jy;
   inp.gas = btn.gas || (p.mode === 'plane' && keys.ShiftLeft); inp.brake = btn.brake || (p.mode === 'plane' && keys.ControlLeft);
-  inp.jump = btn.jump || btn.drift || keys.Space; inp.run = keys.ShiftLeft || keys.ShiftRight || btn.run;
+  inp.jump = btn.jump || btn.drift || keys.Space; inp.run = keys.ShiftLeft || keys.ShiftRight || mayus || btn.run;
   inp.trote = !touch && !(keys.AltLeft || keys.AltRight); // con teclado se trota; Alt para andar
   if (!touch) {
     timon = volante(timon, kx, dt); if (p.mode === 'car' && (kx || timon)) inp.x = timon;
