@@ -75,7 +75,7 @@ export function creaDetalles(scene, M, W) {
     return { m, max, dy, tono: tono.map(c => new THREE.Color(c)) };
   };
 
-  const hojas = malla(geoHoja(), ['#685228', '#563c22', '#786836', '#4a542b', '#87632a'], 680, matMate, .006);
+  const hojas = malla(geoHoja(), ['#685228', '#563c22', '#786836', '#4a542b', '#87632a', '#685228', '#d47494', '#e4a4b8'], 700, matMate, .006);
   const piedras = malla(piedraG, ['#8d877c', '#a8a196', '#6d6a64', '#b8ad99'], 580, matMate, .010);
   const papeles = malla(geoPapel(), ['#ece8dc', '#e2dac6', '#d8dee4', '#eee2c2', '#dcd6c8'], 320, matMate, .006);
   const latas = malla(geoLata(), ['#b82c2c', '#26589e', '#3f8446', '#c2c7cc', '#d6cbb8', '#c67828'], 180, matBrillo, 0);

@@ -116,27 +116,30 @@ export function createSky(scene, renderer) {
     float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
     void main(){ vec2 p=w.xz;
       vec2 g=wv(p,vec2(.82,.57),.18,1.2)*.42 + wv(p,vec2(-.32,.95),.41,1.85)*.22 + wv(p,vec2(.93,-.36),.95,2.5)*.08;
-      vec2 q=p*.85+t*vec2(.52,.32); vec2 q2=p*2.1-t*vec2(.35,.48);
-      g+=vec2(n(q)-n(q+vec2(.6,0.)), n(q)-n(q+vec2(0.,.6)))*.26;
-      g+=vec2(n(q2)-n(q2+vec2(.4,0.)), n(q2)-n(q2+vec2(0.,.4)))*.10;
+      vec2 q=p*.85+t*vec2(.52,.32), q2=p*2.1-t*vec2(.35,.48), q3=p*4.8+t*vec2(.28,-.41);
+      g+=vec2(n(q)-n(q+vec2(.6,0.)), n(q)-n(q+vec2(0.,.6)))*.28;
+      g+=vec2(n(q2)-n(q2+vec2(.4,0.)), n(q2)-n(q2+vec2(0.,.4)))*.14;
+      g+=vec2(n(q3)-n(q3+vec2(.25,0.)), n(q3)-n(q3+vec2(0.,.25)))*.06;
       float dist=length(cameraPosition-w), far=clamp(dist/750.,0.,1.);
       vec3 no=normalize(vec3(-g.x*(1.-far*.85),1.,-g.y*(1.-far*.85)));
       vec3 v=normalize(cameraPosition-w);
       float fr=.04+.96*pow(clamp(1.-max(dot(no,v),0.),0.,1.),4.);
       vec3 r=reflect(-v,no);
       // reflejo del cielo mediterraneo + destello solar calido en el horizonte
-      vec3 refl=mix(hor, zen, pow(max(r.y,0.),0.48)) + sunCol*pow(max(dot(r,sun),0.),10.)*.22*(1.-night*.7);
-      // gradiente de mar: turquesa vibrante en la costa hacia azul cobalto profundo
-      float shallow=smoothstep(650.,120.,dist)*(0.5+0.5*n(p*.015+t*.03));
-      vec3 deepCol=vec3(0.008,0.11,0.28), turqCol=vec3(0.02,0.42,0.48);
-      vec3 water=mix(deepCol, turqCol, shallow*0.65)*(1.-night*0.86);
+      vec3 refl=mix(hor, zen, pow(max(r.y,0.),0.48)) + sunCol*pow(max(dot(r,sun),0.),10.)*.25*(1.-night*.7);
+      // gradiente de mar + causticas solares en aguas poco profundas
+      float shallow=smoothstep(650.,110.,dist)*(0.5+0.5*n(p*.015+t*.03));
+      float caust=pow(1.-clamp(abs(n(p*.72+t*vec2(.24,.18))-n(p*.86-t*vec2(.19,.26)))*4.8,0.,1.),3.4)*shallow*(1.-far)*(1.-night*.85);
+      vec3 deepCol=vec3(0.008,0.10,0.27), turqCol=vec3(0.02,0.44,0.50);
+      vec3 water=(mix(deepCol, turqCol, shallow*0.68) + vec3(0.18,0.42,0.40)*caust*0.42)*(1.-night*0.86);
       vec3 c=mix(water, refl, clamp(fr*0.88+0.05,0.,0.95));
-      // crestas suaves de espuma y camino de luz solar
-      float foam=smoothstep(0.68,0.92,length(g))*(1.-far)*0.22*(1.-night*.8);
+      // crestas de espuma y destellos de sol sobre el oleaje
+      float foam=smoothstep(0.62,0.92,length(g))*(1.-far)*0.28*(1.-night*.8);
       c=mix(c, vec3(0.92,0.97,1.0), foam);
-      c+=sunCol*pow(max(dot(r,sun),0.),220.)*(3.4-night*2.5);
-      c+=sunCol*pow(max(dot(r,sun),0.),28.)*0.22*(1.-night*.7);
-      gl_FragColor=vec4(clamp(c,vec3(0.),vec3(12.)), mix(0.82,0.99,clamp(fr*1.8+far,0.,1.)));
+      float specA=pow(max(dot(r,sun),0.),340.)*(4.2-night*3.0);
+      float specB=pow(max(dot(r,sun),0.),32.)*0.24*(1.-night*.7);
+      c+=sunCol*(specA+specB);
+      gl_FragColor=vec4(clamp(c,vec3(0.),vec3(14.)), mix(0.76,0.99,clamp(fr*1.85+far,0.,1.)));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       #include <fog_fragment>
@@ -147,7 +150,7 @@ export function createSky(scene, renderer) {
   const es = new THREE.Scene();
   es.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: 'varying vec3 d; void main(){ float y=normalize(d).y; vec3 c = y>0. ? mix(vec3(1.12,1.02,.88), vec3(.14,.34,.78), pow(y,.44)) : mix(vec3(.48,.42,.34), vec3(.06,.055,.05), min(1.,-y*4.)); c+=vec3(1.8)*smoothstep(.92,1.,dot(normalize(d),normalize(vec3(.4,.7,.5)))); gl_FragColor=vec4(c,1.); }'
+    fragmentShader: 'varying vec3 d; void main(){ vec3 n=normalize(d); float y=n.y; vec3 c = y>0. ? mix(vec3(1.18,1.06,.90), vec3(.14,.36,.84), pow(y,.42)) : mix(vec3(.52,.45,.36), vec3(.06,.055,.05), min(1.,-y*4.)); c+=vec3(2.4,2.1,1.7)*smoothstep(.91,1.,dot(n,normalize(vec3(.4,.7,.5)))); gl_FragColor=vec4(c,1.); }'
   })));
   const env = new THREE.PMREMGenerator(renderer).fromScene(es, 0, .1, 100).texture;
   const out = { sun, sunDir, hemi, env, night: 0, hour: 12 };

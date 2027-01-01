@@ -51,15 +51,15 @@ export function geometria(d, color, color2 = '#20242a') {
 }
 // material de la carroceria: rugosidad y metal por clase, oclusion horneada, matricula dibujada, luces de noche
 export function material(uNight, cristal = false, dentro = false) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .3, roughness: .38, envMapIntensity: 1.15 });
-  if (cristal) Object.assign(m, { transparent: true, depthWrite: false, envMapIntensity: 1.6 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .3, roughness: .34, envMapIntensity: 1.28 });
+  if (cristal) Object.assign(m, { transparent: true, depthWrite: false, envMapIntensity: 1.75 });
   if (dentro) m.side = THREE.DoubleSide;
   const tabla = CLASES.map(c => c ? new THREE.Vector2(c[1], c[2]) : new THREE.Vector2(.5, 0));
   m.onBeforeCompile = s => {
     s.uniforms.night = uNight; s.uniforms.acab = { value: tabla };
-    s.vertexShader = 'attribute float gl, ao; attribute vec2 uvp; varying float vG, vAo; varying vec2 vP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vG=gl; vAo=ao; vP=uvp;')
+    s.vertexShader = 'attribute float gl, ao; attribute vec2 uvp; varying float vG, vAo; varying vec2 vP; varying vec3 vObjP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vG=gl; vAo=ao; vP=uvp; vObjP=position;')
       .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n if(gl<0.5||gl>1.5) vColor.rgb=color.rgb;\n#endif');
-    s.fragmentShader = 'uniform float night; uniform vec2 acab[21]; varying float vG, vAo; varying vec2 vP;\n' + s.fragmentShader
+    s.fragmentShader = 'uniform float night; uniform vec2 acab[21]; varying float vG, vAo; varying vec2 vP; varying vec3 vObjP;\n' + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
       int G=int(vG+0.5);
       if(G==8){ // matricula inventada: banda azul, cuatro cifras y tres consonantes dibujadas con una fuente de 3x5
@@ -67,16 +67,32 @@ export function material(uNight, cristal = false, dentro = false) {
         else if(q.x>0.13 && q.x<0.945 && q.y>0.2 && q.y<0.8){ float u=(q.x-0.13)/0.102; int k=int(u); vec2 g=vec2(fract(u)/0.78, (0.8-q.y)/0.6);
           if(k!=4 && g.x<1.0){ int sem=int(vColor.b*255.0+0.5), n=(sem*37+k*13+(sem*k)%7*5); 
             int F[18]=int[18](31599,11415,29671,29647,23497,31183,31215,29257,31727,31695,27566,29263,27502,31204,23533,18727,29842,23469);
-            int G3=F[k<4 ? n%10 : 10+n%8]; int b=14-(min(4,int(g.y*5.0))*3+min(2,int(g.x*3.0))); if(((G3>>b)&1)==1) diffuseColor.rgb=vec3(0.015); } } }`)
+            int G3=F[k<4 ? n%10 : 10+n%8]; int b=14-(min(4,int(g.y*5.0))*3+min(2,int(g.x*3.0))); if(((G3>>b)&1)==1) diffuseColor.rgb=vec3(0.015); } } }
+      else if((G==1||G==16) && length(vViewPosition)<24.){
+        float flk=fract(sin(dot(floor(vObjP*420.),vec3(12.9898,78.233,37.719)))*43758.5453);
+        diffuseColor.rgb *= 0.96 + 0.08 * flk * (1.-smoothstep(8.,24.,length(vViewPosition)));
+      }`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor=acab[G].x; metalnessFactor=acab[G].y;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if(!gl_FrontFacing){ diffuseColor.rgb=vec3(0.012); roughnessFactor=0.95; metalnessFactor=0.0; }
-      if(G==5) totalEmissiveRadiance+=vec3(1.0,0.95,0.82)*(0.05+night*1.55); if(G==6) totalEmissiveRadiance+=vec3(0.95,0.03,0.04)*(0.06+night*1.05);`)
+      if(G==5) totalEmissiveRadiance+=vec3(1.0,0.94,0.80)*(0.08+night*1.75);
+      if(G==6) totalEmissiveRadiance+=vec3(0.98,0.03,0.03)*(0.09+night*1.25);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      float oc=clamp(vAo,0.18,1.0); reflectedLight.indirectDiffuse*=oc; reflectedLight.indirectSpecular*=mix(1.0,oc,0.85); reflectedLight.directDiffuse*=mix(1.0,oc,0.45); reflectedLight.directSpecular*=mix(1.0,oc,0.55);`)
+      float oc=clamp(vAo,0.14,1.0);
+      reflectedLight.indirectDiffuse*=oc; reflectedLight.indirectSpecular*=mix(1.0,oc,0.88);
+      reflectedLight.directDiffuse*=mix(1.0,oc,0.48); reflectedLight.directSpecular*=mix(1.0,oc,0.58);
+#if NUM_DIR_LIGHTS > 0
+      if(G==1||G==2||G==9||G==12||G==13||G==16){
+        vec3 _vv=normalize(vViewPosition), _ll=directionalLights[0].direction, _hh=normalize(_ll+_vv);
+        float _nv=clamp(abs(dot(normal,_vv)),0.,1.), _fr=0.04+0.96*pow(1.-_nv,4.);
+        float _cc=pow(max(dot(normal,_hh),0.), G==12||G==13 ? 160. : 120.) * max(dot(normal,_ll),0.) * (G==1||G==16 ? 0.55 : 0.72);
+        reflectedLight.directSpecular += min(directionalLights[0].color * _cc * (0.35 + 0.65*_fr) * oc, vec3(5.));
+        reflectedLight.indirectSpecular += min(vec3(0.14,0.19,0.28) * _fr * (1.-night*0.75) * (G==1||G==16 ? 0.45 : 0.30) * oc, vec3(1.2));
+      }
+#endif`)
       .replace('#include <opaque_fragment>', cristal ? `#include <opaque_fragment>
-      float fr=pow(clamp(1.0-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.0); gl_FragColor.a = G==13 ? 0.16+fr*0.42 : clamp(0.48+fr*0.48,0.0,0.92);` : '#include <opaque_fragment>');
+      float fr=pow(clamp(1.0-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.0); gl_FragColor.a = G==13 ? 0.16+fr*0.44 : clamp(0.46+fr*0.48,0.0,0.94);` : '#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'veh' + cristal + dentro;
+  m.customProgramCacheKey = () => 'veh-v2-' + cristal + dentro;
   return m;
 }

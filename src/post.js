@@ -44,8 +44,8 @@ export function createPost(renderer) {
     void main(){ vec3 p=vp(u); float d=-p.z; if(d>72.){ gl_FragColor=vec4(1.,1.,0.,1.); return; }
       vec3 a=vp(u+vec2(px.x,0.))-p, b=p-vp(u-vec2(px.x,0.)), c=vp(u+vec2(0.,px.y))-p, e=p-vp(u-vec2(0.,px.y));
       vec3 cr=cross(abs(a.z)<abs(b.z)?a:b, abs(c.z)<abs(e.z)?c:e); float cl=length(cr); vec3 n=cl>1e-5?cr/cl:vec3(0.,0.,1.);
-      float g=fract(52.9829189*fract(dot(floor(u/px),vec2(.06711056,.00583715))))*6.2832, r=min(1.45/(d*P.y*2.),.20), o=0.;
-      for(float i=0.;i<14.;i++){ if(i>=N) break; float t=(i+.6)/N, k=g+i*2.39996; vec3 v=vp(u+vec2(cos(k)*P.y/P.x,sin(k))*r*t)-p; float l=dot(v,v); o+=max(dot(v,n)-.01*d-.012,0.)/(l+.06)*smoothstep(3.4,.4,l); }
+      float g=fract(52.9829189*fract(dot(floor(u/px),vec2(.06711056,.00583715))))*6.2832, r=min(1.30/(d*P.y*2.),.18), o=0.;
+      for(float i=0.;i<14.;i++){ if(i>=N) break; float t=(i+.6)/N, k=g+i*2.39996; vec3 v=vp(u+vec2(cos(k)*P.y/P.x,sin(k))*r*t)-p; float l=dot(v,v); o+=max(dot(v,n)-.01*d-.012,0.)/(l+.06)*smoothstep(3.2,.35,l); }
       gl_FragColor=vec4(mix(clamp(1.-o/N*2.5,0.,1.),1.,smoothstep(38.,72.,d)),d/72.,0.,1.); }`, { dt: { value: null }, P: { value: new THREE.Vector4() }, px: { value: new THREE.Vector2() }, N: { value: 6 } });
   // desenfoque separable bilateral (5 muestras en vez de 16 en cuadro)
   const aob = mk(`uniform sampler2D t; uniform vec2 d; varying vec2 u;

@@ -34,15 +34,40 @@ export class World {
     const L = (o) => new THREE.MeshLambertMaterial(o);
     const off = (f) => ({ polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: f });
     const tono = (m, k) => { m.color.setScalar(k); return m; }; // suelos menos lavados a pleno sol
-    const propMat = L({ vertexColors: true, side: THREE.DoubleSide });
+    const propMat = L({ vertexColors: true, side: THREE.DoubleSide }), nt = this.nt || (this.nt = TX.noiseTex());
     propMat.onBeforeCompile = s => {
       s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
         { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
-          totalEmissiveRadiance += directionalLights[0].color * pow(max(dot(normal,_h),0.),24.) * max(dot(normal,_l),0.) * 0.14; }
+          float _fr=pow(clamp(1.-max(dot(normal,_v),0.),0.,1.),3.5);
+          totalEmissiveRadiance += min(directionalLights[0].color * (pow(max(dot(normal,_h),0.),28.) * max(dot(normal,_l),0.) * 0.16 + _fr * 0.045), vec3(2.5)); }
 #endif`);
     };
-    propMat.customProgramCacheKey = () => 'prop-sheen';
+    propMat.customProgramCacheKey = () => 'prop-sheen-v2';
+    const colMat = L({ vertexColors: true, side: THREE.DoubleSide });
+    colMat.onBeforeCompile = s => {
+      s.uniforms.oN = { value: nt }; s.uniforms.uUltra = this.uUltra;
+      s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
+      s.fragmentShader = 'uniform sampler2D oN; uniform float uUltra; varying vec3 vW;\n' + s.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        if(distance(cameraPosition,vW)<48.){
+          float g1=texture2D(oN,vW.xz/2.4+vW.y*.37).r-.74, g2=texture2D(oN,vW.zx/9.5+vW.y*.13).r-.74;
+          diffuseColor.rgb *= 1.0 + g1*.32 + g2*.22;
+        }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if(uUltra>0. && distance(cameraPosition,vW)<36.){
+          float gx=texture2D(oN,(vW.xz+vec2(.04,0.))/1.6+vW.y*.4).r-texture2D(oN,(vW.xz-vec2(.04,0.))/1.6+vW.y*.4).r;
+          float gz=texture2D(oN,(vW.xz+vec2(0.,.04))/1.6+vW.y*.4).r-texture2D(oN,(vW.xz-vec2(0.,.04))/1.6+vW.y*.4).r;
+          vec3 _nn=normal+mat3(viewMatrix)*(vec3(-gx,0.,-gz)*1.2*uUltra*(1.-smoothstep(18.,36.,distance(cameraPosition,vW))));
+          float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl;
+        }`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+        { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+          totalEmissiveRadiance += min(directionalLights[0].color * pow(max(dot(normal,_h),0.),22.) * max(dot(normal,_l),0.) * 0.085, vec3(2.)); }
+#endif`);
+    };
+    colMat.customProgramCacheKey = () => 'col-stone';
     const shCv = document.createElement('canvas'); shCv.width = 64; shCv.height = 128;
     const sg = shCv.getContext('2d'), gr = sg.createRadialGradient(32, 64, 10, 32, 64, 58);
     gr.addColorStop(0, 'rgba(6,8,14,0.72)'); gr.addColorStop(0.55, 'rgba(6,8,14,0.42)'); gr.addColorStop(1, 'rgba(6,8,14,0)');
@@ -52,9 +77,9 @@ export class World {
     this.carShGeo.translate(0, .035, 0);
     const horm = TX.hormigon(), cesp = TX.cesped();
     this.m = {
-      asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', this.nt || (this.nt = TX.noiseTex()), off(-1)), rosa: pavimento('rosa', this.nt || (this.nt = TX.noiseTex()), off(-1)),
+      asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', nt, off(-1)), rosa: pavimento('rosa', nt, off(-1)),
       mark: L({ map: TX.paint(), ...off(-3) }), roof: L({ map: TX.photo('roof', 4), normalMap: TX.photoNormal('roof', 3.0, 4), normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }), tile: this.tejaMat(),
-      col: L({ vertexColors: true, side: THREE.DoubleSide }), obra: L({ map: horm, normalMap: horm.userData.norm, normalScale: new THREE.Vector2(1.1, 1.1) }), talud: L({ map: cesp, normalMap: cesp.userData.norm, normalScale: new THREE.Vector2(1.0, 1.0), side: THREE.DoubleSide }), rail: this.railMat(),
+      col: colMat, obra: L({ map: horm, normalMap: horm.userData.norm, normalScale: new THREE.Vector2(1.1, 1.1) }), talud: L({ map: cesp, normalMap: cesp.userData.norm, normalScale: new THREE.Vector2(1.0, 1.0), side: THREE.DoubleSide }), rail: this.railMat(),
       pint: L({ vertexColors: true, ...off(-2) }), sue: this.sueloMat(), agua: this.aguaMat(),
       prop: propMat, car: materiales(this.uNight || (this.uNight = { value: 0 })), cabina: materialesDentro(this.uNight), boat: boatMat(this.uNight),
       fac: this.facadeMat(), terr: this.terrainMat(),
@@ -194,10 +219,9 @@ export class World {
   }
   signMesh(text, x, y, z, ry, w = 1.3) {
     let mat = this.signCache.get(text);
-    if (!mat) this.signCache.set(text, mat = new THREE.MeshLambertMaterial({ map: TX.sign(text) }));
-    const g = new THREE.Group();
-    for (const f of [0, Math.PI]) { const p = new THREE.Mesh(this.signGeo || (this.signGeo = new THREE.PlaneGeometry(1, .22)), mat); p.rotation.y = f; p.position.z = f ? -.02 : .02; g.add(p); }
-    g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(w); return g;
+    if (!mat) this.signCache.set(text, mat = new THREE.MeshLambertMaterial({ map: TX.sign(text), side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(this.signGeo || (this.signGeo = new THREE.PlaneGeometry(1, .22)), mat);
+    m.position.set(x, y, z); m.rotation.y = ry; m.scale.setScalar(w); m.receiveShadow = false; m.userData.fino = true; return m;
   }
   // ----------------------------------------------------------------- chunk
   // sincrono: para cuando la zona tiene que estar lista ya (aparicion, teletransporte)

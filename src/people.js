@@ -58,9 +58,18 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
             diffuseColor.rgb=mix(c*(.75+lu*1.1), diffuseColor.rgb, smoothstep(.35,.65,vPiel));
           } else {
           float cm = vMapUv.x<0.5 && vMapUv.y<0.667 ? smoothstep(-0.035,0.02,diffuseColor.b-diffuseColor.g) : 0.0;
-          ${p.use ? 'cm *= 1.0; float lm = dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*(0.35+lm*1.6), cm);' : 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, cm);'} }`);
+          ${p.use ? 'cm *= 1.0; float lm = dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*(0.35+lm*1.6), cm);' : 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, cm);'} }`)
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+          { vec3 _pv=normalize(vViewPosition), _pl=directionalLights[0].direction, _ph=normalize(_pl+_pv);
+            float _pfr=pow(clamp(1.-max(dot(normal,_pv),0.),0.,1.),3.5);
+            float _pnd=max(dot(normal,_pl),0.);
+            float _psp=pow(max(dot(normal,_ph),0.), mix(18., 28., smoothstep(.35,.65,vPiel))) * mix(0.06, 0.09, smoothstep(.35,.65,vPiel)) * _pnd;
+            reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.06,0.78,0.62) * (0.12 * smoothstep(.35,.65,vPiel) * (1.-_pnd) * max(dot(normal,-_pl)*.5+.5,0.));
+            totalEmissiveRadiance += min(directionalLights[0].color * (_psp + _pfr * 0.055), vec3(1.2)); }
+#endif`);
       };
-      mat.customProgramCacheKey = () => 'gente' + p.use;
+      mat.customProgramCacheKey = () => 'gente-v2-' + p.use;
       dep.onBeforeCompile = s => { s.uniforms.bones = { value: this.tex }; s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', 'mat4 bM=boneM(); vec3 transformed = (bM*vec4(position,1.)).xyz;'); };
       dep.customProgramCacheKey = () => 'gente-sombra';
       const mk = (q, sh) => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
