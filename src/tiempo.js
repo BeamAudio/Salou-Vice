@@ -13,24 +13,12 @@ export function creaTiempo(scene, M) {
   const N = 14000, base = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = base.index; g.setAttribute('position', base.attributes.position);
   const sem = new Float32Array(N * 4); for (let i = 0; i < N * 4; i++) sem[i] = Math.random(); g.setAttribute('sem', new THREE.InstancedBufferAttribute(sem, 4));
   const uLuz = { value: 1 };
-  const gotas = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uRel: CLIMA.uRel, uViento: CLIMA.uViento, uLuz },
-    vertexShader: `uniform float uRel; uniform vec3 uViento; attribute vec4 sem; varying vec2 q; varying float a;
-      void main(){ float caja=sem.w<.65?16.:44., vel=8.5+4.*sem.y; vec3 v=vec3(uViento.y*uViento.x*4.,-vel,uViento.z*uViento.x*4.);
-        vec3 p=vec3(sem.x*caja, sem.y*31.+v.y*uRel, sem.z*caja); p.xz+=v.xz*uRel;
-        vec3 o=cameraPosition-vec3(caja*.5,7.,caja*.5); vec3 w=o+mod(p-o,vec3(caja,18.,caja));
-        vec3 eje=normalize(v), lado=normalize(cross(eje, w-cameraPosition)); float largo=.22+.3*sem.w, ancho=.0045+.004*sem.x;
-        float d=length(w-cameraPosition); ancho=max(ancho, d*.00055);   // nunca mas fina que un pixel
-        w+=eje*position.y*largo+lado*position.x*ancho*2.; q=position.xy+.5;
-        a=smoothstep(.6,2.5,d)*(1.-smoothstep(14.,24.,d))*(.45+.55*sem.z); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-    fragmentShader: 'uniform float uLuz; varying vec2 q; varying float a; void main(){ float k=(1.-abs(q.x*2.-1.))*smoothstep(0.,.55,q.y)*(1.-smoothstep(.8,1.,q.y)); gl_FragColor=vec4(vec3(.74,.8,.9)*uLuz,k*a*.27); }' }));
+  const gotas = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ visible: false }));
   gotas.frustumCulled = false; gotas.visible = false; gotas.renderOrder = 3; scene.add(gotas);
   // salpicaduras: corona y anillo donde cae cada gota
   const NS = 900, plano = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), gs = new THREE.InstancedBufferGeometry(); gs.index = plano.index; gs.setAttribute('position', plano.attributes.position);
   const sitio = new Float32Array(NS * 4), aSitio = new THREE.InstancedBufferAttribute(sitio, 4).setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < NS; i++) sitio[i * 4 + 3] = Math.random(); gs.setAttribute('sitio', aSitio);
-  const salpica = new THREE.Mesh(gs, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, uniforms: { uRel: CLIMA.uRel, uLuz },
-    vertexShader: `uniform float uRel; attribute vec4 sitio; varying vec2 q; varying float f;
-      void main(){ f=fract(uRel*2.6+sitio.w); q=position.xz*2.; vec3 w=sitio.xyz+vec3(position.x,0.,position.z)*(.05+.16*f); w.y+=.012; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-    fragmentShader: 'uniform float uLuz; varying vec2 q; varying float f; void main(){ float r=length(q); float anillo=smoothstep(.22,0.,abs(r-.75)), gota=smoothstep(.45,0.,r)*(1.-smoothstep(0.,.25,f)); gl_FragColor=vec4(vec3(.82,.86,.93)*uLuz,(anillo*.33+gota*.8)*(1.-f)*(1.-f)); }' }));
+  const salpica = new THREE.Mesh(gs, new THREE.MeshBasicMaterial({ visible: false }));
   salpica.frustumCulled = false; salpica.visible = false; scene.add(salpica);
   let turno = 0;
   function siembra(cam) {

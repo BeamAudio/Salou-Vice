@@ -64,6 +64,7 @@ const PLACES = [['Salou', ...geo(41.0768, 1.13165)], ['Cambrils', ...geo(41.0668
 // Los navegadores que no dicen su memoria (iPhone, ordenadores con Firefox) se quedan con los ajustes normales.
 const RAM = navigator.deviceMemory, MINIMO = touch && RAM !== undefined && (RAM <= 2 || (navigator.hardwareConcurrency || 8) <= 4), FLOJO = touch && RAM !== undefined && RAM <= 4;
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !MINIMO, powerPreference: 'high-performance' });
+await renderer.init(); // WebGPU se inicia de forma asincrona; sin WebGPU usa WebGL2
 const GPU = (() => { try { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch { return ''; } })(), MODESTA = graficaModesta(GPU);
 const porDefecto = MINIMO ? 0 : touch || MODESTA ? 1 : 2;
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.02;

@@ -5,10 +5,14 @@ import { b91 } from './tools/b91.mjs';
 const json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const pueblo = () => gzipSync(JSON.stringify({ bus: json('data/bus.json'), tram: json('data/tram.json'), puentes: json('data/puentes.json'), lugares: json('data/lugares.json') }), { level: 9 });
 const opciones = { entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, target: 'es2020', charset: 'utf8', legalComments: 'inline' };
+// --webgpu: mismo juego con el renderer nuevo (rama de migracion), sale en dist/webgpu.html
+const GPU = process.argv.includes('--webgpu');
+const capa = { name: 'webgpu', setup(b) { b.onResolve({ filter: /^three$/ }, a => a.importer.endsWith('gpu/three.js') ? null : { path: process.cwd() + '/src/gpu/three.js' }); } };
+if (GPU) { opciones.plugins = [capa]; opciones.format = 'esm'; opciones.target = 'es2022'; } // modulo: se puede esperar a que arranque WebGPU
 const r = await esbuild.build(opciones);
 // la copia con fotos aereas dentro lleva las fachadas en menor resolucion, para que quepan mas teselas
 const ligero = { name: 'fotos-ligeras', setup(b) { b.onResolve({ filter: /fotos_datos\.js$/ }, a => ({ path: a.resolveDir + '/fotos_datos_lite.js' })); } };
-const rl = fs.existsSync('src/fotos_datos_lite.js') ? await esbuild.build({ ...opciones, plugins: [ligero] }) : r;
+const rl = !GPU && fs.existsSync('src/fotos_datos_lite.js') ? await esbuild.build({ ...opciones, plugins: [ligero] }) : r;
 const monta = (bundle, mosaico) => fs.readFileSync('src/index.html', 'utf8')
   .replace('/*PORTADA*/', () => fs.readFileSync('data/portada.jpg').toString('base64'))
   .replace('/*MOSAICO*/', () => b91(fs.readFileSync('data/' + mosaico)))
@@ -25,6 +29,7 @@ const monta = (bundle, mosaico) => fs.readFileSync('src/index.html', 'utf8')
   .replace('/*BUNDLE*/', () => bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script'));
 const html = monta(r, 'mosaico.jpg'), htmlLigero = monta(rl, 'mosaico_peq.jpg');
 fs.mkdirSync('dist', { recursive: true });
+if (GPU) { const i = html.lastIndexOf('<script>', html.indexOf(r.outputFiles[0].text.slice(0, 60))); fs.writeFileSync('dist/webgpu.html', html.slice(0, i) + '<script type="module">' + html.slice(i + 8)); console.log('dist/webgpu.html', (html.length / 1e6).toFixed(2), 'MB'); process.exit(0); }
 fs.writeFileSync('dist/index.html', html);
 fs.writeFileSync('dist/ligero.html', htmlLigero); // base de la version compacta (tools/compacto.mjs)
 console.log('dist/index.html', (html.length / 1e6).toFixed(2), 'MB');

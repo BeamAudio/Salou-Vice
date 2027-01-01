@@ -1,6 +1,7 @@
 import { PARTES } from './fisica/muneco.js';
 // Personas realistas (Microsoft Rocketbox, licencia MIT) con esqueleto en GPU: una textura de huesos para todas
 import * as THREE from 'three';
+import { attribute, textureLoad, int, ivec2, vec3, vec4, dot, positionGeometry, positionLocal, normalGeometry, normalLocal } from 'three/tsl';
 import { gunzipSync } from 'fflate';
 import { bytes, b64 } from './bin.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -20,50 +21,37 @@ function unpack(txt) {
 }
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(1, 1, 1), _m = new THREE.Matrix4(), _t = new THREE.Matrix4();
 export const UNIFORME = 1e6;
+// esqueleto en TSL: cada hueso son tres filas en una textura de datos; se mezclan los cuatro huesos de cada vertice.
+// Va en setupPosition antes que la repeticion por instancias, que es la que coloca a cada persona en la calle
+class Gente extends THREE.MeshLambertNodeMaterial {
+  setupPosition(builder) {
+    const hueso = attribute('joints', 'vec4'), peso = attribute('wts', 'vec4'), fila = int(attribute('row', 'float').add(.5));
+    const parte = k => int(hueso.element(k).add(.5)).mul(3);
+    const suma = n => [0, 1, 2, 3].map(k => textureLoad(this.huesos, ivec2(parte(k).add(n), fila)).mul(peso.element(k))).reduce((a, b) => a.add(b));
+    const a = suma(0).toVar(), b = suma(1).toVar(), c = suma(2).toVar(), p = vec4(positionGeometry, 1), n = vec4(normalGeometry, 0);
+    positionLocal.assign(vec3(dot(a, p), dot(b, p), dot(c, p)));
+    normalLocal.assign(vec3(dot(a, n), dot(b, n), dot(c, n)).add(vec3(0, 1e-4, 0)));
+    return super.setupPosition(builder);
+  }
+}
+function materialGente(huesos, mapa) { const m = new Gente({ map: mapa, alphaTest: .35, side: THREE.DoubleSide }); m.huesos = huesos; return m; }
 export class Crowd {
   constructor(scene, max) {
     const { meta, buf, o } = unpack(document.getElementById('people').textContent), tex = JSON.parse(document.getElementById('faces').textContent);
     const B = this.B = meta.bones.length; this.max = max; this.n = 0; this.todos = []; this.bi = Object.fromEntries(meta.bones.map((b, i) => [b.replace('Bip01_', ''), i]));
     this.data = new Float32Array(B * 3 * 4 * max);
     this.tex = new THREE.DataTexture(this.data, B * 3, max, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
-    const HEAD = `uniform highp sampler2D bones; attribute vec4 joints, wts; attribute float row;
-      vec4 bt(int c){ return texelFetch(bones, ivec2(c, int(row+0.5)), 0); }
-      mat4 boneM(){ vec4 a=vec4(0.),b=a,c=a; for(int i=0;i<4;i++){ float w=wts[i]; if(w<0.01) continue; int j=int(joints[i]+0.5)*3; a+=w*bt(j); b+=w*bt(j+1); c+=w*bt(j+2); }
-        return mat4(a.x,b.x,c.x,0., a.y,b.y,c.y,0., a.z,b.z,c.z,0., a.w,b.w,c.w,1.); }\n`;
     this.kinds = meta.people.map(p => {
       const g = new THREE.BufferGeometry(), at = (T, off, n) => new T(buf, o + off, n);
       const q = at(Int16Array, p.p, p.v * 3), pos = new Float32Array(q.length); for (let i = 0; i < q.length; i++) pos[i] = q[i] / 10000;
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, p.n, p.v * 4), 4, true));
-      g.setAttribute('uv', new THREE.BufferAttribute(at(Uint16Array, p.u, p.v * 2), 2, true)); g.setAttribute('joints', new THREE.BufferAttribute(at(Uint8Array, p.j, p.v * 4), 4)); g.setAttribute('wts', new THREE.BufferAttribute(at(Uint8Array, p.w, p.v * 4), 4, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(at(Uint16Array, p.u, p.v * 2), 2, true)); g.setAttribute('joints', new THREE.BufferAttribute(new Float32Array(at(Uint8Array, p.j, p.v * 4)), 4)); g.setAttribute('wts', new THREE.BufferAttribute(at(Uint8Array, p.w, p.v * 4), 4, true));
       const rows = () => new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage), g2 = new THREE.BufferGeometry(); for (const a in g.attributes) g2.setAttribute(a, g.attributes[a]);
       g.setIndex(new THREE.BufferAttribute(at(Uint16Array, p.x, p.i), 1)); g2.setIndex(new THREE.BufferAttribute(at(Uint16Array, p.xl, p.il), 1));
       const row = rows(), row2 = rows(); g.setAttribute('row', row); g2.setAttribute('row', row2);
       const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; const im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; mesh.visible = lo.visible = true; }; im.src = 'data:image/webp;base64,' + b64(tex[p.name]);
-      const mat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .35, alphaToCoverage: true, side: THREE.DoubleSide }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-      mat.onBeforeCompile = s => {
-        s.uniforms.bones = { value: this.tex }; s.uniforms.uPiel = { value: meta.bones.map(b => /Head|Neck|Hand|Finger/.test(b) ? 1 : 0) };
-        const J = b => p.joints[this.bi[b]]?.[1] ?? 1; s.uniforms.uCota = { value: new THREE.Vector4(J('Pelvis'), J('R_UpperArm'), J('R_Calf'), J('R_Foot')) };
-        s.vertexShader = `uniform float uPiel[${B}]; varying float vPiel; varying vec3 vBase;\n` + HEAD + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vBase=position; vPiel=0.; for(int i=0;i<4;i++) vPiel+=wts[i]*uPiel[int(joints[i]+.5)];').replace('#include <beginnormal_vertex>', 'mat4 bM=boneM(); vec3 objectNormal = mat3(bM)*normal; if(dot(objectNormal,objectNormal)<0.01) objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vec3 transformed = (bM*vec4(position,1.)).xyz;');
-        // la ropa (tonos que no son piel) admite tinte: la misma persona no se repite igual
-        s.fragmentShader = 'varying float vPiel; varying vec3 vBase; uniform vec4 uCota;\n' + s.fragmentShader.replace('#include <color_fragment>', `
-          if(vColor.r>1.5){ // uniforme pintado sobre la ropa: camisa, franja del pecho, cinturon, pantalon y botas
-int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11)), pecho=uCota.y-.10; bool franja=abs(vBase.x)<.26 && y>pecho-.045 && y<pecho+.045, arriba=y>=pecho+.045; float dam=mod(floor(vBase.x/.045)+floor((y-pecho)/.03),2.);
-            vec3 c=vec3(.016,.034,.10); // camisa
-            if(u==1){ if(franja) c=dam<.5?vec3(.80,.80,.76):vec3(.02,.09,.42); }                                   // Salou: marino, damero azul y blanco
-            else if(u==2){ c=vec3(.012,.018,.05); if(franja) c=abs(y-pecho)<.014?vec3(.75,.75,.72):vec3(.42,.02,.03); } // Mossos: franja roja con linea clara
-            else if(u==3){ c=vec3(.20,.38,.62); if(franja) c=dam<.5?vec3(.85,.62,.04):vec3(.016,.05,.20); }        // Cambrils: camisa celeste, damero azul y amarillo
-            else if(u==4){ if(arriba) c=vec3(.58,.72,.03); if(franja) c=dam<.5?vec3(.80,.80,.76):vec3(.016,.034,.10); } // Vila-seca: hombros de alta visibilidad
-            else { c=vec3(.011,.013,.022); if(franja) c=dam<.5?vec3(.80,.80,.76):vec3(.38,.02,.05); }              // Reus: negro, damero blanco y granate
-            if(y<uCota.x+.02) c=u==5?vec3(.011,.013,.022):vec3(.012,.016,.035); if(abs(y-uCota.x-.045)<.028) c=vec3(.006); if(y<mix(uCota.w,uCota.z,.45)) c=vec3(.008);
-            diffuseColor.rgb=mix(c*(.75+lu*1.1), diffuseColor.rgb, smoothstep(.35,.65,vPiel));
-          } else {
-          float cm = vMapUv.x<0.5 && vMapUv.y<0.667 ? smoothstep(-0.035,0.02,diffuseColor.b-diffuseColor.g) : 0.0;
-          ${p.use ? 'cm *= 1.0; float lm = dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb*(0.35+lm*1.6), cm);' : 'diffuseColor.rgb *= mix(vec3(1.), vColor.rgb, cm);'} }`);
-      };
-      mat.customProgramCacheKey = () => 'gente' + p.use;
-      dep.onBeforeCompile = s => { s.uniforms.bones = { value: this.tex }; s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', 'mat4 bM=boneM(); vec3 transformed = (bM*vec4(position,1.)).xyz;'); };
-      dep.customProgramCacheKey = () => 'gente-sombra';
-      const mk = q => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
+      const mat = materialGente(this.tex, t);
+      const mk = q => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
       const mesh = mk(g), lo = mk(g2);
       const mq = at(Int16Array, p.m, meta.clips.reduce((s, c) => s + c[1], 0) * B * 12), anim = new Float32Array(mq.length); for (let i = 0; i < mq.length; i++) anim[i] = mq[i] / 32767 * (i % 4 === 3 ? 4 : 2);
       const clips = {}; let f = 0; meta.clips.forEach(([n, N], i) => { clips[n] = { f, N, len: p.info[i * 2], dur: p.info[i * 2 + 1] }; f += N; });

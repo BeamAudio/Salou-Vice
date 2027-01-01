@@ -1,5 +1,6 @@
 // Modelos propios de vehiculos, personas y vegetacion
 import * as THREE from 'three';
+import { hoja } from './gpu/superficies.js';
 import { CLIMA } from './tiempo.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { photo } from './tex.js';
@@ -115,18 +116,7 @@ function limbs(l) {
 }
 export function vegetation() {
   // las hojas no se oscurecen por la cara de atras; los troncos no engordan tanto como la copa
-  const leaf = (map, canto = true) => { const m = new THREE.MeshLambertMaterial({ map, alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true }); m.onBeforeCompile = s => {
-    // las hojas se mecen con el viento, mas cuanto mas arriba
-    s.uniforms.uViento = CLIMA.uViento; s.uniforms.uRel = CLIMA.uRel;
-    s.vertexShader = 'uniform vec3 uViento; uniform float uRel;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      { float fase=0.;
-        #ifdef USE_INSTANCING
-          fase=instanceMatrix[3].x*.37+instanceMatrix[3].z*.23;
-        #endif
-        float a=uViento.x*uViento.x*.16*smoothstep(.6,5.,position.y)+uViento.x*.02;
-        transformed.xz+=uViento.yz*a*(sin(uRel*1.6+fase)+.5)+vec2(sin(uRel*5.3+position.y*4.+position.x*3.),cos(uRel*4.7+position.z*4.))*uViento.x*.035;
-      }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);'); if (canto) s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if(abs(dot(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),normalize(vViewPosition)))<0.3) discard;'); }; return m; };
+  const leaf = (map, canto = true) => hoja(new THREE.MeshLambertMaterial({ map, alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true }), canto);
   const corteza = (n, map) => { const m = new THREE.MeshLambertMaterial({ map: map || photo(n), color: n === 'pbark' ? 0xd8d2cc : 0xe9e4dc }); m.onBeforeCompile = s => { s.vertexShader = 'attribute vec3 eje;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
     #ifdef USE_INSTANCING
       transformed=mix(eje,transformed,pow(length(instanceMatrix[0].xyz),-.6)*.66);

@@ -4,18 +4,12 @@ import * as TX from '../tex.js';
 import { casa } from '../casas.js';
 import { flat, ASF } from './base.js';
 import { SUELO_GL, PATRON, TERRENO_DET } from './suelos.js';
+import { sueloFoto, sueloCapas, terreno, fachada } from '../gpu/superficies.js';
 
 export const MATERIALES = {
   // foto repetida + manchas a gran escala para que no se note la repeticion
   photoMat(n, k) {
-    const m = new THREE.MeshLambertMaterial({ map: n === 'dirt' ? TX.photo('asph') : TX.photo(n, 12) }), nt = this.nt || (this.nt = TX.noiseTex());
-    m.onBeforeCompile = s => {
-      s.uniforms.oN = { value: nt }; s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
-      s.fragmentShader = 'uniform sampler2D oN; varying vec3 vW;\n' + SUELO_GL + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        float m1=(texture2D(oN,vW.xz/9.7).r-0.74)*2.2, m2=(texture2D(oN,vW.zx/37.0).r-0.74)*3.0;
-        diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2); ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} ${PATRON[n] || ''}`);
-    };
-    m.customProgramCacheKey = () => 'foto' + n; return m;
+    return sueloFoto(new THREE.MeshLambertMaterial({ map: n === 'dirt' ? TX.photo('asph') : TX.photo(n, 12) }), n, k);
   },
   setNight(n) {
     this.uNight.value = n; const m = this.m;
@@ -44,14 +38,7 @@ export const MATERIALES = {
     return m;
   },
   sueloMat() {
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), nt = this.nt || (this.nt = TX.noiseTex()), T = this.gT || (this.gT = TX.ground());
-    m.onBeforeCompile = s => {
-      s.uniforms.gTex = { value: T }; s.uniforms.oN = { value: nt }; s.vertexShader = 'attribute float capa; flat varying float vC; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz; vC=capa;');
-      s.fragmentShader = 'uniform highp sampler2DArray gTex; uniform sampler2D oN; flat varying float vC; varying vec3 vW;\n' + SUELO_GL + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        float e=vC<1.5?2.7:2.3; float m1=texture2D(oN,vW.xz/7.7).r-0.74, m2=texture2D(oN,vW.zx/31.0).r-0.74; vec3 a=texture(gTex,vec3(vW.xz/e,vC)).rgb, b=texture(gTex,vec3(vW.zx/(e*3.7),vC)).rgb;
-        diffuseColor.rgb *= mix(a,b,.35)*(1.0+m1*1.1+m2*1.6)*(1.0+(sN(vW.xz*19.)-.5)*.3*sVis(vW.xz*19.)); { vec2 s=sSueltos(vW.xz,6.,.3,1.6); diffuseColor.rgb*=1.0+s.x*(s.y-.5)*.8; } if(vC>1.5) diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.72),clamp(m2*3.0+.18,0.,.6));`);
-    };
-    return m;
+    return sueloCapas(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), this.gT || (this.gT = TX.ground()));
   },
   railMat() { // el alfa se queda como cobertura: cristal translucido y barrotes finos a lo lejos
     const m = new THREE.MeshLambertMaterial({ map: TX.railing(), alphaTest: .1, alphaToCoverage: true, side: THREE.DoubleSide });
@@ -59,64 +46,14 @@ export const MATERIALES = {
     return m;
   },
   facadeMat() {
-    const m = new THREE.MeshLambertMaterial(), T = TX.facades(window.SV_TEX || 384);
-    m.onBeforeCompile = s => {
-      s.uniforms.facTex = { value: T }; s.uniforms.ntex = { value: this.nt || (this.nt = TX.noiseTex()) }; s.uniforms.night = this.uNight; s.uniforms.sunD = this.uSun; s.uniforms.hue = { value: TX.HUECOS.r }; s.uniforms.hon = { value: TX.HUECOS.d };
-      s.vertexShader = 'attribute vec2 fuv; attribute vec3 tint; attribute vec3 lay; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF=fuv; vT=tint; vL=lay; vWp=position; vNw=normal;');
-      s.fragmentShader = `uniform highp sampler2DArray facTex; uniform sampler2D ntex; uniform float night; uniform vec3 sunD; uniform vec4 hue[${TX.NL * 2}]; uniform float hon[${TX.NL}]; varying vec2 vF; varying vec3 vT, vWp, vNw; flat varying vec3 vL;\n` + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec2 cell=floor(vF), fu=vF-cell; float mt=floor(vL.z/100.0+0.001), sd=vL.z-mt*100.0; float h=fract(sin(dot(cell+vec2(sd,sd*1.7),vec2(12.9898,78.233)))*43758.5453);
-        float ly = floor((cell.y<0.5 ? vL.x : vL.y)+0.5), hd = fract(h*17.3);
-        if(ly==24.&&hd>0.72) ly=hd>0.9?22.:25.; else if(ly==25.&&hd>0.5) ly=24.; else if(ly==27.&&hd>0.7) ly=hd>.86?2.:4.; else if(ly==4.&&hd>0.75) ly=27.; else if(ly==0.&&hd>0.86) ly=22.; else if(ly==30.&&hd>0.16) ly=hd>0.9?13.:12.;
-        int il=int(ly); vec2 gx=dFdx(vF), gy=dFdy(vF);
-        vec4 t = textureGrad(facTex, vec3(vF,ly), gx, gy); float jam=0., som=1., vd=length(vViewPosition);
-        if(vd<95. && t.a<.76){
-          vec4 rc=hue[il*2]; if(fu.x<rc.x||fu.x>rc.z||fu.y<rc.y||fu.y>rc.w) rc=hue[il*2+1];
-          if(fu.x>rc.x&&fu.x<rc.z&&fu.y>rc.y&&fu.y<rc.w){
-            float fd=hon[il]*(1.-smoothstep(55.,95.,vd)); vec3 N=normalize(vNw), V=normalize(vWp-cameraPosition), Tg=vec3(N.z,0.,-N.x); float vn=max(-dot(V,N),.16);
-            vec2 vt=vec2(dot(V,Tg)/3.2,V.y/3.)/vn, q=fu+vt*fd; bool in_=q.x>rc.x&&q.x<rc.z&&q.y>rc.y&&q.y<rc.w;
-            if(in_){ vec4 t2=textureGrad(facTex,vec3(cell+q,ly),gx,gy); if(t2.a<.76) t=t2; else jam=1.; } else jam=q.y>=rc.w?.62:q.y<=rc.y?1.25:1.;
-            if(jam>0.) t=vec4(vec3(.86),1.);
-            else { if((ly>13.5&&ly<20.5)||ly==31.){ if(t.a<.12){ vec2 z=clamp(q+vt*.95,rc.xy+.012,rc.zw-.012); vec4 t3=textureGrad(facTex,vec3(cell+z,ly),gx,gy); if(t3.a<.2) t.rgb=t3.rgb*.94; } }
-              float sn=dot(sunD,N); if(sn>.02&&fd>.01){ vec2 z=q+vec2(dot(sunD,Tg)/3.2,sunD.y/3.)/max(sn,.12)*fd; float e=min(min(z.x-rc.x,rc.z-z.x),rc.w-z.y); som=mix(.46,1.,smoothstep(-.004,.012,e)); } }
-          }
-        }
-        float tw = clamp((t.a-0.5)*2.0,0.,1.); float gl = jam>0. ? 0. : clamp(1.0-t.a*2.6,0.,1.);
-        vec3 w = t.rgb; if(mt>0.5 && jam==0.) { float mc = mt<1.5?34.:mt<2.5?32.:33.; vec3 b1=textureGrad(facTex,vec3(vF,mc),gx,gy).rgb; w = mix(w, b1*1.06, tw); }
-        vec3 c = w*mix(vec3(1.),vT,tw)*som; if(jam>0.) c*=.66*jam;
-        if(vd<30.){ vec2 k1=vec2(2.4,2.25), k2=k1*4.7; float gr=textureGrad(ntex,vF*k1,gx*k1,gy*k1).r*.65+textureGrad(ntex,vF*k2,gx*k2,gy*k2).r*.35; c*=1.+(gr-.78)*.45*(1.-smoothstep(12.,30.,vd))*(1.-gl); } // grano del revoco y la piedra de cerca
-        float fr = pow(1.0-abs(dot(normalize(vViewPosition),normal)),2.0);
-        if(gl>0.5 && cell.y>0.5) c *= 0.62+0.75*fract(h*7.0);
-        if(ly==31.) c=mix(c,vec3(dot(c,vec3(.34)))*vec3(1.0,.93,.84),gl*.75)*(1.-gl*.45);
-        if(gl>0.01){ // reflejo: cielo arriba, linea de tejados y fachadas de enfrente, calle abajo
-          vec3 Vg=normalize(vWp-cameraPosition), Ng=normalize(vNw), rf=normalize(reflect(Vg,Ng)+vec3(h-.5,(hd-.5)*.5,hd-.5)*.045); float cg=max(-dot(Vg,Ng),0.), F0=cell.y<0.5&&((ly>13.5&&ly<20.5)||ly==31.)?.10:.24, ff=F0+(1.-F0)*pow(1.-cg,4.);
-          float az=atan(rf.z,rf.x)*5.+vWp.x*.03+vWp.z*.021, ia=floor(az), ha=fract(sin(ia*91.7)*4375.5), linea=max(.03,(.16+.3*ha)-vWp.y*.012), up=smoothstep(linea-.012,linea+.012,rf.y);
-          vec3 cielo=fogColor*mix(vec3(1.02),vec3(.34,.56,.95),clamp(rf.y*1.5,0.,1.)), casa=fogColor*mix(vec3(.62,.55,.46),vec3(.78,.74,.68),fract(ha*7.3))*(.62+.2*step(.45,fract(rf.y*22.))*step(.35,fract(az*6.)));
-          vec3 rr=rf.y<0.?fogColor*vec3(.42,.41,.39):mix(casa,cielo,up); c=mix(vec3(dot(c,vec3(.3,.55,.15)))*vec3(.92,1.,1.04),c,.35); c*=1.-ff*gl; totalEmissiveRadiance+=rr*ff*gl*.92; }
-        float mg = fract(sin(dot(floor(vF*vec2(1.0,0.34)+sd),vec2(41.3,17.7)))*917.3);
-        c *= 1.0-tw*(0.05+0.07*mg)*smoothstep(0.2,1.0,fract(vF.y));
-        c *= mix(0.74,1.0,smoothstep(0.0,0.35,vF.y));
-        if(vd<120.){ // la intemperie: churretes bajo cada alfeizar, manchas del revoco y el zocalo sucio
-          float u=dot(vWp.xz,vec2(vNw.z,-vNw.x)), lejos=1.-smoothstep(70.,120.,vd);
-          float chorro=textureGrad(ntex,vec2(u*.9,vWp.y*.05),vec2(dFdx(u)*.9,0.),vec2(dFdy(u)*.9,0.)).r, mancha=textureGrad(ntex,vec2(u,vWp.y)*.045,dFdx(vec2(u,vWp.y))*.045,dFdy(vec2(u,vWp.y))*.045).r;
-          c*=1.-((1.-smoothstep(.62,.86,chorro))*.16*smoothstep(.35,1.,fract(vF.y))+(mancha-.75)*.22)*(1.-gl)*lejos;
-          c=mix(c,c*vec3(.78,.74,.68),(1.-smoothstep(.05,.55,vF.y))*.7*lejos);
-        }
-        diffuseColor.rgb = c;
-        float lit = cell.y<0.5 ? ((ly>13.5&&ly<20.5)||ly==31.||ly==5.?1.:0.) : step(fract(h*13.7),0.34);
-        totalEmissiveRadiance += night*gl*lit*mix(vec3(1.0,0.62,0.3),vec3(0.95,0.85,0.66),fract(h*5.3))*(cell.y<0.5 ? t.rgb*t.rgb*0.95 : vec3(0.14+0.5*dot(t.rgb,t.rgb)/3.0)*(0.5+fract(h*29.0)));`);
-    };
-    return m;
+    return fachada(new THREE.MeshLambertMaterial(), TX.facades(window.SV_TEX || 384), this.nt || (this.nt = TX.noiseTex()));
   },
   terrainMat() {
     const M = this.M, m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 });
     const ct = new THREE.DataTexture(M.clsr, M.rw, M.rh, THREE.RedFormat, THREE.UnsignedByteType); ct.unpackAlignment = 1; ct.needsUpdate = true;
-    this.uG = { clsTex: { value: ct }, ntex: { value: this.nt || (this.nt = TX.noiseTex()) }, gTex: { value: this.gT || (this.gT = TX.ground()) } };
-    m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, this.uG);
-      s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
-      s.fragmentShader = this.groundGL() + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = ground(-1.0);');
-    };
-    return m;
+    const nt = this.nt || (this.nt = TX.noiseTex()), gT = this.gT || (this.gT = TX.ground());
+    this.uG = { clsTex: { value: ct }, ntex: { value: nt }, gTex: { value: gT } };
+    return terreno(m, M, ct, nt, gT);
   },
   // suelo fotografico: mezcla de tierra, arena, cesped, losa, bosque y grava segun el mapa
   groundGL() {
