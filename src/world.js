@@ -36,9 +36,10 @@ export class World {
     const tono = (m, k) => { m.color.setScalar(k); return m; }; // suelos menos lavados a pleno sol
     const propMat = L({ vertexColors: true, side: THREE.DoubleSide }), nt = this.nt || (this.nt = TX.noiseTex());
     propMat.onBeforeCompile = s => {
-      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      s.uniforms.uUltra = this.uUltra;
+      s.fragmentShader = 'uniform float uUltra;\n' + s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-        { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+        if(uUltra>0.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
           float _fr=pow(clamp(1.-max(dot(normal,_v),0.),0.,1.),3.5);
           totalEmissiveRadiance += min(directionalLights[0].color * (pow(max(dot(normal,_h),0.),28.) * max(dot(normal,_l),0.) * 0.16 + _fr * 0.045), vec3(2.5)); }
 #endif`);
@@ -50,12 +51,12 @@ export class World {
       s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
       s.fragmentShader = 'uniform sampler2D oN; uniform float uUltra; varying vec3 vW;\n' + s.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
-        if(distance(cameraPosition,vW)<48.){
+        if(uUltra>0.05 && distance(cameraPosition,vW)<48.){
           float g1=texture2D(oN,vW.xz/2.4+vW.y*.37).r-.74, g2=texture2D(oN,vW.zx/9.5+vW.y*.13).r-.74;
           diffuseColor.rgb *= 1.0 + g1*.32 + g2*.22;
         }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if(uUltra>0. && distance(cameraPosition,vW)<36.){
+        if(uUltra>0.05 && distance(cameraPosition,vW)<36.){
           float gx=texture2D(oN,(vW.xz+vec2(.04,0.))/1.6+vW.y*.4).r-texture2D(oN,(vW.xz-vec2(.04,0.))/1.6+vW.y*.4).r;
           float gz=texture2D(oN,(vW.xz+vec2(0.,.04))/1.6+vW.y*.4).r-texture2D(oN,(vW.xz-vec2(0.,.04))/1.6+vW.y*.4).r;
           vec3 _nn=normal+mat3(viewMatrix)*(vec3(-gx,0.,-gz)*1.2*uUltra*(1.-smoothstep(18.,36.,distance(cameraPosition,vW))));
@@ -63,7 +64,7 @@ export class World {
         }`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-        { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+        if(uUltra>0.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
           totalEmissiveRadiance += min(directionalLights[0].color * pow(max(dot(normal,_h),0.),22.) * max(dot(normal,_l),0.) * 0.085, vec3(2.)); }
 #endif`);
     };
@@ -77,11 +78,11 @@ export class World {
     this.carShGeo.translate(0, .035, 0);
     const horm = TX.hormigon(), cesp = TX.cesped();
     this.m = {
-      asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', nt, off(-1)), rosa: pavimento('rosa', nt, off(-1)),
+      asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', nt, off(-1), this.uUltra), rosa: pavimento('rosa', nt, off(-1), this.uUltra),
       mark: L({ map: TX.paint(), ...off(-3) }), roof: L({ map: TX.photo('roof', 4), normalMap: TX.photoNormal('roof', 3.0, 4), normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }), tile: this.tejaMat(),
       col: colMat, obra: L({ map: horm, normalMap: horm.userData.norm, normalScale: new THREE.Vector2(1.1, 1.1) }), talud: L({ map: cesp, normalMap: cesp.userData.norm, normalScale: new THREE.Vector2(1.0, 1.0), side: THREE.DoubleSide }), rail: this.railMat(),
       pint: L({ vertexColors: true, ...off(-2) }), sue: this.sueloMat(), agua: this.aguaMat(),
-      prop: propMat, car: materiales(this.uNight || (this.uNight = { value: 0 })), cabina: materialesDentro(this.uNight), boat: boatMat(this.uNight),
+      prop: propMat, car: materiales(this.uNight || (this.uNight = { value: 0 }), this.uUltra), cabina: materialesDentro(this.uNight, this.uUltra), boat: boatMat(this.uNight),
       fac: this.facadeMat(), terr: this.terrainMat(),
       carSh: new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, ...off(-4) }),
       glow: new THREE.PointsMaterial({ map: TX.glow(), size: 2.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -287,7 +288,7 @@ export class World {
         else if (Hm > 4.6 && R < 4.2 && e && M.urban(x, z) && e.d < e.e.hw + pk + 4.6) put('platan', x, y, z, r * 6.28, Math.max(.72, R / 2.35), alt(8.2, .55, 1.9));
         else if (R < 1.5) put('ficus', x, y, z, r * 6.28, Math.max(.7, R / 1.35), alt(4.5)); else if (R > 3.1 || Hm > 9) put('arbolon', x, y, z, r * 6.28, Math.max(.5, R / 4.3), alt(9.1)); else put('tree', x, y, z, r * 6.28, R / 2.2, alt(5.6));
         if (aro) { put('aro', x, y + .05, z, r * 6.28); solids.push([x, z, .7]); }
-        else if (near && T !== 3) { solids.push([x, z, .3]); if (duro && T !== 2) { const gy = this.groundY(x, z), a = e ? Math.atan2(e.dx, e.dz) : 0, ca = Math.cos(a), sa = Math.sin(a), Q = (w, h) => [[-w, -w], [w, -w], [w, w], [-w, w]].map(([u, v]) => [x + u * ca + v * sa, gy + h, z - u * sa + v * ca]); if (gy - y < .3) { const o = Q(.64, .062), b = Q(.64, 0), n = Q(.52, .062), d_ = Q(.52, .02), cT = BORDA, cS = BORDA.map(v => v * .8), V = (p, nx, ny, nz, c) => G.col.v(p[0], p[1], p[2], nx, ny, nz, c); for (let k = 0; k < 4; k++) { const k1 = (k + 1) & 3, u0 = o[k], u1 = o[k1], v0 = n[k], v1 = n[k1], w0 = b[k], w1 = b[k1], dx = u1[0] - u0[0], dz = u1[2] - u0[2], l = Math.hypot(dx, dz) || 1, snx = dz / l, snz = -dx / l; G.col.quad(V(u0, 0, 1, 0, cT), V(v0, 0, 1, 0, cT), V(v1, 0, 1, 0, cT), V(u1, 0, 1, 0, cT)); G.col.quad(V(w0, snx, .2, snz, cS), V(u0, snx, .2, snz, cS), V(u1, snx, .2, snz, cS), V(w1, snx, .2, snz, cS)); G.col.quad(V(v0, -snx, .2, -snz, cS), V(d_[k], -snx, .2, -snz, cS), V(d_[k1], -snx, .2, -snz, cS), V(v1, -snx, .2, -snz, cS)); } flat(G.sue, d_, () => [[0], TIERRA]); } } }
+        else if (near && T !== 3) { solids.push([x, z, .3]); if (duro && T !== 2) { const gy = this.groundY(x, z), a = e ? Math.atan2(e.dx, e.dz) : 0, ca = Math.cos(a), sa = Math.sin(a), Q = (w, h) => [[-w, -w], [w, -w], [w, w], [-w, w]].map(([u, v]) => [x + u * ca + v * sa, gy + h, z - u * sa + v * ca]); if (gy - y < .3) { if (this.R <= 1) { flat(G.col, Q(.62, .012), () => [BORDA]); flat(G.sue, Q(.52, .02), () => [[0], TIERRA]); } else { const o = Q(.64, .062), b = Q(.64, 0), n = Q(.52, .062), d_ = Q(.52, .02), cT = BORDA, cS = BORDA.map(v => v * .8), V = (p, nx, ny, nz, c) => G.col.v(p[0], p[1], p[2], nx, ny, nz, c); for (let k = 0; k < 4; k++) { const k1 = (k + 1) & 3, u0 = o[k], u1 = o[k1], v0 = n[k], v1 = n[k1], w0 = b[k], w1 = b[k1], dx = u1[0] - u0[0], dz = u1[2] - u0[2], l = Math.hypot(dx, dz) || 1, snx = dz / l, snz = -dx / l; G.col.quad(V(u0, 0, 1, 0, cT), V(v0, 0, 1, 0, cT), V(v1, 0, 1, 0, cT), V(u1, 0, 1, 0, cT)); G.col.quad(V(w0, snx, .2, snz, cS), V(u0, snx, .2, snz, cS), V(u1, snx, .2, snz, cS), V(w1, snx, .2, snz, cS)); G.col.quad(V(v0, -snx, .2, -snz, cS), V(d_[k], -snx, .2, -snz, cS), V(d_[k1], -snx, .2, -snz, cS), V(v1, -snx, .2, -snz, cS)); } flat(G.sue, d_, () => [[0], TIERRA]); } } } }
       }
     }
     // ---- monte y campo sin detalle en la foto, y sombrillas de playa
@@ -324,6 +325,8 @@ export class World {
         let far = null;
         if (this.imp && t !== 'seto') { const h = this.imp.de(t, v.hi); if (h) { far = manada(h.geo, h.m, l, false, true); group.add(far); } }
         if (!near) { if (!far) mk(v.lo, false); }
+        else if (this.R <= 1) { const lo = mk(v.lo, false); if (far) far.visible = false;
+          lods.push({ x: c.x, z: c.z, r, hi: lo, mid: null, lo, far, d: 45, max: t === 'bush' || t === 'adelfa' ? 180 : 1e9 }); }
         else { const lo = mk(v.lo, t === 'seto'), hi = mk(v.hi, t !== 'bush' && t !== 'adelfa'); hi.visible = false; if (far) far.visible = false;
           lods.push({ x: c.x, z: c.z, r, hi, mid: null, lo, far, d: t === 'seto' ? 60 : t === 'bush' || t === 'adelfa' ? 45 : 75, max: t === 'bush' || t === 'adelfa' ? 240 : 1e9 }); }
       } else { const im = manada(this.P[t], this.m.prop, l, near && SOMBRA.has(t)); group.add(im); if (near) lods.push({ x: c.x, z: c.z, r, hi: im, d: RANGO[t] || 115 }); }

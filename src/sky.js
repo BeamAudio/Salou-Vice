@@ -101,7 +101,7 @@ export function createSky(scene, renderer) {
     }`
   }));
   sky.renderOrder = 900; sky.frustumCulled = false; scene.add(sky);
-  const WU = { ...THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), ...U };
+  const WU = { ...THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), ...U, uUltra: { value: .75 } };
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     transparent: true, fog: true, uniforms: WU,
     vertexShader: `varying vec3 w;
@@ -109,18 +109,23 @@ export function createSky(scene, renderer) {
     void main(){ vec4 wp=modelMatrix*vec4(position,1.); w=wp.xyz; vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
     #include <fog_vertex>
     }`,
-    fragmentShader: `uniform float t,night; uniform vec3 sun,sunCol,hor,zen; varying vec3 w;
+    fragmentShader: `uniform float t,night,uUltra; uniform vec3 sun,sunCol,hor,zen; varying vec3 w;
     #include <fog_pars_fragment>
     vec2 wv(vec2 p, vec2 d, float f, float s){ return d*cos(dot(p,d)*f+t*s)*f; }
     float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
     void main(){ vec2 p=w.xz;
-      vec2 g=wv(p,vec2(.82,.57),.18,1.2)*.42 + wv(p,vec2(-.32,.95),.41,1.85)*.22 + wv(p,vec2(.93,-.36),.95,2.5)*.08;
-      vec2 q=p*.85+t*vec2(.52,.32), q2=p*2.1-t*vec2(.35,.48), q3=p*4.8+t*vec2(.28,-.41);
-      g+=vec2(n(q)-n(q+vec2(.6,0.)), n(q)-n(q+vec2(0.,.6)))*.28;
-      g+=vec2(n(q2)-n(q2+vec2(.4,0.)), n(q2)-n(q2+vec2(0.,.4)))*.14;
-      g+=vec2(n(q3)-n(q3+vec2(.25,0.)), n(q3)-n(q3+vec2(0.,.25)))*.06;
-      float dist=length(cameraPosition-w), far=clamp(dist/750.,0.,1.);
+      vec2 g=wv(p,vec2(.82,.57),.18,1.2)*.42 + wv(p,vec2(-.32,.95),.41,1.85)*.22;
+      float dist=length(cameraPosition-w), far=clamp(dist/750.,0.,1.), caust=0., shallow=smoothstep(650.,110.,dist);
+      if(uUltra>0.05){
+        g += wv(p,vec2(.93,-.36),.95,2.5)*.08;
+        vec2 q=p*.85+t*vec2(.52,.32), q2=p*2.1-t*vec2(.35,.48), q3=p*4.8+t*vec2(.28,-.41);
+        g+=vec2(n(q)-n(q+vec2(.6,0.)), n(q)-n(q+vec2(0.,.6)))*.28;
+        g+=vec2(n(q2)-n(q2+vec2(.4,0.)), n(q2)-n(q2+vec2(0.,.4)))*.14;
+        g+=vec2(n(q3)-n(q3+vec2(.25,0.)), n(q3)-n(q3+vec2(0.,.25)))*.06;
+        shallow *= (0.5+0.5*n(p*.015+t*.03));
+        caust=pow(1.-clamp(abs(n(p*.72+t*vec2(.24,.18))-n(p*.86-t*vec2(.19,.26)))*4.8,0.,1.),3.4)*shallow*(1.-far)*(1.-night*.85);
+      }
       vec3 no=normalize(vec3(-g.x*(1.-far*.85),1.,-g.y*(1.-far*.85)));
       vec3 v=normalize(cameraPosition-w);
       float fr=.04+.96*pow(clamp(1.-max(dot(no,v),0.),0.,1.),4.);
@@ -128,14 +133,11 @@ export function createSky(scene, renderer) {
       // reflejo del cielo mediterraneo + destello solar calido en el horizonte
       vec3 refl=mix(hor, zen, pow(max(r.y,0.),0.48)) + sunCol*pow(max(dot(r,sun),0.),10.)*.25*(1.-night*.7);
       // gradiente de mar + causticas solares en aguas poco profundas
-      float shallow=smoothstep(650.,110.,dist)*(0.5+0.5*n(p*.015+t*.03));
-      float caust=pow(1.-clamp(abs(n(p*.72+t*vec2(.24,.18))-n(p*.86-t*vec2(.19,.26)))*4.8,0.,1.),3.4)*shallow*(1.-far)*(1.-night*.85);
       vec3 deepCol=vec3(0.008,0.10,0.27), turqCol=vec3(0.02,0.44,0.50);
       vec3 water=(mix(deepCol, turqCol, shallow*0.68) + vec3(0.18,0.42,0.40)*caust*0.42)*(1.-night*0.86);
       vec3 c=mix(water, refl, clamp(fr*0.88+0.05,0.,0.95));
       // crestas de espuma y destellos de sol sobre el oleaje
-      float foam=smoothstep(0.62,0.92,length(g))*(1.-far)*0.28*(1.-night*.8);
-      c=mix(c, vec3(0.92,0.97,1.0), foam);
+      if(uUltra>0.05){ float foam=smoothstep(0.62,0.92,length(g))*(1.-far)*0.28*(1.-night*.8); c=mix(c, vec3(0.92,0.97,1.0), foam); }
       float specA=pow(max(dot(r,sun),0.),340.)*(4.2-night*3.0);
       float specB=pow(max(dot(r,sun),0.),32.)*0.24*(1.-night*.7);
       c+=sunCol*(specA+specB);
@@ -153,7 +155,8 @@ export function createSky(scene, renderer) {
     fragmentShader: 'varying vec3 d; void main(){ vec3 n=normalize(d); float y=n.y; vec3 c = y>0. ? mix(vec3(1.18,1.06,.90), vec3(.14,.36,.84), pow(y,.42)) : mix(vec3(.52,.45,.36), vec3(.06,.055,.05), min(1.,-y*4.)); c+=vec3(2.4,2.1,1.7)*smoothstep(.91,1.,dot(n,normalize(vec3(.4,.7,.5)))); gl_FragColor=vec4(c,1.); }'
   })));
   const env = new THREE.PMREMGenerator(renderer).fromScene(es, 0, .1, 100).texture;
-  const out = { sun, sunDir, hemi, env, night: 0, hour: 12 };
+  const out = { sun, sunDir, hemi, env, night: 0, hour: 12, uUltra: WU.uUltra };
+  let nubeTick = 0;
   out.set = hour => {
     let i = 0; while (i < K.length - 2 && hour >= K[i + 1][0]) i++;
     const a = K[i], b = K[i + 1], f = Math.max(0, Math.min(1, (hour - a[0]) / (b[0] - a[0])));
@@ -168,6 +171,6 @@ export function createSky(scene, renderer) {
     if (d > -.01 && d < 1.01) { const an = Math.PI * Math.max(0, Math.min(1, d)); sunDir.set(Math.cos(an) * .85, Math.sin(an) * .8 + .12, .3 + Math.sin(an) * .35).normalize(); }
     else sunDir.set(-.35, .75, .45).normalize();
   };
-  out.follow = (camera, T) => { pintaNubes(); sky.position.copy(camera.position); sea.position.set(camera.position.x, 0, camera.position.z); U.t.value = T; };
+  out.follow = (camera, T, q = 2) => { if (q > 0 || !hechas || franja > 0 || (++nubeTick & 7) === 0) pintaNubes(); sky.position.copy(camera.position); sky.scale.setScalar(q === 0 ? .25 : 1); sea.position.set(camera.position.x, 0, camera.position.z); U.t.value = T; };
   return out;
 }

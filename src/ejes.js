@@ -26,13 +26,13 @@ export const FACH = [
 ];
 // ---------------------------------------------------------------- pavimentos dibujados al detalle en el propio material (no ocupan archivo)
 const RUIDO = 'float hh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\n';
-export function pavimento(tipo, nt, off) {
+export function pavimento(tipo, nt, off, uUltra = { value: .75 }) {
   const nMap = photoNormal('pave', 2.2, 8);
   const m = new THREE.MeshLambertMaterial({ ...off, normalMap: nMap, normalScale: new THREE.Vector2(.85, .85) }); m.defines = { USE_UV: '' };
   m.onBeforeCompile = s => {
-    s.uniforms.oN = { value: nt };
+    s.uniforms.oN = { value: nt }; s.uniforms.uUltra = uUltra;
     s.vertexShader = 'varying vec3 vW; varying vec2 vP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz; vP=uv;');
-    s.fragmentShader = 'uniform sampler2D oN; varying vec3 vW; varying vec2 vP;\n' + RUIDO + s.fragmentShader.replace('#include <map_fragment>', `vec3 _wN=vec3(0.); float _specK=1.;\n#include <map_fragment>
+    s.fragmentShader = 'uniform sampler2D oN; uniform float uUltra; varying vec3 vW; varying vec2 vP;\n' + RUIDO + s.fragmentShader.replace('#include <map_fragment>', `vec3 _wN=vec3(0.); float _specK=1.;\n#include <map_fragment>
       float fw=max(length(fwidth(vP)),1e-4), nit=1.-smoothstep(.02,.10,fw); vec3 c; float m1=texture2D(oN,vW.xz/3.1).r-.74, m2=texture2D(oN,vW.zx/19.).r-.74, m3=texture2D(oN,vW.xz*1.7).r-.74;
       ${tipo === 'losa' ? `
       // loseta gris azulada de 40x20 con ranura central y dos hileras de piezas crema
@@ -56,10 +56,10 @@ export function pavimento(tipo, nt, off) {
       c*=1.+.30*m1+.42*m2+.22*m3*nit; float chi=step(.985,hh(floor(vW.xz/.17)))*smoothstep(.075,.03,length(fract(vW.xz/.17)-.5)*.17)*nit; c=mix(c,c*.62,chi*.7);
       diffuseColor.rgb=c;`).replaceAll('vPmax', '4.0')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      if(dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*_wN; float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`)
+      if(uUltra>0.05 && dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*_wN; float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-      { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+      if(uUltra>0.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
         float _fr=pow(clamp(1.-max(dot(normal,_v),0.),0.,1.),4.);
         totalEmissiveRadiance += min(directionalLights[0].color * pow(max(dot(normal,_h),0.),30.) * max(dot(normal,_l),0.) * ${tipo === 'rosa' ? '0.22' : '0.18'} * (0.45 + 0.55*_fr) * clamp(_specK,0.,2.2), vec3(4.)); }
 #endif`);

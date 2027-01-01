@@ -50,7 +50,7 @@ export function geoVeh(type, color = '#e4e6e6', lod = 0, color2 = '#20242a', rue
   g.boundingBox = b.boundingBox; g.boundingSphere = b.boundingSphere; GEOS.set(k, g); return g;
 }
 export const carGeo = (type, color, lod = 0, color2) => type === 'kart' ? geoKart(color || undefined, true) : geoVeh(meta(type) ? type : 'sedan', color || '#e4e6e6', lod, color2);
-export const materiales = uNight => [material(uNight), material(uNight, true)];
-export const materialesDentro = uNight => [material(uNight, false, true), material(uNight, true)];
+export const materiales = (uNight, uUltra) => [material(uNight, false, false, uUltra), material(uNight, true, false, uUltra)];
+export const materialesDentro = (uNight, uUltra) => [material(uNight, false, true, uUltra), material(uNight, true, false, uUltra)];
 // pieza suelta (rueda o helice) para que gire
 export function pieza(nombre, lod = 0) { return geoVeh(nombre, '#888888', lod); }

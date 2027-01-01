@@ -9,7 +9,7 @@ import { HORNO } from './horneado.js';
 export function mosaico(M) {
   const uMos = { value: new THREE.Texture() }, uMosR = { value: new THREE.Vector4(M.X0, M.Z0, 62 * 256, 56 * 256) }, uHay = { value: 0 };
   const el = document.getElementById('mosaico'), txt = el?.textContent.trim();
-  if (txt && txt.length > 100) { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.needsUpdate = true; uMos.value = t; uHay.value = 1; el.textContent = ''; }; im.src = 'data:image/jpeg;base64,' + b64(txt); }
+  if (txt && txt.length > 100) { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4 ? 1 : 4; t.needsUpdate = true; uMos.value = t; uHay.value = 1; el.textContent = ''; }; im.src = 'data:image/jpeg;base64,' + b64(txt); }
   return { uMos, uMosR, uHay };
 }
 

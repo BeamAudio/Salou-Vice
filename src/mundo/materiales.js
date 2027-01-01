@@ -20,15 +20,15 @@ export const MATERIALES = {
       s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
       s.fragmentShader = 'uniform sampler2D oN; uniform float uUltra; varying vec3 vW;\n' + SUELO_GL + s.fragmentShader.replace('#include <map_fragment>', `vec3 _wN=vec3(0.); float _specK=1.;\n#include <map_fragment>
         float m1=(texture2D(oN,vW.xz/9.7).r-0.74)*2.0, m2=(texture2D(oN,vW.zx/37.0).r-0.74)*2.6;
-        diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2); ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} ${PATRON[n] || ''}`)
+        diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2); ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} if(uUltra>0.05){ ${PATRON[n] || ''} }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if(dot(_wN,_wN)>1e-5){
+        if(uUltra>0.05 && dot(_wN,_wN)>1e-5){
           vec3 _nn = normal + mat3(viewMatrix) * (_wN * (.25 + .75 * uUltra));
           float _nl = length(_nn); if(_nl > 1e-4) normal = _nn / _nl;
         }`)
         .replace('#include <lights_fragment_end>', spec > 0 ? `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-        { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+        if(uUltra>0.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
           float _ndotl=max(dot(normal,_l),0.);
           float _fr=pow(clamp(1.-max(dot(normal,_v),0.),0.,1.),4.);
           float _sp=pow(max(dot(normal,_h),0.),${shin.toFixed(1)})*${spec.toFixed(2)}*_ndotl*clamp(_specK,0.,2.4);
@@ -67,8 +67,8 @@ export const MATERIALES = {
         float c=pow(1.-clamp(abs(a-b)*5.,0.,1.),3.);
         vec2 g=abs(fract(vW.xz*3.3)-.5); float j=smoothstep(.46,.5,max(g.x,g.y))*(1.-smoothstep(6.,22.,distance(vW,cameraPosition)));
         diffuseColor.rgb=mix(vec3(.04,.44,.60),vec3(.30,.84,.90),.38+c*.42)*(1.-j*.10);
-        float f=pow(1.-clamp(normalize(cameraPosition-vW).y,0.,1.),4.);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.82,.94),f*.72);`);
+        float f=pow(clamp(normalize(cameraPosition-vW).y,0.,1.),4.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.82,.94),(1.-f)*.72);`);
     };
     m.customProgramCacheKey = () => 'agua-pisc';
     return m;
@@ -94,11 +94,11 @@ export const MATERIALES = {
         float e=vC<1.5?2.7:2.3; float m1=texture2D(oN,vW.xz/7.7).r-0.74, m2=texture2D(oN,vW.zx/31.0).r-0.74; vec3 a=texture(gTex,vec3(vW.xz/e,vC)).rgb, b=texture(gTex,vec3(vW.zx/(e*3.7),vC)).rgb;
         diffuseColor.rgb *= mix(a,b,.35)*(1.0+m1*1.0+m2*1.4); if(vC>1.5) diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.30,1.10,.74),clamp(m2*2.8+.16,0.,.55));
         float _sd=distance(cameraPosition,vW);
-        if(_sd<42.){ vec3 na=texture(gNorm,vec3(vW.xz/e,vC)).xyz*2.-1., nb=texture(gNorm,vec3(vW.zx/(e*3.7),vC)).xyz*2.-1.;
+        if(uUltra>0.05 && _sd<42.){ vec3 na=texture(gNorm,vec3(vW.xz/e,vC)).xyz*2.-1., nb=texture(gNorm,vec3(vW.zx/(e*3.7),vC)).xyz*2.-1.;
           vec3 nMix=mix(vec3(na.x,0.,na.y),vec3(nb.y,0.,nb.x),.35);
           _wN += nMix*(1.-smoothstep(20.,42.,_sd))*0.95; }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if(dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*(_wN*(.25+.75*uUltra)); float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`);
+        if(uUltra>0.05 && dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*(_wN*(.25+.75*uUltra)); float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`);
     };
     m.customProgramCacheKey = () => 'suelo-mat-nm';
     return m;
@@ -122,7 +122,7 @@ export const MATERIALES = {
         vec4 t = textureGrad(facTex, vec3(vF,ly), gx, gy); float jam=0., som=1., vd=length(vViewPosition);
         vec3 N=normalize(vNw), Tg=vec3(N.z,0.,-N.x); float _tl=length(Tg); Tg=_tl>1e-4?Tg/_tl:vec3(1.,0.,0.);
         vec2 jamN=vec2(0.);
-        if(vd<72. && t.a<.76){
+        if(uUltra>0.05 && vd<72. && t.a<.76){
           vec4 rc=hue[il*2]; if(fu.x<rc.x||fu.x>rc.z||fu.y<rc.y||fu.y>rc.w) rc=hue[il*2+1];
           if(fu.x>rc.x&&fu.x<rc.z&&fu.y>rc.y&&fu.y<rc.w){
             float fd=hon[il]*(1.-smoothstep(42.,72.,vd)); vec3 V=normalize(vWp-cameraPosition); float vn=max(-dot(V,N),.16);
@@ -135,15 +135,15 @@ export const MATERIALES = {
           }
         }
         float tw = clamp((t.a-0.5)*2.0,0.,1.); float gl = jam>0. ? 0. : clamp(1.0-t.a*2.6,0.,1.); _fGl = gl;
-        vec4 fnS = vd < 72. ? textureGrad(facNorm, vec3(fnUv,ly), gx, gy) : vec4(.5,.5,1.,.5);
+        vec4 fnS = (uUltra>0.05 && vd<72.) ? textureGrad(facNorm, vec3(fnUv,ly), gx, gy) : vec4(.5,.5,1.,.5);
         vec3 w = t.rgb; if(mt>0.5 && jam==0.) { float mc = mt<1.5?34.:mt<2.5?32.:33.; vec3 b1=textureGrad(facTex,vec3(vF,mc),gx,gy).rgb; w = mix(w, b1*1.06, tw);
-          if(vd<72.){ vec4 fnO=textureGrad(facNorm,vec3(vF,mc),gx,gy); fnS=mix(fnS,fnO,tw); } }
+          if(uUltra>0.05 && vd<72.){ vec4 fnO=textureGrad(facNorm,vec3(vF,mc),gx,gy); fnS=mix(fnS,fnO,tw); } }
         _fRough = fnS.a;
         vec3 c = w*mix(vec3(1.),vT,tw)*som; if(jam>0.) c*=.66*jam;
-        if(vd<28.){ vec2 k1=vec2(2.4,2.25); float gr=textureGrad(ntex,vF*k1,gx*k1,gy*k1).r; c*=1.+(gr-.78)*.36*(1.-smoothstep(12.,28.,vd))*(1.-gl); }
+        if(uUltra>0.05 && vd<28.){ vec2 k1=vec2(2.4,2.25); float gr=textureGrad(ntex,vF*k1,gx*k1,gy*k1).r; c*=1.+(gr-.78)*.36*(1.-smoothstep(12.,28.,vd))*(1.-gl); }
         if(gl>0.5 && cell.y>0.5) c *= 0.64+0.72*fract(h*7.0);
         if(ly==31.) c=mix(c,vec3(dot(c,vec3(.34)))*vec3(1.0,.93,.84),gl*.75)*(1.-gl*.45);
-        if(gl>0.01){ // reflejo cristalino realista: cielo, silueta de edificios enfrente y destello solar
+        if(uUltra>0.05 && gl>0.01){ // reflejo cristalino realista: cielo, silueta de edificios enfrente y destello solar
           vec3 Vg=normalize(vWp-cameraPosition), Ng=N, rf=normalize(reflect(Vg,Ng)+vec3(h-.5,(hd-.5)*.5,hd-.5)*.035);
           float cg=max(-dot(Vg,Ng),0.), F0=cell.y<0.5&&((ly>13.5&&ly<20.5)||ly==31.)?.14:.28, ff=F0+(1.-F0)*pow(1.-cg,4.);
           float az=atan(rf.z,rf.x)*5.+vWp.x*.03+vWp.z*.021, ia=floor(az), ha=fract(sin(ia*91.7)*4375.5), linea=max(.03,(.16+.28*ha)-vWp.y*.012), up=smoothstep(linea-.012,linea+.012,rf.y);
@@ -155,14 +155,14 @@ export const MATERIALES = {
         c *= 1.0-tw*(0.05+0.07*mg)*smoothstep(0.2,1.0,fract(vF.y));
         c *= mix(0.68,1.0,smoothstep(0.0,0.38,vF.y));
         c *= mix(0.84,1.0,smoothstep(0.0,0.08,fract(vF.y)));
-        if(vd<90.){
+        if(uUltra>0.05 && vd<90.){
           float u=dot(vWp.xz,vec2(vNw.z,-vNw.x)), lejos=1.-smoothstep(55.,90.,vd);
           float mancha=textureGrad(ntex,vec2(u,vWp.y)*.045,dFdx(vec2(u,vWp.y))*.045,dFdy(vec2(u,vWp.y))*.045).r;
           c*=1.-(mancha-.75)*.22*(1.-gl)*lejos;
           c=mix(c,c*vec3(.74,.70,.64),(1.-smoothstep(.05,.58,vF.y))*.72*lejos);
         }
         // normal real de fachada (ladrillo, revoco, sillar y jamba de ventana) en espacio del mundo -> vista
-        if(vd<72.){
+        if(uUltra>0.05 && vd<72.){
           vec2 fn2 = fnS.xy * 2.0 - 1.0;
           float nStr = (1. - gl * .88) * (.25 + .75 * uUltra) * (1. - smoothstep(32., 72., vd));
           vec3 _fwN = N + (Tg * (fn2.x * 1.15 + jamN.x * .65) + vec3(0., 1., 0.) * (fn2.y * 1.15 + jamN.y * .65)) * nStr;
@@ -178,7 +178,7 @@ export const MATERIALES = {
         totalEmissiveRadiance += dayShop*gl*lit*wTint*(cell.y<0.5 ? t.rgb*t.rgb*1.18 : vec3(0.18+0.55*dot(t.rgb,t.rgb)/3.0)*(0.55+fract(h*29.0)));`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-        { vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+        if(uUltra>0.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
           float _ndotl=max(dot(normal,_l),0.), _nh=max(dot(normal,_h),0.);
           float _sp = mix(pow(_nh,18.)*(.04+.09*clamp(_fRough,0.,1.)), pow(_nh,84.)*.34, _fGl) * _ndotl;
           totalEmissiveRadiance += min(directionalLights[0].color * _sp, vec3(3.));
@@ -197,10 +197,10 @@ export const MATERIALES = {
       s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
       s.fragmentShader = this.groundGL() + s.fragmentShader.replace('#include <map_fragment>', 'vec3 _wN=vec3(0.); float _specK=.2;\n#include <map_fragment>\n diffuseColor.rgb = ground(-1.0, _wN, _specK);')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if(dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*(_wN*(.25+.75*uUltra)); float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`)
+        if(uUltra>0.05 && dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*(_wN*(.25+.75*uUltra)); float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-        if(_specK>.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
+        if(uUltra>0.05 && _specK>.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
           float _fr=pow(clamp(1.-max(dot(normal,_v),0.),0.,1.),4.);
           totalEmissiveRadiance += min(directionalLights[0].color * pow(max(dot(normal,_h),0.),26.) * max(dot(normal,_l),0.) * _specK * (.16 + .24*_fr), vec3(3.)); }
 #endif`);
@@ -235,7 +235,7 @@ export const MATERIALES = {
         if(green>=0.0){ float s=cw[0]+cw[3]+cw[2]; float o=cw[3]/max(s,0.001); cw[2]=s*green; cw[3]=s*(1.0-green)*o; cw[0]=s*(1.0-green)*(1.0-o); }
         vec3 b=vec3(0.0);
         vec2 dx=dFdx(vW.xz), dy=dFdy(vW.xz);
-        float gd=distance(cameraPosition,vW), gFade=1.-smoothstep(22.,48.,gd);
+        float gd=distance(cameraPosition,vW), gFade=uUltra>0.05 ? 1.-smoothstep(22.,48.,gd) : 0.;
         if(cw[0]>0.02) { vec3 q=textureGrad(gTex,vec3(vW.xz/3.1,0.0),dx/3.1,dy/3.1).rgb; q=mix(q,textureGrad(gTex,vec3(vW.zx/13.0,0.0),dx.yx/13.0,dy.yx/13.0).rgb,0.35); b+=cw[0]*mix(vec3(dot(q,vec3(0.3,0.59,0.11))),q,0.58)*vec3(0.99,0.95,0.90);
           if(gFade>0.01){ vec2 na=textureGrad(gNorm,vec3(vW.xz/3.1,0.0),dx/3.1,dy/3.1).xy*2.-1.; _wN+=vec3(na.x,0.,na.y)*cw[0]*gFade; } }
         if(cw[1]>0.02) { b+=cw[1]*textureGrad(gTex,vec3(vW.xz/2.7,1.0),dx/2.7,dy/2.7).rgb*(vW.y<0.35?0.72:1.0);
@@ -249,7 +249,7 @@ export const MATERIALES = {
           if(gFade>0.01){ vec2 na=textureGrad(gNorm,vec3(vW.xz/2.9,4.0),dx/2.9,dy/2.9).xy*2.-1.; _wN+=vec3(na.x,0.,na.y)*cw[4]*gFade; } }
         if(cw[5]>0.02) { b+=cw[5]*textureGrad(gTex,vec3(vW.xz/3.7,5.0),dx/3.7,dy/3.7).rgb;
           if(gFade>0.01){ vec2 na=textureGrad(gNorm,vec3(vW.xz/3.7,5.0),dx/3.7,dy/3.7).xy*2.-1.; _wN+=vec3(na.x,0.,na.y)*cw[5]*gFade*1.1; } }
-${TERRENO_DET}
+        if(uUltra>0.05){ ${TERRENO_DET} }
         return b*ct_*(0.62+0.52*n2)*(0.72+0.38*n3);
       }\n`;
   },

@@ -147,23 +147,24 @@ export function casa(W, G, i, near, put) {
     if (par && st !== 4) bx(-.06, len + .06, roofY + par - .12, roofY + par, -.12, .1, mat ? CAP : mul(tint, .97), 0);
     if (st === 3 && !teja) bx(-.05, len + .05, roofY - .22, roofY - .02, 0, .22, CAP, 0);
     if (!front) continue;
+    const low = W.R <= 1, hiTrim = near && !low;
     if ((st === 3 || st === 0 || st === 7) && len > 3 && mat < 2) for (let q = 0, s = 0; q <= bays; q++) { if (q < bays && gl[q] !== 1 && gl[q] !== 7 && gl[q] !== 29 && gl[q] !== 3 && gl[q] < 14) continue; if (q * bw - s * bw > .5) bx(s * bw, q * bw, base - .1, base + .5, 0, .035, st === 3 ? PIED : mul(tint, .78), 0); s = q + 1; }
-    if (nf > 1 && len > 3.5 && st < 5) { bx(0, len, base + fh - .07, base + fh + .03, 0, .085, CAP, 0); if (nf >= 3) bx(0, len, roofY - .14, roofY, 0, .16, CAP, 0); for (let f = 3; f < Math.min(nf, 9); f += 2) bx(0, len, base + f * fh - .05, base + f * fh + .02, 0, .06, CAP, 0); }
-    for (let q = 0; q < bays; q++) if (gl[q] === 2) bx(q * bw + .14, (q + 1) * bw - .14, gy[q] + .83 * (gt[q] - gy[q]), gy[q] + .95 * (gt[q] - gy[q]), 0, .17, GRIS);
+    if (hiTrim && nf > 1 && len > 3.5 && st < 5) { bx(0, len, base + fh - .07, base + fh + .03, 0, .085, CAP, 0); if (nf >= 3) bx(0, len, roofY - .14, roofY, 0, .16, CAP, 0); for (let f = 3; f < Math.min(nf, 7); f += 2) bx(0, len, base + f * fh - .05, base + f * fh + .02, 0, .06, CAP, 0); }
+    if (hiTrim) for (let q = 0; q < bays; q++) if (gl[q] === 2) bx(q * bw + .14, (q + 1) * bw - .14, gy[q] + .83 * (gt[q] - gy[q]), gy[q] + .95 * (gt[q] - gy[q]), 0, .17, GRIS);
     const rail = (s0, s1, y, d, k_ = rk) => {
       const P = (s, dd, yy, u, v) => G.rail.v(a.x + ux * s + nx * dd, yy, a.y + uz * s + nz * dd, nx, .3, nz, [u, v]), u = s1 - s0, v0 = (k_ + .02) / 3, v1 = (k_ + .98) / 3;
       G.rail.quad(P(s0, d, y, 0, v0), P(s0, d, y + 1, 0, v1), P(s1, d, y + 1, u, v1), P(s1, d, y, u, v0)); for (const s of [s0, s1]) G.rail.quad(P(s, 0, y, 0, v0), P(s, 0, y + 1, 0, v1), P(s, d, y + 1, d, v1), P(s, d, y, d, v0));
     };
     const dep = st === 2 ? 1.35 : st === 0 ? 1.1 : 1.15;
     for (const R of runs) {
-      if (R.t === 'T') for (let f = 1; f < Math.min(nf, 14); f++) {
+      if (R.t === 'T') for (let f = 1; f < Math.min(nf, low ? 8 : 14); f++) {
         const s0 = R.a * bw + (R.a ? .02 : .12), s1 = R.b * bw - (R.b === bays ? .12 : .02), y = base + f * fh + .05; bx(s0, s1, y - .2, y, 0, dep, st === 2 || g3 < .5 ? Cb : CAP);
         if (muro) { bx(s0, s1, y, y + .92, dep - .1, dep, Cb); bx(s0, s0 + .1, y, y + .92, 0, dep - .1, Cb); bx(s1 - .1, s1, y, y + .92, 0, dep - .1, Cb); } else rail(s0 + .03, s1 - .03, y, dep - .05);
         const un = st === 2 ? 1 : 2; for (let q = R.a + un; q < R.b; q += un) bx(q * bw - .05, q * bw + .05, y, y + (st === 2 && g1 < .6 ? 1.9 : fh - .2), 0, dep - .08, Cb);
-        if (st !== 2 && f < 7) for (let q = R.a; q < R.b; q += un) { const v = hash(i * 1.9 + f * 7.3 + q * 3.1 + k); if (v > (com ? .14 : .3 + g1 * .25)) continue; const w1 = Math.min(R.b, q + un) * bw - .1, c1 = pick(com ? TCOM : TOLDO, g2), dy = v < .1 ? 1.35 : .75, P = (s, d, yy, c_) => G.col.v(a.x + ux * s + nx * d, yy, a.y + uz * s + nz * d, nx * .5, .8, nz * .5, c_), s_ = q * bw + .12, top = y + fh - .28; G.col.quad(P(s_, dep - .3, top, c1), P(w1, dep - .3, top, c1), P(w1, dep + .55, top - dy, c1), P(s_, dep + .55, top - dy, c1)); G.col.quad(P(s_, dep + .55, top - dy, c1), P(w1, dep + .55, top - dy, c1), P(w1, dep + .55, top - dy - .2, mul(c1, .85)), P(s_, dep + .55, top - dy - .2, mul(c1, .85))); }
+        if (!low && st !== 2 && f < 7) for (let q = R.a; q < R.b; q += un) { const v = hash(i * 1.9 + f * 7.3 + q * 3.1 + k); if (v > (com ? .14 : .3 + g1 * .25)) continue; const w1 = Math.min(R.b, q + un) * bw - .1, c1 = pick(com ? TCOM : TOLDO, g2), dy = v < .1 ? 1.35 : .75, P = (s, d, yy, c_) => G.col.v(a.x + ux * s + nx * d, yy, a.y + uz * s + nz * d, nx * .5, .8, nz * .5, c_), s_ = q * bw + .12, top = y + fh - .28; G.col.quad(P(s_, dep - .3, top, c1), P(w1, dep - .3, top, c1), P(w1, dep + .55, top - dy, c1), P(s_, dep + .55, top - dy, c1)); G.col.quad(P(s_, dep + .55, top - dy, c1), P(w1, dep + .55, top - dy, c1), P(w1, dep + .55, top - dy - .2, mul(c1, .85)), P(s_, dep + .55, top - dy - .2, mul(c1, .85))); }
       }
       else if (R.t === 'F') for (let f = 1; f < Math.min(nf, 6); f++) for (let q = R.a; q < R.b; q++) { const c_ = (q + .5) * bw, y = base + f * fh + .04; bx(c_ - .78, c_ + .78, y - .12, y, 0, .6, CAP); rail(c_ - .74, c_ + .74, y, .55, 0); }
-      else if (R.t === 'W' && st < 4 && (LW === 24 || LW === 25 || LW === 0 || LW === 22 || LW === 23 || LW === 28)) for (let f = 1; f < Math.min(nf, 6); f++) for (let q = R.a; q < R.b; q++) for (const [x, w] of (LW === 24 || LW === 28) ? [[.35, 1.05], [1.8, 1.05]] : [[.3, 1.6]]) {
+      else if (hiTrim && R.t === 'W' && st < 4 && (LW === 24 || LW === 25 || LW === 0 || LW === 22 || LW === 23 || LW === 28)) for (let f = 1; f < Math.min(nf, 4); f++) for (let q = R.a; q < R.b; q++) for (const [x, w] of (LW === 24 || LW === 28) ? [[.35, 1.05], [1.8, 1.05]] : [[.3, 1.6]]) {
         const u0 = (q + x / 3.2) * bw - .06, u1 = (q + (x + w) / 3.2) * bw + .06;
         bx(u0, u1, base + (f + .26) * fh, base + (f + .295) * fh, 0, .12, CAP);
         bx(u0 + .02, u1 - .02, base + (f + .85) * fh, base + (f + .885) * fh, 0, .09, CAP);
@@ -174,30 +175,34 @@ export function casa(W, G, i, near, put) {
     // ---- comercios reales con su rotulo
     if (sh) for (const s of sh) {
       if (s.b >= bays) continue; const v = hash(i * 5.3 + s.b * 3.1 + k), [bg, fg] = pick(com && v < .55 ? RCOM : ROT[s.c] || ROT[2], hash(v * 53)), s0 = (s.b + .03) * bw, s1 = (s.b + .97) * bw, ya = gy[s.b] + .782 * (gt[s.b] - gy[s.b]), yb = gy[s.b] + .955 * (gt[s.b] - gy[s.b]), P = (q, y, d) => [a.x + ux * q + nx * d, y, a.y + uz * q + nz * d];
-      bx(s0, s1, ya, yb, 0, .14, mul(col(bg), .9)); if (s.n) G.rot.push([s.n, fg, bg, [P(s0, ya, .15), P(s1, ya, .15), P(s1, yb, .15), P(s0, yb, .15)], [nx, nz], pick(FUENTE, hash(v * 91))]);
-      if (s.n && hash(v * 41) < .32 && len > 4) {
+      bx(s0, s1, ya, yb, 0, .14, mul(col(bg), .9)); if (s.n && near) G.rot.push([s.n, fg, bg, [P(s0, ya, .15), P(s1, ya, .15), P(s1, yb, .15), P(s0, yb, .15)], [nx, nz], pick(FUENTE, hash(v * 91))]);
+      if (hiTrim && s.n && hash(v * 41) < .32 && len > 4) {
         const bn = s.n.split(/\s+/)[0] || s.n;
         bx(s0 + .04, s0 + .1, ya - .02, yb - .02, .14, .82, mul(col(bg), .85));
         G.rot.push([bn, fg, bg, [P(s0 + .105, ya - .02, .80), P(s0 + .105, ya - .02, .16), P(s0 + .105, yb - .02, .16), P(s0 + .105, yb - .02, .80)], [ux, uz], pick(FUENTE, hash(v * 91))]);
         G.rot.push([bn, fg, bg, [P(s0 + .035, ya - .02, .16), P(s0 + .035, ya - .02, .80), P(s0 + .035, yb - .02, .80), P(s0 + .035, yb - .02, .16)], [-ux, -uz], pick(FUENTE, hash(v * 91))]);
       }
-      if (com || s.urb) { // marco de granito, roble, laton o acero alrededor del escaparate
+      if (near && (com || s.urb)) { // marco de granito, roble, laton o acero alrededor del escaparate
         const cm = pick(MARCO2, hash(ow * 3.7 + (s.b >> 1) * 1.9 + k)), a0 = s.b * bw, a1 = a0 + bw, y0 = gy[s.b] - .1; bx(a0, a0 + .17, y0, yb, 0, .15, cm); bx(a1 - .17, a1, y0, yb, 0, .15, cm); bx(a0 + .17, a1 - .17, y0, y0 + .36, 0, .12, mul(cm, .9)); bx(a0, a1, yb, yb + .1, 0, .19, cm);
-        if ((com && v >= .5 && v < .72) || (!com && v >= .55 && v < .72)) { bx(a0, a1, yb + .02, yb + .22, 0, 1.35, WHITE); for (let t = .15; t < 1.3; t += .19) bx(a0, a1, yb - .02, yb + .02, t, t + .07, GRIS); }
-        else if (v >= .72 && v < .88 && s.c !== 3 && gl[s.b] !== 2) { const oak = col('#6e4828'); bx(a0, a1, yb, yb + .12, 0, 1.25, mul(oak, .85)); for (let t = .18; t < 1.22; t += .22) bx(a0 + .04, a1 - .04, yb - .03, yb, t, t + .08, oak); }
+        if (!low) {
+          if ((com && v >= .5 && v < .72) || (!com && v >= .55 && v < .72)) { bx(a0, a1, yb + .02, yb + .22, 0, 1.35, WHITE); for (let t = .15; t < 1.3; t += .19) bx(a0, a1, yb - .02, yb + .02, t, t + .07, GRIS); }
+          else if (v >= .72 && v < .88 && s.c !== 3 && gl[s.b] !== 2) { const oak = col('#6e4828'); bx(a0, a1, yb, yb + .12, 0, 1.25, mul(oak, .85)); for (let t = .18; t < 1.22; t += .22) bx(a0 + .04, a1 - .04, yb - .03, yb, t, t + .08, oak); }
+        }
       }
-      if (gl[s.b] !== 2 && (v < .5 || s.c < 2)) { const c1 = pick(com ? TCOM : TOLDO, hash(v * 17)), str = com ? v < .16 : v < .34, m = str ? 8 : 1, top = ya - .02, cae = Math.max(.12, Math.min(.5, top - gy[s.b] - 2.12)), fal = cae > .3 ? .22 : .12, out = s.c < 2 ? 1.9 : 1.2, Q = (q, d, y, c_) => G.col.v(a.x + ux * q + nx * d, y, a.y + uz * q + nz * d, nx * .4, .85, nz * .4, c_); for (let t = 0; t < m; t++) { const t0 = s0 + (s1 - s0) * t / m, t1 = s0 + (s1 - s0) * (t + 1) / m, c_ = t % 2 ? WHITE : c1; G.col.quad(Q(t0, .15, top, c_), Q(t1, .15, top, c_), Q(t1, out, top - cae, c_), Q(t0, out, top - cae, c_)); G.col.quad(Q(t0, out, top - cae, c_), Q(t1, out, top - cae, c_), Q(t1, out, top - cae - fal, mul(c_, .85)), Q(t0, out, top - cae - fal, mul(c_, .85))); } }
-      const ry_ = Math.atan2(nx, nz), putSafe = (nm, t, d, rot = ry_, dy = 0) => { const p = P((s.b + t) * bw, 0, d); if (!M.insideRoad(p[0], p[2], null, .85) && M.inBuilding(p[0], p[2]) < 0) put(nm, p[0], M.H(p[0], p[2]) + .18 + dy, p[2], rot); };
-      if (s.c < 2 && !M.insideRoad(mx + nx * 2.2, mz + nz * 2.2, null, .6)) { for (const t of [.25, .78]) putSafe('mesa', t, 1.75 + hash(v * 7 + t) * .5, hash(v * 13 + t) * 6, .02); if (v < .55) putSafe(s.c === 0 ? 'pizarra' : 'cono', .16, .85, ry_ + .15); }
-      else if (gl[s.b] !== 2 && !M.insideRoad(mx + nx * 1.4, mz + nz * 1.4, null, .6)) {
-        if (s.c === 2) putSafe(hash(v * 23) < .45 ? 'surf' : 'perchero', .72, .85, ry_);
-        else if (s.c === 4) putSafe(v < .48 ? 'fruta' : v < .8 ? 'vitrina' : 'pizarra', .74, .78, ry_);
-        else if (s.c === 5) { if (v < .42) { const pb = P(s0 + .1, gy[s.b] + 1.55, .24); put('barbero', pb[0], pb[1], pb[2], ry_); } else putSafe('maceta', .18, .65, ry_); }
-        else if (s.c === 6) putSafe(v < .5 ? 'fruta' : 'maceta', .78, .72, ry_);
-        else if (s.c === 7) { putSafe('barril', .2, .75, ry_); if (v < .6) putSafe('pizarra', .82, .85, ry_ - .15); }
-        else if (s.c === 8) putSafe(v < .4 ? 'maceta' : v < .72 ? 'surf' : 'pizarra', .74, .82, ry_);
+      if (gl[s.b] !== 2 && (v < .5 || s.c < 2)) { const c1 = pick(com ? TCOM : TOLDO, hash(v * 17)), str = !low && (com ? v < .16 : v < .34), m = str ? 8 : 1, top = ya - .02, cae = Math.max(.12, Math.min(.5, top - gy[s.b] - 2.12)), fal = cae > .3 ? .22 : .12, out = s.c < 2 ? 1.9 : 1.2, Q = (q, d, y, c_) => G.col.v(a.x + ux * q + nx * d, y, a.y + uz * q + nz * d, nx * .4, .85, nz * .4, c_); for (let t = 0; t < m; t++) { const t0 = s0 + (s1 - s0) * t / m, t1 = s0 + (s1 - s0) * (t + 1) / m, c_ = t % 2 ? WHITE : c1; G.col.quad(Q(t0, .15, top, c_), Q(t1, .15, top, c_), Q(t1, out, top - cae, c_), Q(t0, out, top - cae, c_)); G.col.quad(Q(t0, out, top - cae, c_), Q(t1, out, top - cae, c_), Q(t1, out, top - cae - fal, mul(c_, .85)), Q(t0, out, top - cae - fal, mul(c_, .85))); } }
+      if (near) {
+        const ry_ = Math.atan2(nx, nz), putSafe = (nm, t, d, rot = ry_, dy = 0) => { const p = P((s.b + t) * bw, 0, d); if (!M.insideRoad(p[0], p[2], null, .85) && M.inBuilding(p[0], p[2]) < 0) put(nm, p[0], M.H(p[0], p[2]) + .18 + dy, p[2], rot); };
+        if (s.c < 2 && !M.insideRoad(mx + nx * 2.2, mz + nz * 2.2, null, .6)) { for (const t of low ? [.5] : [.25, .78]) putSafe('mesa', t, 1.75 + hash(v * 7 + t) * .5, hash(v * 13 + t) * 6, .02); if (!low && v < .55) putSafe(s.c === 0 ? 'pizarra' : 'cono', .16, .85, ry_ + .15); }
+        else if (!low && gl[s.b] !== 2 && !M.insideRoad(mx + nx * 1.4, mz + nz * 1.4, null, .6)) {
+          if (s.c === 2) putSafe(hash(v * 23) < .45 ? 'surf' : 'perchero', .72, .85, ry_);
+          else if (s.c === 4) putSafe(v < .48 ? 'fruta' : v < .8 ? 'vitrina' : 'pizarra', .74, .78, ry_);
+          else if (s.c === 5) { if (v < .42) { const pb = P(s0 + .1, gy[s.b] + 1.55, .24); put('barbero', pb[0], pb[1], pb[2], ry_); } else putSafe('maceta', .18, .65, ry_); }
+          else if (s.c === 6) putSafe(v < .5 ? 'fruta' : 'maceta', .78, .72, ry_);
+          else if (s.c === 7) { putSafe('barril', .2, .75, ry_); if (v < .6) putSafe('pizarra', .82, .85, ry_ - .15); }
+          else if (s.c === 8) putSafe(v < .4 ? 'maceta' : v < .72 ? 'surf' : 'pizarra', .74, .82, ry_);
+        }
+        if (s.c === 3) { const p = P(s0 + .1, base + fh + .5, .5); put('cruz', p[0], p[1], p[2], ry_); }
       }
-      if (s.c === 3) { const p = P(s0 + .1, base + fh + .5, .5); put('cruz', p[0], p[1], p[2], ry_); }
     }
   }
   // ---- nombre real de hoteles y edificios publicos sobre la fachada principal

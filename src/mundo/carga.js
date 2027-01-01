@@ -42,7 +42,7 @@ export const CARGA = {
       const good = r.filter(Boolean).length;
       if (good) this.orthoOk = true; else if (!baked && !this.orthoOk && (this.orthoBad = (this.orthoBad || 0) + 1) > 5) this.ortho = null; // sin red o bloqueado: suelo dibujado
       if (good < r.length * (baked ? 1 : .8)) return null;
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = this.R <= 1 ? 1 : 8;
       const m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 });
       m.onBeforeCompile = s => {
         s.uniforms.oTex = { value: t }; s.uniforms.oOrg = { value: new THREE.Vector2(x0, z0) };
@@ -95,13 +95,19 @@ export const CARGA = {
     this.uT.value = performance.now() / 1000 % 1000;
     const M = this.M, cx = Math.floor((x - M.X0) / 256), cz = Math.floor((z - M.Z0) / 256), R = this.R + (high ? 2 : 0);
     // volando alto se ve la zona como en la foto aerea: huellas y alturas reales sobre la ortofoto, sin el detalle de calle
-    this.aire = this.alto > (this.aire ? 110 : 140); const TR = R + 3;
+    this.aire = this.alto > (this.aire ? 110 : 140); const TR = R + (this.R <= 1 ? 2 : 3), low = this.R <= 1;
     const need = [];
     for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
       const a = cx + i, b = cz + j; if (a < 0 || b < 0 || a >= M.NCX || b >= M.NCZ) continue;
       const ring = Math.max(Math.abs(i), Math.abs(j)), c = this.chunks.get(key(a, b));
-      // histeresis: un bloque cercano conserva su detalle hasta el anillo 2, asi no se reconstruye al ir y venir por el borde
-      const lod = ring <= 1 || (c && c.lod === 0 && ring === 2) ? 0 : 1;
+      let lod;
+      if (low) {
+        const dc = Math.hypot(M.X0 + (a + .5) * 256 - x, M.Z0 + (b + .5) * 256 - z);
+        lod = dc < (c && c.lod === 0 ? 250 : 210) ? 0 : 1;
+      } else {
+        // histeresis: un bloque cercano conserva su detalle hasta el anillo 2, asi no se reconstruye al ir y venir por el borde
+        lod = ring <= 1 || (c && c.lod === 0 && ring === 2) ? 0 : 1;
+      }
       if (!c || c.lod !== lod) need.push([i * i + j * j, a, b, lod]);
     }
     need.sort((p, q) => p[0] - q[0]);
@@ -199,10 +205,10 @@ export const CARGA = {
   detalle(x, z) {
     if ((this.deT = (this.deT || 0) + 1) % 8 !== 1) return;
     // los coches aparcados de bloques lejanos no se dibujan: a esa distancia son un punto y cuestan cientos de miles de triangulos
-    const lejosC = [80, 100, 170, 260][this.R - 1] || 100;
-    for (const c of this.chunks.values()) { const dx = Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), dz = Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128), ver = Math.hypot(dx, dz) < lejosC; for (const o of c.group.children) if (o.userData.aparcados) o.visible = ver; } const f = [.45, .62, .95][this.R - 1] || .8;
+    const lejosC = [52, 100, 170, 260][this.R - 1] || 100;
+    for (const c of this.chunks.values()) { const dx = Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), dz = Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128), ver = Math.hypot(dx, dz) < lejosC; for (const o of c.group.children) if (o.userData.aparcados) o.visible = ver; } const f = [.30, .62, .95][this.R - 1] || .8;
     // las mallas de un bloque son de 256 m y no se recortan solas: solo proyectan sombra las que alcanzan la sombra viva, y las barandillas lejanas no se pintan
-    const lejosB = [130, 170, 300, 600][this.R - 1] || 170, cerca = this.sombraR || 60;
+    const lejosB = [85, 170, 300, 600][this.R - 1] || 170, cerca = this.sombraR || 60;
     for (const c of this.chunks.values()) { const d = Math.hypot(Math.max(0, Math.abs(x - (this.M.X0 + c.cx * 256 + 128)) - 128), Math.max(0, Math.abs(z - (this.M.Z0 + c.cz * 256 + 128)) - 128));
       for (const o of c.group.children) { if (o.userData.fino) o.visible = d < lejosB; if (o.isMesh && !o.isInstancedMesh) { o.userData.som ??= o.castShadow; o.castShadow = o.userData.som && d < cerca; } } }
     for (const c of this.chunks.values()) for (const l of c.lods) { const d = Math.hypot(l.x - x, l.z - z) - l.r, n = d < l.d * f * this.lodK; const tres = n && (!l.mid || d < 20 * f * this.lodK); l.hi.visible = tres; if (l.mid) l.mid.visible = n && !tres; if (l.lo) { const lejos = !!l.far && d > 100 * f * this.lodK; l.lo.visible = !n && !lejos && d < l.max; if (l.far) l.far.visible = lejos && d < l.max; } }
@@ -215,9 +221,10 @@ export const CARGA = {
   // los aparcados se dibujan simples; los 5 mas cercanos completos y hasta 44 a medio detalle, una sola malla por tipo
   detailParked(x, z) {
     if ((this.dpT = (this.dpT || 0) + 1) % 12) return;
-    const l = []; for (const c of this.near(x, z)) for (const p of c.parked) { const d = Math.hypot(p.x - x, p.z - z); if (d < 62) l.push([d, p]); }
+    const rad = this.R <= 1 ? 40 : 62, maxMid = this.R <= 1 ? 14 : 44, maxHi = this.R <= 1 ? 2 : 5;
+    const l = []; for (const c of this.near(x, z)) for (const p of c.parked) { const d = Math.hypot(p.x - x, p.z - z); if (d < rad) l.push([d, p]); }
     l.sort((a, b) => a[0] - b[0]); const now = new Map(), was = this.dp || (this.dp = new Set());
-    l.slice(0, 44).forEach(([d, p], i) => now.set(p, i < 5 && d < 15 ? 0 : 1));
+    l.slice(0, maxMid).forEach(([d, p], i) => now.set(p, i < maxHi && d < 14 ? 0 : 1));
     for (const p of was) if (!now.has(p)) this.undetail(p, true);
     const mid = this.mid || (this.mid = {}); for (const t in mid) mid[t].count = 0;
     for (const [p, q] of now) {
