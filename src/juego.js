@@ -2,6 +2,7 @@ import { creaLugares } from './juego/lugares.js';
 import { creaViajes } from './juego/viajes.js';
 import { creaJusticia } from './juego/justicia.js';
 import { creaOcio } from './juego/ocio.js';
+import { creaHistoria } from './juego/historia.js';
 import { elige, estado, foto as fotoPartida, cobroHospital, esGrave } from './partida.js';
 import { azar } from './core/semilla.js';
 import { ahoraS } from './core/reloj.js';
@@ -330,7 +331,7 @@ export function creaJuego(x) {
     if (p.mode !== 'foot' || p.down) return null;
     let mejor = null, md = 1e9; const prueba = (d, max, et, fn) => { if (d < max && d < md) { md = d; mejor = [et, fn]; } }, a = q => Math.hypot(q.x - p.x, q.z - p.z);
     for (const h of hogares) prueba(a(h), 3, 'Tu casa', () => casaFuera(h));
-    eco.contexto(prueba, a); ocio.contexto(prueba, a);
+    eco.contexto(prueba, a); ocio.contexto(prueba, a); historia.contexto(prueba, a);
     for (const d of discos) if (Math.abs(d.x - p.x) < 5 && Math.abs(d.z - p.z) < 5) prueba(a(d), 4, 'Discoteca', () => discoFuera(d));
     for (const r of cercanos.slice(0, 8)) prueba(a(pu(r)) + .4, 3.6, 'Restaurante', () => restaurante(r));
     for (const q of transito.paradas) if (Math.abs(q.x - p.x) < 5 && Math.abs(q.z - p.z) < 5) prueba(a(q), 3.6, 'Parada bus', () => paradaBus(q));
@@ -340,6 +341,8 @@ export function creaJuego(x) {
   let actual = null;
   toque('bAct', () => actual?.[1]());
   $('bJobs').onclick = () => { $('menu').classList.add('hide'); trabajos(); };
+  const historia = creaHistoria({ E, sim, M, p, gps, geo, panel, toast: m => toast(m), cobra, guarda: () => guarda(), delito, estrellas: () => estrellas, hogar, comer, discos });
+  $('bStory').onclick = () => { $('menu').classList.add('hide'); historia.abre(); };
 
   // ------------------------------------------------------------ cada fotograma
   let lento = 0, locales = 0, avisoCansado = 0;
@@ -382,7 +385,7 @@ export function creaJuego(x) {
     despues(dt, T) {
       if ((locales -= dt) < 0) { locales = .8; repasaLocales(); }
       ahora = T; if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 400) tropical.anima(T, W.uNight.value); if (!dentro && Math.hypot(p.x - 486, p.z + 58) < 400) flash.anima(T, W.uNight.value); if (!dentro && Math.hypot(p.x - 612, p.z - 461) < 400) kiss.anima(T, W.uNight.value); if (!dentro) for (const d of discos) if (d.frente && Math.abs(d.x - p.x) < 400 && Math.abs(d.z - p.z) < 400) d.frente.anima(W.uNight.value);
-      pasoPolicia(dt, T);
+      pasoPolicia(dt, T); if (!dentro) historia.paso(dt);
       const m = sonido();
       if (m) {
         if (dentro?.tipo === 'disco') m.pon(estilo, 1, false);
@@ -392,7 +395,7 @@ export function creaJuego(x) {
       }
       if ((lento -= dt) < 0) {
         lento = .15; actual = contexto(); const b = $('bAct'); b.classList.toggle('hide', !actual); if (actual) b.textContent = actual[0];
-        let t = textoCurro();
+        let t = textoCurro() || historia.texto();
         if (esperaTram) {
           const falta = esperaTram.hora - ahoraS(), que = espera(falta, Math.hypot(p.x - esperaTram.a.x, p.z - esperaTram.a.z));
           if (que === 'esperar') t = `Tranvía a ${esperaTram.destino} en ${reloj_(falta)} · espera en el andén`;

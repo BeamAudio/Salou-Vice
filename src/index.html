@@ -189,7 +189,7 @@ body.dentro #barras,body.dentro #velo,body.dentro #lugar #zone{display:none}
 </div>
 <div id="stick"><div id="knob"></div></div>
 <div id="teclas" class="hide"></div>
-<div id="menu" class="hide"><button id="bJobs">Trabajos</button><button id="bStuck" type="button">Desatascar</button><button id="qual">Gráficos</button><div id="gfx" hidden></div><button id="tod">Hora</button>
+<div id="menu" class="hide"><button id="bStory" type="button">Historia</button><button id="bJobs">Trabajos</button><button id="bStuck" type="button">Desatascar</button><button id="qual">Gráficos</button><div id="gfx" hidden></div><button id="tod">Hora</button>
 <button id="clima" type="button">Tiempo: automático</button><button id="colorBtn" type="button">Color: Vice</button><button id="medidorBtn" type="button">Medidor: apagado</button><div id="chat"></div><claude-share></claude-share></div>
 <div id="panel" class="hide" role="dialog" aria-labelledby="pt"><div id="pbox"><div id="phead"><h2 id="pt"></h2><button id="pc">Cerrar</button></div><p id="ps"></p><div id="pl"></div></div></div>
 <div id="fade"></div>
@@ -255,7 +255,7 @@ window.SV_JAZZ = (() => {
   return { calla() { fin = true; para(1.6); boton.remove(); removeEventListener('pointerup', primera); removeEventListener('keyup', primera); }, sonando: () => !!ac };
 })();
 </script>
-<script>window.onerror=(m)=>{const e=document.getElementById('loading')||document.getElementById('toast');if(e){e.textContent='Error: '+m;e.classList.add('on')}};
+<script>window.onerror=(m)=>{console.error(m);const e=document.getElementById('loading');if(e)e.textContent='No se ha podido cargar. Recarga la página.';return true};window.addEventListener('unhandledrejection',v=>{console.error(v.reason);v.preventDefault()});
 // Servidor propio (server.js) o, si la web es estática, relé MQTT público. Pon SV_BROKER a '' para desactivarlo.
 window.SV_ORTHO='https://www.ign.es/wmts/pnoa-ma?service=WMTS&request=GetTile&version=1.0.0&layer=OI.OrthoimageCoverage&style=default&tilematrixset=GoogleMapsCompatible&format=image/jpeg&TileMatrix={z}&TileRow={y}&TileCol={x}';window.SV_SERVER='';window.SV_BROKER='wss://broker.emqx.io:8084/mqtt';</script>
 <script type="application/octet-stream" id="map">/*MAP*/</script>
