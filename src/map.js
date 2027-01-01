@@ -1,4 +1,5 @@
 // Carga del mapa binario e indices espaciales
+import { orientaRotondas } from './world/rotondas.js';
 import { gunzipSync } from 'fflate';
 import { bytes } from './bin.js';
 import { HITOS } from './hitos.js';
@@ -118,6 +119,7 @@ export function loadMap(b64, X = {}) {
     if (cls !== RAIL) for (const nd of [e.a, e.b]) { let l = nodes.get(nd); if (!l) nodes.set(nd, l = []); l.push(e); }
   }
   M.E = E; M.nodes = nodes;
+  M.nRotondas = orientaRotondas(M, DRIVE);
   M.at = (e, s) => {
     const c = e.cum; let lo = 0, hi = e.np - 1;
     while (hi - lo > 1) { const m = lo + hi >> 1; if (c[m] <= s) lo = m; else hi = m; }

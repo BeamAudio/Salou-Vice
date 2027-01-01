@@ -97,7 +97,15 @@ export function creaTrafico(M, red) {
       // averiado por un golpe: parado con las luces puestas hasta que se le pase o lo recoja la grua
       if (c.averiado > 0 || c.dano > .7) { c.averiado -= dt; c.v = 0; c.stuck = 0; continue; }
       const con = c.con, fx = Math.sin(c.h), fz = Math.cos(c.h), mio = largo(c);
+      // al llegar a su destino, otro: la ruta se pide con tiempo y se recalcula el giro si aun no esta en el cruce
+      if (!c.pideRuta && !(c.ruta?.length > 1)) { c.pideRuta = true; (sim.porRutar ||= []).push(c); }
       if (c.sig === undefined) c.sig = sim.sigue(c);
+      // en calles de dos carriles por sentido: a la derecha para girar a la derecha, a la izquierda para lo contrario
+      if (c.sig && c.carrilDe !== c.sig) {
+        c.carrilDe = c.sig;
+        const ang = angDiff(red.rumbo(c.sig.e, c.sig.dir, false), red.rumbo(c.e, c.dir, true));
+        c.carril = red.rotonda.has(c.e) || red.rotonda.has(c.sig.e) || ang < -.5 ? 1 : ang > .5 ? -1 : c.carril ?? c.side;
+      }
       // nudo cerrado: este reloj no lo reinicia la maniobra de rodeo. Lejos se retira; cerca, pasa despacio y sale de el
       c.parado = c.v < .6 ? (c.parado || 0) + dt : Math.max(0, (c.parado || 0) - dt * 3);
       c.desata = c.motivo === 'coche' && c.parado > 20 ? 4 : Math.max(0, (c.desata || 0) - dt);
@@ -183,7 +191,7 @@ export function creaTrafico(M, red) {
       while (c.s > c.e.len) {
         const resto = c.s - c.e.len, nodo = fin(c), s2 = c.sig;
         if (!s2) { c.dead = true; break; }
-        c.e = s2.e; c.dir = s2.dir; c.s = resto; c.cruzado = nodo; c.cruce = undefined; c.ruta = avanzaRuta(c.ruta, nodo); c.sig = sim.sigue(c);
+        c.e = s2.e; c.dir = s2.dir; c.s = resto; c.cruzado = nodo; c.cruce = undefined; c.ruta = avanzaRuta(c.ruta, nodo); if (c.sinRuta) c.pideRuta = c.sinRuta = false; c.sig = sim.sigue(c);
       }
     }
   }

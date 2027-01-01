@@ -15,7 +15,7 @@ function noise(g, w, h, amt) {
 // fotos incrustadas (CC0: Poly Haven, ambientCG)
 const IMGS = () => IMGS.d || (IMGS.d = JSON.parse(document.getElementById('texs').textContent));
 // pavimentos dibujados como los de Salou: losa cuadrada clara en las aceras y baldosa ocre y crema en los paseos
-const LOSAS = { pave: { adoquin: true, tonos: ['#b7b0a4', '#aaa59c', '#c0b7a8', '#a39e95', '#b9ac9b'], junta: '#77726a' }, prom: { n: 4, tonos: ['#d6d1c6', '#d0cabf', '#dad5cb', '#ccc6ba'], junta: '#a39d92' } };
+const LOSAS = { pave: { adoquin: true, tonos: ['#b7b0a4', '#aaa59c', '#c0b7a8', '#a39e95', '#b9ac9b'], junta: '#77726a' }, prom: { n: 4, tonos: ['#c6c0b3', '#bcb6a9', '#cbc5b9', '#b5afa2'], junta: '#77716a', hueco: 3 } };
 const dibujadas = {};
 function losas(n) {
   if (dibujadas[n]) return dibujadas[n];
@@ -30,7 +30,7 @@ function losas(n) {
     noise(g, S, S, 22); return dibujadas[n] = c;
   }
   for (let i = 0; i < o.n; i++) for (let j = 0; j < o.n; j++) {
-    g.fillStyle = o.tonos[rnd() * o.tonos.length | 0]; g.fillRect(i * p + 1, j * p + 1, p - 2, p - 2);
+    g.fillStyle = o.tonos[rnd() * o.tonos.length | 0]; const q = o.hueco || 1; g.fillRect(i * p + q, j * p + q, p - 2 * q, p - 2 * q);
   }
   noise(g, S, S, 22);
   return dibujadas[n] = c;

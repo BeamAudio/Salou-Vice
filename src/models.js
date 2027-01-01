@@ -123,6 +123,8 @@ export function props() {
   P.antenna = merge([part(Cyl(.025, .025, 2.4, 4), '#777', 0, 1.2, 0), part(Box(1, .04, .04), '#777', 0, 2.3, 0), part(Box(.7, .04, .04), '#777', 0, 2.0, 0)]);
   P.solar = merge([part(Box(1.5, .06, 1), '#14233d', 0, .55, 0, .5), part(Box(1.56, .03, 1.06), '#c9ced3', 0, .52, 0, .5), part(Box(.06, .5, .06), '#999', -.6, .25, -.2), part(Box(.06, .5, .06), '#999', .6, .25, -.2)]);
   P.tank = merge([part(Cyl(.6, .6, 1.1, 8), '#e9e6dc', 0, .75, 0), part(Cone(.64, .3, 8), '#cfccc2', 0, 1.45, 0), part(Box(1, .2, 1), '#8a867d', 0, .1, 0)]);
+  // alcorque: tierra y bordillo alrededor del tronco
+  P.alcorque = merge([part(Box(1.1, .02, 1.1), '#4a3526', 0, .016, 0), ...[-1, 1].flatMap(k => [part(Box(1.24, .06, .08), '#9b968c', 0, .025, k * .59), part(Box(.08, .06, 1.1), '#9b968c', k * .59, .025, 0)]), ...[[.3, .2], [-.25, .33], [.12, -.34], [-.37, -.16], [.38, -.12]].map(([x, z]) => part(Ico(.05, 0), '#6f7f3c', x, .04, z))]);
   P.post = merge([part(Cyl(.045, .045, 3, 6), '#59636b', 0, 1.5, 0)]);
   return P;
 }
@@ -137,5 +139,6 @@ export function boatMat(uNight) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n int Ge=int(vG+0.5); if(Ge==5) totalEmissiveRadiance+=vec3(1.0,0.95,0.82)*(0.06+night*1.9); if(Ge==6) totalEmissiveRadiance+=vec3(0.9,0.02,0.03)*(0.06+night*1.1);');
   };
   m.customProgramCacheKey = () => 'boat-mat';
+  m.userData.motor = { tipo: 'coche', tabla: [[.4, .2], [.2, .22], [.04, 0], [.28, .85], [.5, .2], [.3, .1], [.3, .1], [.6, 0]] };
   return m;
 }

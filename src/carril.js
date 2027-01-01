@@ -32,19 +32,38 @@ export const CARRIL = {
       const lejos = this.vida && (c.meta || c.destino) ? this.vida.rumbo(c, this.M.at(e, dir > 0 ? Math.min(30, e.len) : Math.max(0, e.len - 30))) : 1;
       opts.push({ e, dir, w: Math.max(.05, dot + 1.1) ** 2 * (e.cls === 8 ? .15 : 1) * lejos * (sig >= 0 && (dir > 0 ? e.b : e.a) === sig ? 25 : 1) });
     }
-    if (!opts.length) { if (c.e.one && !ped) return false; c.s = 0; c.dir = -c.dir; return true; }
+    // solo se da la vuelta donde la calle se acaba
+    if (!opts.length) { if (!ped && (c.e.one || (this.M.nodes.get(node) || []).some(e => e !== c.e && e.cls < DRIVE))) return false; c.s = 0; c.dir = -c.dir; return true; }
+    if (!ped) {
+      // quien lleva ruta la sigue siempre; sin ella, en la rotonda no se queda dando vueltas y en la calle va de frente
+      let mejor = null, m = -1e9;
+      for (const o of opts) { const v = (sig >= 0 && (o.dir > 0 ? o.e.b : o.e.a) === sig ? 1e6 : 0) + o.w; if (v > m) { m = v; mejor = o; } }
+      if (sig >= 0 || c.e.anillo === undefined && rnd() < .6) { c.e = mejor.e; c.dir = mejor.dir; c.s = 0; return true; }
+      if (c.e.anillo !== undefined) { const fuera = opts.filter(o => o.e.anillo === undefined); if (fuera.length && rnd() < .5) { c.e = fuera[0].e; c.dir = fuera[0].dir; c.s = 0; return true; } }
+    }
     let tot = 0; for (const o of opts) tot += o.w; let r = rnd() * tot;
     for (const o of opts) if ((r -= o.w) <= 0) { c.e = o.e; c.dir = o.dir; c.s = 0; if (ped) this.sigueRutaPie(c); return true; }
     c.e = opts[0].e; c.dir = opts[0].dir; c.s = 0; return true;
   },
   // destino lejano de la red de calles: el coche toma la ruta mas corta hasta el (ver next)
   rutaAleatoria(c) {
-    const a = rnd() * TAU, d = 400 + rnd() * 400;
-    const q = this.M.nearRoad(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, 80, e => e.cls < DRIVE);
-    if (!q) return null;
-    const destino = rnd() < .5 ? q.e.a : q.e.b, origen = c.dir > 0 ? c.e.b : c.e.a;
-    const r = rutaCoche(this.M, origen, destino, { maxNodos: 3000 });
-    return r ? r.nodos : null;
+    const origen = c.dir > 0 ? c.e.b : c.e.a;
+    for (let k = 0; k < 4; k++) {
+      // de preferencia hacia delante: nadie sale de casa para volverse en la primera esquina
+      const a = c.h === undefined || k > 2 ? rnd() * TAU : Math.PI / 2 - c.h + (rnd() - .5) * 3, d = 450 + rnd() * 650;
+      const q = this.M.nearRoad(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, 90, e => e.cls < 8);
+      if (!q) continue;
+      const destino = q.e.one || rnd() < .5 ? q.e.b : q.e.a;
+      if (destino === origen) continue;
+      const r = rutaCoche(this.M, origen, destino, { maxNodos: 4000, desde: c.e });
+      if (r && r.nodos.length > 2) return r.nodos;
+    }
+    return null;
+  },
+  // una ruta nueva para quien la ha pedido; si no la hay desde aqui, se vuelve a pedir en el siguiente cruce
+  ponRuta(c) {
+    const r = this.rutaAleatoria(c); c.pideRuta = !r; c.sinRuta = !r;
+    if (r) { c.ruta = r; if (c.cruce === undefined) c.sig = undefined; }
   },
   // el peaton tiene un destino a unas calles y va por las aceras (src/world/aceras.js); al llegar elige otro
   sigueRutaPie(c) {
@@ -63,7 +82,7 @@ export const CARRIL = {
   // ¿hay alguien a menos de r de este punto?
   target(c) {
     const q = this.M.at(c.e, c.dir > 0 ? c.s : c.e.len - c.s);
-    const lane = c.ped ? (c.e.cls >= 11 ? c.side * Math.min(c.e.hw * .6, 2) : c.side * (c.e.hw + .9 + (c.side > 0 ? this.W.parkW(c.e) : 0))) : c.type === 'patin' ? Math.max(.6, c.e.hw - .6) * (c.e.one ? c.side : 1) : (c.e.one ? (c.e.hw > 3.6 ? c.side * 1.6 : 0) : Math.min(2.4, c.e.hw / 2));
+    const lane = c.ped ? (c.e.cls >= 11 ? c.side * Math.min(c.e.hw * .6, 2) : c.side * (c.e.hw + .9 + (c.side > 0 ? this.W.parkW(c.e) : 0))) : c.type === 'patin' ? Math.max(.6, c.e.hw - .6) * (c.e.one ? c.side : 1) : (c.e.one ? (c.e.hw > 3.6 ? (c.carril ?? c.side) * 1.6 : 0) : Math.min(2.4, c.e.hw / 2));
     const s = c.ped ? 1 : c.dir;
     return { x: q.x + q.mx * s * lane, z: q.z + q.mz * s * lane, h: Math.atan2(q.dx * c.dir, q.dz * c.dir) };
   },
@@ -71,7 +90,7 @@ export const CARRIL = {
   delante(c, m) {
     let e = c.e, dir = c.dir, s = c.s + m;
     if (s > e.len && c.sig) { s = Math.min(s - e.len, c.sig.e.len); e = c.sig.e; dir = c.sig.dir; }
-    const sobra = Math.max(0, s - e.len), g = this.target({ e, dir, s: Math.min(s, e.len), side: c.side, type: c.type, ped: c.ped });
+    const sobra = Math.max(0, s - e.len), g = this.target({ e, dir, s: Math.min(s, e.len), side: c.side, carril: c.carril, type: c.type, ped: c.ped });
     if (sobra) { g.x += Math.sin(g.h) * sobra; g.z += Math.cos(g.h) * sobra; }
     return g;
   },

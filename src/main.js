@@ -1,4 +1,5 @@
 import { aplanaVia, aplanaZona, cercaDe, despejaVia } from './world/via.js';
+import { creaPuente } from './motor/puente.js';
 import { creaOcupado, recintoKarting } from './world/libre.js';
 import CAMINOS from './caminos.json';
 import { aplanaCalles } from './world/rasante.js';
@@ -79,6 +80,14 @@ renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25, 6000);
 const env = createSky(scene, renderer), post = createPost(renderer);
+// motor nuevo (WebGPU): el juego es el mismo, cambia quien dibuja. Se elige con ?motor=nuevo y se vuelve con ?motor=antiguo
+const motorPedido = new URLSearchParams(location.search).get('motor'); if (motorPedido) store.set('sv_motor', motorPedido);
+const puente = (motorPedido ?? store.get('sv_motor')) === 'nuevo' && navigator.gpu ? creaPuente($('c')) : null;
+window.__puente = puente;
+function dibuja(escena, noche, dorado, interior) {
+  if (!puente?.listo) return post.render(escena, camera, noche, dorado);
+  puente.pinta(escena, camera, { renderer, cielo: env, interior, tiempo: T, escala: renderer.getPixelRatio(), mapa: M, mosaico: W.uMo.uMos.value, mosaicoR: W.uMo.uMosR.value, hayMosaico: W.uMo.uHay.value });
+}
 let charcos = null, farolas = null, radares = null, canis = null;
 const sun = env.sun, sunDir = env.sunDir;
 window.SV_TEX = [touch || MINIMO ? 384 : 512, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
@@ -114,6 +123,11 @@ let fotograma = 0;
 let hornero, tiempo;
 const gfx = { sombras: true, oclusion: true, rayos: true, hierba: true, relieve: true, ...JSON.parse(store.get('sv_gfx') || '{}') };
 let cesped = null;
+if (navigator.gpu) { // motor de dibujo: el clasico o el nuevo (WebGPU). Cambiarlo recarga la pagina
+  const bt = document.createElement('button'), nuevo = store.get('sv_motor') === 'nuevo';
+  bt.textContent = 'Motor: ' + (nuevo ? 'nuevo (prueba)' : 'clásico');
+  bt.onclick = () => { store.set('sv_motor', nuevo ? 'antiguo' : 'nuevo'); location.href = location.pathname; }; $('gfx').append(bt);
+}
 for (const [k, t] of [['sombras', 'Sombras 4K'], ['oclusion', 'Oclusión ambiental'], ['rayos', 'Rayos de sol'], ['hierba', 'Hierba densa'], ['relieve', 'Relieve de texturas']]) {
   const bt = document.createElement('button'), pinta = () => bt.textContent = t + ': ' + (gfx[k] ? 'sí' : 'no'); pinta();
   bt.onclick = () => { gfx[k] = !gfx[k]; store.set('sv_gfx', JSON.stringify(gfx)); pinta(); setQuality(quality); }; $('gfx').append(bt);
@@ -584,7 +598,7 @@ function quadro(now) {
   if (juego.dentro) { // dentro de casa o de una discoteca se dibuja esa sala y no la calle
     const sala = juego.pinta(dt, T, inp, peers);
     if (egain) egain.gain.value = 0; if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: true });
-    hornero?.apaga(); tiempo?.calla(); post.render(sala, camera, .7, 0); juego.despues(dt, T); hud(dt, peers); return;
+    hornero?.apaga(); tiempo?.calla(); dibuja(sala, .7, 0, true); juego.despues(dt, T); hud(dt, peers); return;
   }
   let real = null; if (playing && !ride && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
   sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
@@ -609,7 +623,7 @@ function quadro(now) {
   const lejos = sun.shadow.camera.right * .55, sx = Math.round((p.x + Math.sin(camYaw) * lejos) / tex) * tex, sz = Math.round((p.z + Math.cos(camYaw) * lejos) / tex) * tex;
   sun.target.position.set(sx, p.y, sz); sun.position.set(sx + sunDir.x * 220, p.y + sunDir.y * 220, sz + sunDir.z * 220);
   puertos(camera.position.x, camera.position.z, T);
-  (hornero ||= creaHornero(renderer, M, touch)).paso(p.x, p.z, sunDir, quality, W.aire, Math.min(1, env.night + .9 * (1 - CLIMA.sol)));
+  if (!puente?.listo) (hornero ||= creaHornero(renderer, M, touch)).paso(p.x, p.z, sunDir, quality, W.aire, Math.min(1, env.night + .9 * (1 - CLIMA.sol)));
   const densa = quality === 3 && gfx.hierba;
   if (densa && !cesped) cesped = new Hierba(scene, M, W, 200, .3); // hasta 30 m alrededor, solo en ultra
   hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 0);
@@ -625,7 +639,7 @@ function quadro(now) {
   if (egain) { const on = playing && (p.veh || ride); egain.gain.value = on ? (p.mode === 'plane' ? .05 : ride ? .015 + p.v * .001 : .025) : 0; if (on) { const t = p.veh?.type, electrico = t === 'patin' || t === 'tramc'; engine.type = electrico ? 'sine' : 'sawtooth'; if (electrico) egain.gain.value = .004 + Math.abs(p.v) * .001; engine.frequency.value = p.mode === 'plane' ? 60 + p.thr * 120 : electrico ? 320 + Math.abs(p.v) * 70 : (esMoto(t) ? 70 : 45) + (Math.abs(p.v) % (esMoto(t) ? 11 : 14)) * (esMoto(t) ? 9 : 6) + Math.abs(p.v) * 1.3; } }
   if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: p.mode === 'car' || p.mode === 'plane' || !!ride });
   const tD = med.tiempo();
-  post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6));
+  dibuja(scene, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6), false);
   med.marca('dibujo', tD);
   { const r = playing && p.mode === 'car' && !juego.dentro && p.veh?.type !== 'kart' ? juego.radio : null; if (r !== radioVista) { radioVista = r; botonRadio.classList.toggle('hide', r === null); botonRadio.textContent = '📻 ' + (r || 'Radio') + (touch ? '' : ' · N'); } }
   { const l = playing && p.mode === 'car' && !juego.dentro ? sim.limite : null, t = l ? l + (sim.crucero ? 'on' : '') : '';

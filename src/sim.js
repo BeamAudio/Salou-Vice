@@ -239,7 +239,7 @@ export class Sim {
   populate() {
     // por turnos (coches, gente, barcos): repartido en mas fotogramas no se nota ningun parón
     // buscar ruta cuesta varios milisegundos: como mucho una por fotograma, o se nota el tiron
-    const q = this.porRutar?.shift(); if (q) { if (q.ped) this.sigueRutaPie(q); else q.ruta = this.rutaAleatoria(q); }
+    const q = this.porRutar?.shift(); if (q) { if (q.ped) this.sigueRutaPie(q); else { this.ponRuta(q); } }
     const turno = this.started ? this.turno = ((this.turno ?? -1) + 1) % 3 : -1;
     const p = this.p, af = this.afluencia(), maxC = Math.round(this.maxCars * af.cars), maxP = Math.round(this.maxPeds * af.peds);
     this.colas(af.cola);

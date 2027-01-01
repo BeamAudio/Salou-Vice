@@ -13,7 +13,7 @@ export function creaRed(M) {
 
   // ---- rotondas: anillos cortos de sentido unico que dan una vuelta completa
   const rotonda = new Map(); // tramo -> numero de rotonda
-  let nrot = 0;
+  let nrot = M.nRotondas || 0; for (const e of M.E) if (e.anillo !== undefined) rotonda.set(e, e.anillo); // ya reconocidas al cargar el mapa
   for (const e0 of M.E) {
     if (!e0.one || e0.cls >= DRIVE || rotonda.has(e0) || e0.len > 90) continue;
     const anillo = [e0]; let e = e0, giro = 0, largo = e0.len, signo = 0;

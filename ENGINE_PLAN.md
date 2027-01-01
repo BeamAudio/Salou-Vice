@@ -49,3 +49,13 @@ Rebuild assets: `python3 -I tools/motor/bajar.py <cache> motor/datos`, then
 Build the page: `npm run motor`.
 
 Not there yet: player, vehicles, traffic, people, police, transit, interiors, collisions, streaming, palms.
+
+## The game on the new renderer (`src/motor/puente.js`, `?motor=nuevo`)
+
+The game is unchanged: it builds its three.js scene and the bridge draws that scene with WebGPU each frame.
+Custom game materials are translated one by one (`userData.motor` marks them): facades, block ground, terrain,
+people (GPU skinning), car bodies, boats, sea, far-tree impostors. Sky, shadows, contact occlusion and tone
+mapping are the bridge's own.
+
+Not translated yet: rain streaks and splashes, wet reflections, bloom and sun rays, lines and particles,
+grass shader effects, normal maps on photo ground materials. The classic renderer stays the default.

@@ -70,6 +70,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
 #endif`);
       };
       mat.customProgramCacheKey = () => 'gente-v2-' + p.use;
+      { const J = b => p.joints[this.bi[b]]?.[1] ?? 1; mat.userData.motor = { tipo: 'gente', huesos: this.tex, piel: meta.bones.map(b => /Head|Neck|Hand|Finger/.test(b) ? 1 : 0), cota: new THREE.Vector4(J('Pelvis'), J('R_UpperArm'), J('R_Calf'), J('R_Foot')), banador: !!p.use }; }
       dep.onBeforeCompile = s => { s.uniforms.bones = { value: this.tex }; s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', 'mat4 bM=boneM(); vec3 transformed = (bM*vec4(position,1.)).xyz;'); };
       dep.customProgramCacheKey = () => 'gente-sombra';
       const mk = (q, sh) => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };

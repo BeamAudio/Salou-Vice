@@ -24,6 +24,7 @@ import { CARGA } from './mundo/carga.js';
 
 // lo unico que puede estar sobre la calzada: pasos, obras y mojones puestos a proposito
 const EN_CALZADA = new Set(['jersey', 'hito', 'bollard', 'block', 'chorro', 'aro']);
+const CON_ALCORQUE = new Set(['palm', 'tree', 'ficus', 'platan', 'arbolon', 'pine', 'pinon', 'magnolia', 'olivo']);
 export class World {
   constructor(scene, M) {
     // ¿este punto cae en una calzada por la que circulan coches?
@@ -238,7 +239,8 @@ export class World {
     };
     G.obra = new GB([['uv', 2]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
-    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z)) || M.ocupado?.(x, z)) { this.quitados = (this.quitados || 0) + 1; return; } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz]); };
+    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z)) || M.ocupado?.(x, z)) { this.quitados = (this.quitados || 0) + 1; return; }
+      if (CON_ALCORQUE.has(type) && M.urban(x, z)) put('alcorque', x, M.H(x, z) + .19, z, Math.atan2(M.nearRoad(x, z, 12)?.dx || 0, M.nearRoad(x, z, 12)?.dz || 1)); (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz]); };
     // ---- calles
     const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
     if (near && M.cV) { const V = M.cV, q = cz * M.NCX + cx; for (let i = V.off[q]; i < V.off[q + 1]; i++) if (V.k[i] >> 4 !== 3) G.evita.push([X + V.x[i] + hash(i * 1.37), Z + V.z[i] + hash(i * 2.91), .75]); }

@@ -55,6 +55,7 @@ export function material(uNight, cristal = false, dentro = false, uUltra = { val
   if (cristal) Object.assign(m, { transparent: true, depthWrite: false, envMapIntensity: 1.75 });
   if (dentro) m.side = THREE.DoubleSide;
   const tabla = CLASES.map(c => c ? new THREE.Vector2(c[1], c[2]) : new THREE.Vector2(.5, 0));
+  m.userData.motor = { tipo: 'coche', tabla: CLASES.map(c => c ? [c[1], c[2]] : [.5, 0]) };
   m.onBeforeCompile = s => {
     s.uniforms.night = uNight; s.uniforms.uUltra = uUltra; s.uniforms.acab = { value: tabla };
     s.vertexShader = 'attribute float gl, ao; attribute vec2 uvp; varying float vG, vAo; varying vec2 vP; varying vec3 vObjP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vG=gl; vAo=ao; vP=uvp; vObjP=position;')
