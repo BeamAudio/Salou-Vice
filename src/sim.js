@@ -540,7 +540,7 @@ export class Sim {
     if (p.mode === 'foot' && !firstPerson && !(cam && Math.hypot(p.x - cam.x, p.z - cam.z) < .6 && Math.abs(cam.y - p.y - 1) < 1.3)) {
       // el jugador tambien anda por reglas; nadando, apuntando o tumbado usa la postura de siempre
       const fuego = p.arma === 'pistola' || p.arma === 'escopeta';
-      if (p.down || p.derribado > 0 || p.swim || p.aim > 0 || fuego) C.add(p.x, p.y, p.z, p.h, p.phase, p.v, p.look, p.down || p.derribado > 0 ? 1 : 0, 0, 0, p.aim > 0 || fuego, 0, null, false, p.arma);
+      if (p.down || p.derribado > 0 || p.swim || p.aim > 0 || fuego) C.add(p.x, p.y, p.z, p.h, p.phase, p.v, p.look, p.down || p.derribado > 0 ? 1 : 0, 0, 0, !p.swim && (p.aim > 0 || fuego), 0, null, false, p.swim ? '' : p.arma, p.swim);
       else { this.yo ||= creaAndante(); this.yo.actualiza(this.dtAndar || 0, { x: p.x, z: p.z, h: p.h, v: p.v }, () => p.y); C.muneco(this.yo, p.look, 0); }
     }
     for (const q of peers) if (q.m === 0 && !q.dentro) C.add(q.x, q.y, q.z, q.h, q.phase, q.s, q.look, q.hp <= 0 ? 1 : 0, 0, 0, q.aim > 0);

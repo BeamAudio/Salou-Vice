@@ -139,7 +139,7 @@ export class Crowd {
     this.m3.multiplyMatrices(inst, this.m2).multiply(this.m2.makeTranslation((b === this.bi.R_Hand || b === this.bi.L_Hand ? j[0] : 0) + x, j[1] + y, j[2] + z)); m.setMatrixAt(m.count, this.m3); m.setColorAt(m.count++, _c.set(color));
   }
   // v en m/s; aim: apunta con el brazo derecho
-  add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null, movil = false, arma = '') {
+  add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null, movil = false, arma = '', nada = false) {
     if (this.n >= this.max) return; const T = this.traits(look, beach ? 1 : 0), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, t = performance.now() / 1000 + T.t;
     const monta = typeof sit === 'string';
     if (sit && !fallen) D.set(monta ? K.poses[sit] : K.sit, o);
@@ -165,9 +165,22 @@ export class Crowd {
       for (const [l, q, d] of [['L', a, 1], ['R', b, -1]]) { this.turn(K, D, o, [i[l + '_UpperArm'], i[l + '_Forearm'], i[l + '_Hand']], i[l + '_UpperArm'], E(-.75 - q * .65, 0, d * (.25 + q * .15))); this.turn(K, D, o, [i[l + '_Forearm'], i[l + '_Hand']], i[l + '_Forearm'], E(-1.05 - q * .45, 0, 0)); }
       y += Math.abs(a) * .05; h += Math.sin(baila * Math.PI * .5) * .3;
     }
+    if (nada) { // crol: los brazos giran enteros alternos y las piernas baten; parado, manos que reman
+      const E = (x, y = 0, z = 0) => new THREE.Euler(x, y, z), avanza = v > .4, c = avanza ? phase * .9 : t * 2.4;
+      for (const [l, d] of [['L', 1], ['R', -1]]) {
+        const giro = avanza ? -((c + (d > 0 ? 0 : Math.PI)) % TAU) : -.9 + Math.sin(c + (d > 0 ? 0 : Math.PI)) * .35;
+        this.turn(K, D, o, [i[l + '_UpperArm'], i[l + '_Forearm'], i[l + '_Hand']], i[l + '_UpperArm'], E(giro, 0, -d * (avanza ? .15 : .7)));
+        this.turn(K, D, o, [i[l + '_Thigh'], i[l + '_Calf'], i[l + '_Foot'], i[l + '_Toe0']], i[l + '_Thigh'], E(Math.sin(c * (avanza ? 3 : 1.6) + (d > 0 ? 0 : Math.PI)) * .35));
+      }
+      this.turn(K, D, o, [i.Head], i.Head, E(avanza ? -.85 : 0));
+    }
     const s = monta ? .98 : T.h, M = this.m1.makeRotationY(h); if (roll) M.multiply(this.m2.makeRotationZ(roll)); M.scale(this.v.set(s, s, s)); M.setPosition(x, y + (fallen ? .14 : 0), z);
     if (fallen) { this.m2.makeRotationX(-Math.PI / 2 * fallen); M.multiply(this.m2); }
-    const far = Math.abs(x - this.ex) + Math.abs(z - this.ez) > 24, m = far ? K.lo : K.mesh, c = m.count++; m.setMatrixAt(c, M); m.setColorAt(c, _c.set(T.tint)); (far ? K.row2 : K.row).array[c] = row;
+    if (nada) { // tumbado boca abajo girando por el pecho (parado, casi vertical), a ras de agua
+      M.multiply(this.m2.makeTranslation(0, 1.15, 0)).multiply(this.m2.makeRotationX(v > .4 ? 1.22 : .22)).multiply(this.m2.makeTranslation(0, -1.15, 0));
+      M.elements[13] += (v > .4 ? 0 : -.22) + Math.sin(t * 2.4) * .03;
+    }
+    const far = Math.abs(x - this.ex) + Math.abs(z - this.ez) > 16, m = far ? K.lo : K.mesh, c = m.count++; m.setMatrixAt(c, M); m.setColorAt(c, _c.set(T.tint)); (far ? K.row2 : K.row).array[c] = row;
     const casco = sit === 'moto' || sit === 'vespa';
     if (casco) this.place('helmet', i.Head, T, M, 0, .075, .012, CAPS[look % CAPS.length]);
     else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }
