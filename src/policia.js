@@ -9,6 +9,7 @@ const CALCAS = new Map();
 const calca = (geo, pos, giro, tam) => new DecalGeometry(new THREE.Mesh(geo), pos, new THREE.Euler(0, giro, 0), tam);
 const lona = (w, h, pinta) => new THREE.MeshLambertMaterial({ map: lienzo(w, h, pinta), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
 
+let FORMAS = null; // la forma de las calcomanias sobre la chapa: la misma para todos los coches
 function calcas(geo, pueblo, mossos) {
   const clave = mossos ? 'mossos' : pueblo;
   let c = CALCAS.get(clave); if (c) return c;
@@ -19,9 +20,10 @@ function calcas(geo, pueblo, mossos) {
   });
   const atras = lona(512, 160, g => { for (let x = 0, i = 0; x < 512; x += 46, i++) { g.fillStyle = i % 2 ? '#f0e81c' : '#c8102e'; g.beginPath(); g.moveTo(x, 160); g.lineTo(x + 46, 160); g.lineTo(x + 80, 96); g.lineTo(x + 34, 96); g.fill(); } g.fillStyle = '#10409c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 56px system-ui,sans-serif'; g.fillText('POLICIA 092', 256, 46, 500); });
   const y = b.min.y + H * .46, t = new THREE.Vector3(L * .82, H * .36, W * .7);
+  const F = FORMAS ||= [calca(geo, new THREE.Vector3(W * .92, y, zc), Math.PI / 2, t), calca(geo, new THREE.Vector3(-W * .92, y, zc), -Math.PI / 2, t),
+    calca(geo, new THREE.Vector3(0, y, b.min.z + .1), Math.PI, new THREE.Vector3(W * 1.5, H * .34, .6))];
   c = { techo: b.max.y, partes: [
-    [calca(geo, new THREE.Vector3(W * .92, y, zc), Math.PI / 2, t), lado], [calca(geo, new THREE.Vector3(-W * .92, y, zc), -Math.PI / 2, t), lado],
-    [calca(geo, new THREE.Vector3(0, y, b.min.z + .1), Math.PI, new THREE.Vector3(W * 1.5, H * .34, .6)), atras]] };
+    [F[0], lado], [F[1], lado], [F[2], atras]] };
   CALCAS.set(clave, c); return c;
 }
 
@@ -36,3 +38,6 @@ export function patrulla(mesh, pueblo, lod = 1, mossos = false) {
   base.position.set(0, c.techo + .02, -.2); a.position.set(.34, c.techo + .1, -.2); b.position.set(-.34, c.techo + .1, -.2); mesh.add(base, a, b);
   return (t, on = true) => { const k = on ? Math.floor(t * 5) % 2 : -1; a.material = k === 0 ? AZUL : APAGADO; b.material = k === 1 ? AZUL : APAGADO; };
 }
+
+// en la pantalla de carga: que ningun coche patrulla cueste un tiron la primera vez que aparece
+export function preparaPatrullas(pueblos) { for (const n of pueblos) calcas(geoVeh('suv', '#f4f6f8', 1), n, false); calcas(geoVeh('suv', '#f4f6f8', 1), 'Catalunya', true); }

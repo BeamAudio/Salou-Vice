@@ -1,5 +1,22 @@
 # Análisis: qué falla, por qué y cómo se sabrá que está arreglado
 
+## Estado tras la publicación siguiente al análisis
+| Punto | Antes | Ahora |
+|---|---|---|
+| Rotondas de sentido único y antihorarias | 32 | 406 orientadas al cargar el mapa |
+| Cruces fuera de ruta (ensayo de 3 min, 30 coches) | 52 de 125 | 0 de 866 |
+| Paradas de bus arrimadas al bordillo | 20 % | 92 % |
+| Ciclistas | ninguno | por carril bici y calzada; los coches los adelantan si hay hueco |
+| Tapias sin cerrar en las zonas medidas | 30 de 56 | las que quedan abiertas siguen en la zona de al lado |
+| Árboles de acera con alcorque | 0 | todos los que están sobre pavimento |
+| Triángulos por copa | 10-34 tarjetas de hasta 3 m | 150-290 de 0,5-1 m, con hoja y corteza de su especie |
+| Peor ráfaga de trabajo por fotograma (procesador a la mitad) | 94 ms | 50 ms |
+
+Pendiente: fachadas con relieve y más variedad, materiales en mobiliario, mobiliario propio de cada pueblo, iglesia de
+Sant Esteve (sin localizar con certeza), policía, y medir en una gráfica integrada real. Objetivo: 30 fps estables.
+
+---
+
 Medido sobre el mapa real con la versión publicada el 1-1-2027. "Zonas" = 4 cuadros de 256 m: centro de Salou,
 Carles Buïgas, calles de casas y Cambrils.
 
@@ -41,8 +58,6 @@ Hecho cuando: 95 % de las paradas a 0,1-0,5 m del bordillo, apartadero donde que
 | Árboles de juguete | 192-432 triángulos (palmeras, unos 900) | modelos hechos a mano; los detallados tienen 2.000-7.700 |
 | Mobiliario, coches y aceras especiales de color liso | sin textura: un color por vértice | no hay materiales |
 | Fachadas planas | 36 dibujos para toda la comarca; terraza en relieve solo en el primer piso | se pidió así por rendimiento |
-| Motor nuevo sin mejora visible | usa los mismos modelos y texturas | solo cambia quién dibuja |
-| Motor nuevo: árboles lejanos mal | su material no está traducido | falta escribirlo |
 
 ## Sin medir
 Rendimiento en una gráfica real: todo lo anterior se ha comprobado en una máquina sin tarjeta gráfica.

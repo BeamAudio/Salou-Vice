@@ -139,6 +139,13 @@ export class World {
   }
   groundY_(c) { const t = this.M.puente?.(c.x, c.z, Math.sin(c.h), Math.cos(c.h)); if (t != null) return t + .2; if (c.gy === undefined || Math.abs(c.x - c.gx) + Math.abs(c.z - c.gz) > 1) { c.gx = c.x; c.gz = c.z; c.gy = this.groundY(c.x, c.z) - this.M.H(c.x, c.z); } return this.M.H(c.x, c.z) + c.gy; }
   sidewalkW(c) { return c === 2 || c === 3 ? 2.8 : c === 4 ? 2.4 : c >= 5 && c <= 7 ? 1.7 : 0; }
+  // suelo duro donde un arbol necesita alcorque: la acera (con su altura y la direccion de la calle) o una plaza; null si es jardin
+  pavimento(x, z) {
+    const M = this.M, r = M.nearRoad(x, z, 12, e => e.cls < 12 && e.cls !== 10);
+    if (r && M.urban(x, z)) { const e = r.e, sw = this.sidewalkW(e.cls), lado = (x - r.x) * -r.dz + (z - r.z) * r.dx > 0; if (sw && r.d > e.hw - .5 && r.d < e.hw + (lado ? this.parkW(e) : 0) + sw + .1) return { y: .2, dx: r.dx, dz: r.dz }; if (e.cls === 11 && r.d < e.hw) return { y: .06, dx: r.dx, dz: r.dz }; }
+    for (const A of M.cA.get(key(Math.floor((x - M.X0) / 256), Math.floor((z - M.Z0) / 256))) || []) if ((A.k === 3 || A.k === 11) && dentro(x, z, A.r[0])) return { y: A.k === 11 ? .2 : .05, dx: 0, dz: 1 };
+    return null;
+  }
   // ¿hay una pista deportiva en este punto (o a un par de metros)?
   enPista(x, z) {
     const P = this.M.pol;
@@ -240,7 +247,7 @@ export class World {
     G.obra = new GB([['uv', 2]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
     const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z)) || M.ocupado?.(x, z)) { this.quitados = (this.quitados || 0) + 1; return; }
-      if (CON_ALCORQUE.has(type) && M.urban(x, z)) put('alcorque', x, M.H(x, z) + .19, z, Math.atan2(M.nearRoad(x, z, 12)?.dx || 0, M.nearRoad(x, z, 12)?.dz || 1)); (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz]); };
+      if (CON_ALCORQUE.has(type)) { const via = this.pavimento(x, z); if (via) put('alcorque', x, M.H(x, z) + via.y, z, Math.atan2(via.dx, via.dz), .76, 1, .76); } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz]); };
     // ---- calles
     const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
     if (near && M.cV) { const V = M.cV, q = cz * M.NCX + cx; for (let i = V.off[q]; i < V.off[q + 1]; i++) if (V.k[i] >> 4 !== 3) G.evita.push([X + V.x[i] + hash(i * 1.37), Z + V.z[i] + hash(i * 2.91), .75]); }
@@ -326,10 +333,10 @@ export class World {
       if (this.toca()) yield;
     }
     if (G.rot.length) { // rotulos con el nombre real de cada local
-      const { T, uv } = TX.rotulos(G.rot, window.SV_TEX > 300 ? 72 : 52), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });
+      const { T, uv } = yield* TX.rotulos(G.rot, window.SV_TEX > 300 ? 72 : 52, () => this.toca()), g = new GB([['uv', 2]]); G.rot.forEach((r, i) => { const [a, b, c, d] = uv[i], n = r[4], P = r[3], q = [[a, b], [c, b], [c, d], [a, d]].map((w, j) => g.v(P[j][0], P[j][1], P[j][2], n[0], 0, n[1], w)); g.quad(...q); });
       const m = new THREE.MeshLambertMaterial({ map: T, emissive: 0xffffff, emissiveMap: T, emissiveIntensity: this.uNight.value * .75, side: THREE.DoubleSide }), me = g.mesh(m); me.userData.rot = m; this.rotM.add(m); group.add(me);
     }
-    const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond']);
+    const o = new THREE.Object3D(), VERDE = new Set(['plat', 'magn', 'leaf', 'deep', 'olive', 'pine', 'frond', 'h_platano', 'h_pino', 'h_olivo', 'h_adelfa', 'h_ficus', 'h_almez']);
     const manada = (geo, mat, l, sh, tono) => {
       const im = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((v, i) => { o.position.set(v[0], v[1], v[2]); o.rotation.set(0, v[3], 0); o.scale.set(v[4], v[5], v[6]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (tono) { const a = hash(v[0] * 3.3 + v[2]), b = hash(v[0] + v[2] * 5.1); im.setColorAt(i, _tc.setRGB(.84 + a * .26, .88 + b * .2, .80 + a * .18)); } });
       im.userData.t = l.t; im.castShadow = sh; im.receiveShadow = false; im.computeBoundingSphere(); return im;

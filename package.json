@@ -4,7 +4,6 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "motor": "node tools/motor/montar.mjs",
     "build": "node build.mjs",
     "test": "node --test \"tests/unit/*.test.mjs\"",
     "test:browser": "node tests/browser/run.cjs",
@@ -23,7 +22,6 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
-    "meshoptimizer": "^1.3.0",
     "xz-decompress": "^0.2.3"
   }
 }

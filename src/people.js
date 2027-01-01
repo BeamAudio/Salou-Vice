@@ -70,14 +70,13 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
 #endif`);
       };
       mat.customProgramCacheKey = () => 'gente-v2-' + p.use;
-      { const J = b => p.joints[this.bi[b]]?.[1] ?? 1; mat.userData.motor = { tipo: 'gente', huesos: this.tex, piel: meta.bones.map(b => /Head|Neck|Hand|Finger/.test(b) ? 1 : 0), cota: new THREE.Vector4(J('Pelvis'), J('R_UpperArm'), J('R_Calf'), J('R_Foot')), banador: !!p.use }; }
       dep.onBeforeCompile = s => { s.uniforms.bones = { value: this.tex }; s.vertexShader = HEAD + s.vertexShader.replace('#include <begin_vertex>', 'mat4 bM=boneM(); vec3 transformed = (bM*vec4(position,1.)).xyz;'); };
       dep.customProgramCacheKey = () => 'gente-sombra';
       const mk = (q, sh) => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
       const mesh = mk(g, true), lo = mk(g2, false);
       const mq = at(Int16Array, p.m, meta.clips.reduce((s, c) => s + c[1], 0) * B * 12), anim = new Float32Array(mq.length); for (let i = 0; i < mq.length; i++) anim[i] = mq[i] / 32767 * (i % 4 === 3 ? 4 : 2);
       const clips = {}; let f = 0; meta.clips.forEach(([n, N], i) => { clips[n] = { f, N, len: p.info[i * 2], dur: p.info[i * 2 + 1] }; f += N; });
-      const K = { ...p, mesh, row, lo, row2, anim, clips }; K.sit = this.sitPose(K); K.poses = { moto: this.ridePose(K, 'moto'), vespa: this.ridePose(K, 'vespa'), silla: this.ridePose(K, 'silla'), patin: this.ridePose(K, 'patin') }; return K;
+      const K = { ...p, mesh, row, lo, row2, anim, clips }; K.sit = this.sitPose(K); K.poses = { moto: this.ridePose(K, 'moto'), vespa: this.ridePose(K, 'vespa'), silla: this.ridePose(K, 'silla'), patin: this.ridePose(K, 'patin'), bici: this.ridePose(K, 'bici') }; for (let i = 0; i < 8; i++) K.poses['bici' + i] = this.ridePose(K, 'bici', i / 8); return K;
     });
     this.street = this.kinds.filter(k => !k.use); this.beach = this.kinds.filter(k => k.use);
     // accesorios: gorra con marca inventada y riñonera
@@ -124,14 +123,15 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     return A;
   }
   // postura al manillar: sentado echado hacia delante (moto), erguido (vespa) o de pie (patinete)
-  ridePose(K, tipo) {
+  ridePose(K, tipo, vuelta = 0) {
     const f = K.clips.idle.f * this.B * 12, A = K.anim.slice(f, f + this.B * 12), i = this.bi, E = (x, y = 0, z = 0) => new THREE.Euler(x, y, z);
     const arm = s => [i[s + '_UpperArm'], i[s + '_Forearm'], i[s + '_Hand']], leg = s => [i[s + '_Thigh'], i[s + '_Calf'], i[s + '_Foot'], i[s + '_Toe0']];
     const all = [...Array(this.B).keys()], L = [...leg('L'), ...leg('R')], up = all.filter(b => !L.includes(b) && b !== i.Pelvis && b !== i.Bip01);
-    const P = { silla: { tronco: -.06, muslo: -1.5, ab: .12, rodilla: 1.45, pie: 0, brazo: -.55, codo: -.7, y: .56, z: -.12 }, moto: { tronco: .38, muslo: -1.34, ab: .24, rodilla: 1.55, pie: -.2, brazo: -1.12, codo: -.25, y: .98, z: -.26 }, vespa: { tronco: .08, muslo: -1.5, ab: .1, rodilla: 1.32, pie: .1, brazo: -.82, codo: -.45, y: .9, z: -.34 }, patin: { tronco: .08, muslo: 0, ab: .03, rodilla: 0, pie: 0, brazo: -.78, codo: -.4, y: 0, z: -.07 } }[tipo];
+    const P = { silla: { tronco: -.06, muslo: -1.5, ab: .12, rodilla: 1.45, pie: 0, brazo: -.55, codo: -.7, y: .56, z: -.12 }, moto: { tronco: .38, muslo: -1.34, ab: .24, rodilla: 1.55, pie: -.2, brazo: -1.12, codo: -.25, y: .98, z: -.26 }, vespa: { tronco: .08, muslo: -1.5, ab: .1, rodilla: 1.32, pie: .1, brazo: -.82, codo: -.45, y: .9, z: -.34 }, patin: { tronco: .08, muslo: 0, ab: .03, rodilla: 0, pie: 0, brazo: -.78, codo: -.4, y: 0, z: -.07 }, bici: { tronco: .42, muslo: -.85, ab: .05, rodilla: 1.05, pie: .1, brazo: -1.02, codo: -.3, y: 1.0, z: -.27 } }[tipo];
     this.turn(K, A, 0, up, i.Spine, E(P.tronco));
     for (const [s, d] of [['L', 1], ['R', -1]]) {
-      if (P.muslo) { this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(P.muslo, d * P.ab)); this.turn(K, A, 0, leg(s).slice(1), i[s + '_Calf'], E(P.rodilla)); this.turn(K, A, 0, leg(s).slice(2), i[s + '_Foot'], E(P.pie)); } else this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(d > 0 ? -.14 : .1));
+      const pedal = tipo === 'bici' ? Math.cos(vuelta * TAU + (d > 0 ? 0 : Math.PI)) : 0; // una pierna arriba y la otra abajo
+      if (P.muslo) { this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(P.muslo - .48 * pedal, d * P.ab)); this.turn(K, A, 0, leg(s).slice(1), i[s + '_Calf'], E(P.rodilla + .68 * pedal)); this.turn(K, A, 0, leg(s).slice(2), i[s + '_Foot'], E(P.pie)); } else this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(d > 0 ? -.14 : .1));
       this.turn(K, A, 0, arm(s), i[s + '_UpperArm'], E(P.brazo, 0, -d * .05)); this.turn(K, A, 0, arm(s).slice(1), i[s + '_Forearm'], E(P.codo));
     }
     this.turn(K, A, 0, [i.Head], i.Head, E(-P.tronco * .7));
@@ -177,6 +177,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       this.turn(K, D, o, [i.L_UpperArm, i.L_Forearm, i.L_Hand], i.L_UpperArm, new THREE.Euler(-1.2, s * (arma === 'escopeta' ? .45 : .55), 0));
       this.turn(K, D, o, [i.L_Forearm, i.L_Hand], i.L_Forearm, new THREE.Euler(arma === 'escopeta' ? -.15 : -.3, s * .25, 0));
     }
+    if (this.manos && !fallen) for (const [l, d] of [['L', 1], ['R', -1]]) { this.turn(K, D, o, [i[l + '_UpperArm'], i[l + '_Forearm'], i[l + '_Hand']], i[l + '_UpperArm'], new THREE.Euler(-2.7, 0, d * .35)); } // manos arriba
     if (movil && !fallen) { // codo doblado y mano a la oreja
       const E = (x, y, z) => new THREE.Euler(x, y, z);
       this.turn(K, D, o, [i.R_UpperArm, i.R_Forearm, i.R_Hand], i.R_UpperArm, E(-.5, 0, -.35));

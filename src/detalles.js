@@ -85,7 +85,7 @@ export function creaDetalles(scene, M, W) {
   const ramas = malla(geoRama(), ['#5a442f', '#725d45', '#4c3826'], 260, matMate, 0);
   const conchas = malla(geoConcha(), ['#ebe2d0', '#dfc6b4', '#c9baa5', '#4c5234'], 340, matBrillo, .005);
   const toallaG = geoPapel().clone(); toallaG.computeBoundingBox(); const _tb = toallaG.boundingBox; toallaG.center(); toallaG.scale(.86 / Math.max(.01, _tb.max.x - _tb.min.x), .02 / Math.max(.005, _tb.max.y - _tb.min.y), 1.65 / Math.max(.01, _tb.max.z - _tb.min.z));
-  const hierbaG = geoHoja().clone(); hierbaG.computeBoundingBox(); const _hb = hierbaG.boundingBox; hierbaG.center(); hierbaG.scale(.15 / Math.max(.01, _hb.max.x - _hb.min.x), .07 / Math.max(.005, _hb.max.y - _hb.min.y), .15 / Math.max(.01, _hb.max.z - _hb.min.z)); hierbaG.rotateX(1.05);
+  const hierbaG = geoHoja().clone(); hierbaG.computeBoundingBox(); const _hb = hierbaG.boundingBox; hierbaG.center(); hierbaG.scale(.07 / Math.max(.01, _hb.max.x - _hb.min.x), .05 / Math.max(.005, _hb.max.y - _hb.min.y), .07 / Math.max(.01, _hb.max.z - _hb.min.z)); hierbaG.rotateX(1.05);
   const toallas = malla(toallaG, ['#e04f3e', '#247ba0', '#f4b942', '#2a9d8f', '#e76f51', '#d94f8a', '#3d5a80'], 110, matMate, .012);
   const hierbajo = malla(hierbaG, ['#4f6e32', '#5f7d3a', '#6b8444', '#7a8a46', '#46612b'], 360, matMate, .02);
   const todos = [hojas, piedras, papeles, latas, botellas, colillas, carton, ramas, conchas, toallas, hierbajo];
@@ -147,7 +147,7 @@ export function creaDetalles(scene, M, W) {
 
       const pick = azar(i, j, 3), sub = azar(i, j, 6);
       if (enCalzada) {
-        if (pick < .7) pon(hojas, px, y, pz, i, j, 11, .55, .5, .1);
+        if (pick < .7) pon(hojas, px, y, pz, i, j, 11, .34, .3, .1);
         else pon(piedras, px, y, pz, i, j, 17, .5, .5, .2);
         continue;
       }
@@ -163,8 +163,8 @@ export function creaDetalles(scene, M, W) {
         else if (pick < .87) pon(carton, px, y, pz, i, j, 21, .7, .6, .08);
         else pon(botellas, px, y, pz, i, j, 27, .85, .25, .08);
       } else if (pick < (corro > .72 ? .72 : .42)) {
-        pon(hojas, px, y, pz, i, j, 11, .55, .65, .28);
-        if (corro > .72) for (let k = 0; k < 2; k++) pon(hojas, px + (azar(i, j, 20 + k) - .5) * .55, y, pz + (azar(i, j, 30 + k) - .5) * .55, i, j, 40 + k * 7, .5, .55, .28);
+        pon(hojas, px, y, pz, i, j, 11, .34, .4, .28);
+        if (corro > .72) for (let k = 0; k < 2; k++) pon(hojas, px + (azar(i, j, 20 + k) - .5) * .55, y, pz + (azar(i, j, 30 + k) - .5) * .55, i, j, 40 + k * 7, .32, .35, .28);
       } else if (pick < .82) {
         pon(piedras, px, y, pz, i, j, 11, .45, .65, .35);
       } else {

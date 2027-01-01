@@ -1,19 +1,19 @@
 // Flota de vehiculos modelados (tools/veh): geometrias compartidas por color, ruedas sueltas y material
 import * as THREE from 'three';
 import { geoKart } from './ocio/kart.js';
-import { mate } from './ocio/piezas.js';
+import { mate, Piezas } from './ocio/piezas.js';
 export const matKart = mate;
 import { lee, decodifica, junta, geometria, material, CLASES } from './veh.js';
 
 export const CARTYPES = ['sedan', 'hatch', 'suv', 'van', 'sport'];
-export const BIKETYPES = ['moto', 'vespa', 'patin'];
+export const BIKETYPES = ['moto', 'vespa', 'patin', 'bici'];
 export const PLANETYPES = ['small', 'big'];
 export const CARCOL = ['#e4e6e6', '#22262b', '#8f979e', '#b9bec2', '#f0f0ec', '#a5151d', '#1b4f8a', '#4b5157', '#6b2f2a', '#2f5d50'];
 export const esMoto = t => BIKETYPES.includes(t);
 // velocidad punta (m/s), aceleracion, radio de choque, medio largo
 export const FISICA = {
   sedan: [50, 13, 1.05, 1.5], hatch: [44, 12, 1.0, 1.35], suv: [44, 12, 1.1, 1.5], van: [34, 9, 1.15, 1.7], sport: [64, 17, 1.05, 1.45],
-  bus: [27, 6, 1.35, 4.6], moto: [52, 16, .45, .7], kart: [19, 6, .6, .8], vespa: [27, 9, .42, .65], patin: [7, 3.5, .35, .45],
+  bus: [27, 6, 1.35, 4.6], moto: [52, 16, .45, .7], kart: [19, 6, .6, .8], vespa: [27, 9, .42, .65], patin: [7, 3.5, .35, .45], bici: [8, 3, .35, .8],
 };
 const ALIAS = { small: 'avioneta', big: 'avion' };
 let CAB; const cab = () => CAB || (CAB = lee(document.getElementById('veh').textContent));
@@ -49,7 +49,23 @@ export function geoVeh(type, color = '#e4e6e6', lod = 0, color2 = '#20242a', rue
   g.setAttribute('color', pinta(forma(n, lod, ruedas), color, color2)); g.setIndex(b.index); for (const q of b.groups) g.addGroup(q.start, q.count, q.materialIndex);
   g.boundingBox = b.boundingBox; g.boundingSphere = b.boundingSphere; GEOS.set(k, g); return g;
 }
-export const carGeo = (type, color, lod = 0, color2) => type === 'kart' ? geoKart(color || undefined, true) : geoVeh(meta(type) ? type : 'sedan', color || '#e4e6e6', lod, color2);
+// bicicleta de ciudad: cuadro, horquilla, manillar, guardabarros, cesta y ruedas con radios
+const BICIS = new Map();
+export function geoBici(color = '#1f5f8a', lod = 0) {
+  const k = color + (lod > 0); let g = BICIS.get(k); if (g) return g;
+  const P = new Piezas(), R = .34, n = lod ? 10 : 22, t = lod ? 4 : 7, negro = '#17191b', gris = '#a9aeb2', E = [0, .28, -.04], S = [0, .84, -.22], D = [0, .8, .36];
+  for (const z of [-.52, .54]) {
+    P.geo(new THREE.TorusGeometry(R, .02, lod ? 4 : 6, n), negro, 0, R, z, 0, Math.PI / 2);
+    if (!lod) { P.geo(new THREE.TorusGeometry(R - .022, .008, 4, n), gris, 0, R, z, 0, Math.PI / 2); for (let i = 0; i < 9; i++) { const a = i * Math.PI / 9; P.barra([0, R + Math.sin(a) * (R - .02), z + Math.cos(a) * (R - .02)], [0, R - Math.sin(a) * (R - .02), z - Math.cos(a) * (R - .02)], .0025, gris, 3); } P.barra([-.05, R, z], [.05, R, z], .018, gris, 6); }
+  }
+  P.barra(E, S, .017, color, t).barra(E, D, .02, color, t).barra([0, .76, -.19], [0, .79, .34], .016, color, t).barra(D, [0, .7, .39], .022, color, t);
+  for (const x of [-.045, .045]) P.barra([x, .28, -.06], [x, R, -.52], .01, color, t).barra([x * .6, .76, -.2], [x, R, -.52], .009, color, t).barra([x, .68, .4], [x, R, .54], .012, color, t);
+  P.barra(S, [0, .92, -.25], .012, gris, t).caja(.14, .05, .25, '#221d1a', 0, .945, -.25).barra(D, [0, 1.0, .33], .013, gris, t).barra([-.27, 1.02, .24], [0, 1.0, .33], .011, gris, t).barra([.27, 1.02, .24], [0, 1.0, .33], .011, gris, t);
+  for (const x of [-.27, .27]) P.barra([x, 1.02, .24], [x * 1.02, 1.01, .14], .017, negro, t);
+  if (!lod) P.geo(new THREE.CylinderGeometry(.085, .085, .012, 14), gris, .05, .28, -.04, 0, 0, Math.PI / 2).caja(.05, .03, .02, '#c8201c', 0, .62, -.5).caja(.05, .05, .04, '#f4f0dc', 0, .86, .43).caja(.3, .18, .2, '#6a5a44', 0, .8, .56);
+  g = P.junta(); g.computeBoundingSphere(); g.computeBoundingBox(); BICIS.set(k, g); return g;
+}
+export const carGeo = (type, color, lod = 0, color2) => type === 'bici' ? geoBici(color || undefined, lod) : type === 'kart' ? geoKart(color || undefined, true) : geoVeh(meta(type) ? type : 'sedan', color || '#e4e6e6', lod, color2);
 export const materiales = (uNight, uUltra) => [material(uNight, false, false, uUltra), material(uNight, true, false, uUltra)];
 export const materialesDentro = (uNight, uUltra) => [material(uNight, false, true, uUltra), material(uNight, true, false, uUltra)];
 // pieza suelta (rueda o helice) para que gire

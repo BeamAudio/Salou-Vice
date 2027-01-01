@@ -15,7 +15,7 @@ function noise(g, w, h, amt) {
 // fotos incrustadas (CC0: Poly Haven, ambientCG)
 const IMGS = () => IMGS.d || (IMGS.d = JSON.parse(document.getElementById('texs').textContent));
 // pavimentos dibujados como los de Salou: losa cuadrada clara en las aceras y baldosa ocre y crema en los paseos
-const LOSAS = { pave: { adoquin: true, tonos: ['#b7b0a4', '#aaa59c', '#c0b7a8', '#a39e95', '#b9ac9b'], junta: '#77726a' }, prom: { n: 4, tonos: ['#c6c0b3', '#bcb6a9', '#cbc5b9', '#b5afa2'], junta: '#77716a', hueco: 3 } };
+const LOSAS = { pave: { adoquin: true, tonos: ['#aeaba5', '#a3a19c', '#b6b2aa', '#9c9a96', '#b0a89d'], junta: '#85827c' }, prom: { n: 4, tonos: ['#c6c0b3', '#bcb6a9', '#cbc5b9', '#b5afa2'], junta: '#77716a', hueco: 3 } };
 const dibujadas = {};
 function losas(n) {
   if (dibujadas[n]) return dibujadas[n];
@@ -147,7 +147,7 @@ const DIB = {
   escut(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = a; g.lineWidth = w * .05; g.beginPath(); g.moveTo(w * .25, h * .15); g.lineTo(w * .75, h * .15); g.lineTo(w * .75, h * .55); g.quadraticCurveTo(w * .72, h * .8, w / 2, h * .9); g.quadraticCurveTo(w * .28, h * .8, w * .25, h * .55); g.closePath(); g.stroke(); g.fillRect(w * .46, h * .25, w * .08, h * .5); g.fillRect(w * .33, h * .38, w * .34, h * .07); },
   pendon(g, w, h, a, b) { g.fillStyle = b; g.fillRect(0, 0, w, h); g.fillStyle = a; g.textAlign = 'center'; g.save(); g.translate(w * .62, h / 2); g.rotate(-Math.PI / 2); g.font = `800 ${w * .42}px sans-serif`; g.fillText('TORRE VELLA', 0, 0, h * .86); g.restore(); g.fillStyle = '#f2b632'; g.fillRect(0, h * .94, w, h * .06); },
 };
-export function rotulos(l, px = 64) {
+export function* rotulos(l, px = 64, toca = () => false) {
   const W = 1024, it = l.map((r, i) => { const [a, b, , d] = r[3], w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), k = Math.min(px * (h > 1.2 ? .7 : 1.35), 500 / w, 330 / h); return { i, w: Math.max(8, w * k | 0), h: Math.max(8, h * k | 0) }; });
   it.sort((a, b) => b.h - a.h); let x = 0, y = 0, rh = 0; for (const t of it) { if (x + t.w + 2 > W) { x = 0; y += rh + 2; rh = 0; } t.x = x; t.y = y; x += t.w + 2; rh = Math.max(rh, t.h); }
   const H = Math.min(4096, Math.max(16, y + rh + 1)), [c, g] = cv(W, H), uv = [];
@@ -164,13 +164,14 @@ export function rotulos(l, px = 64) {
       else if (sty === 3 && t.w > 32) { const bw_ = Math.min(t.h * .7, t.w * .14); g.fillStyle = fg; g.globalAlpha = .24; g.fillRect(0, 0, bw_, t.h); g.fillRect(t.w - bw_, 0, bw_, t.h); g.globalAlpha = 1; }
       else if (sty === 4 && t.h > 14) { g.strokeStyle = fg; g.globalAlpha = .38; g.lineWidth = 1.5; g.strokeRect(3, 3, t.w - 6, t.h - 6); g.globalAlpha = 1; }
       else if (sty === 5 && t.w > 40) { g.fillStyle = fg; g.globalAlpha = .2; g.fillRect(t.w * .06, t.h * .16, t.w * .88, 2); g.fillRect(t.w * .06, t.h * .84 - 2, t.w * .88, 2); g.globalAlpha = 1; }
-      g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 3; g.shadowOffsetY = 1.5; let z = t.h * (sty === 1 || sty === 2 ? .64 : .72);
+      g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; let z = t.h * (sty === 1 || sty === 2 ? .64 : .72);
       // el ancho del texto crece en proporcion al cuerpo: se mide una vez y se escala (medir en bucle costaba decimas)
       const fuente = z => (f || '700 $px sans-serif').replace('$', z.toFixed(1)); g.font = fuente(z);
       const ancho = g.measureText(s).width; if (ancho > t.w * .88) g.font = fuente(Math.max(5, z * t.w * .88 / ancho));
-      g.fillText(s, t.w / 2, t.h * .54); g.shadowBlur = 0; g.shadowOffsetY = 0;
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillText(s, t.w / 2 + .5, t.h * .54 + 1.5); g.fillStyle = fg; g.fillText(s, t.w / 2, t.h * .54);
     }
     g.restore(); uv[t.i] = [(t.x + .5) / W, 1 - (t.y + t.h - .5) / H, (t.x + t.w - .5) / W, 1 - (t.y + .5) / H];
+    if (toca()) yield;
   }
   const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.anisotropy = 4; return { T, uv };
 }

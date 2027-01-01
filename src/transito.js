@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PUEBLO, Camino, remuestrea, suaviza, enServicio, reloj } from './pueblo.js';
 import { geoVeh, meta } from './flota.js';
 import { marchaBus } from './world/autobus.js';
+import { situaParadas, trazaPorTrozos, crucesDe, aFondo } from './world/lineas.js';
 import { part } from './models.js';
 
 const BUS = PUEBLO.bus, TRAM = PUEBLO.tram;
@@ -23,24 +24,24 @@ function cartel(texto, fondo, w = 256, h = 40, letra = 26) {
 export function creaTransito({ scene, M, W, sim }) {
   // ------------------------------------------------------------ recorridos de bus, ajustados a las calles del juego
   const paradas = BUS.paradas.map(([x, z, n]) => ({ x, z, n, l: [] }));
+  M.paradasBus = situaParadas(M, paradas, e => W.parkW(e)); // por tramo: la acera y los aparcamientos las respetan
   const lineas = BUS.lineas.map((l, i) => ({ ...l, i, color: colorLinea(i) }));
   for (const l of lineas) l.v.forEach((v, j) => {
     v.linea = l; v.destino = paradas[v.s[v.s.length - 1]].n; v.clave = l.i + '.' + j;
     for (const [k, s] of v.s.entries()) paradas[s].l.push({ v, k });
     let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let q = 0; q < v.p.length; q += 2) { const x = v.p[q] / 10, z = v.p[q + 1] / 10; a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); } v.caja = [a, b, c, d];
   });
-  function prepara(v) {
-    if (v.cam) return v.cam;
-    const P = remuestrea(v.p.map(n => n / 10), 9), R = [];
-    for (let i = 0; i < P.length; i += 2) {
-      const a = Math.max(0, i - 2), b = Math.min(P.length - 2, i + 2); let dx = P[b] - P[a], dz = P[b + 1] - P[a + 1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-      let x = P[i], z = P[i + 1];
-      const q = M.nearRoad(x, z, 12, e => e.cls < 8 && Math.abs(e.p[2 * e.np - 2] - e.p[0]) + Math.abs(e.p[2 * e.np - 1] - e.p[1]) > 4);
-      if (q) { const alinea = q.dx * dx + q.dz * dz; if (Math.abs(alinea) > .7) { const s = Math.sign(alinea), o = q.e.one ? 0 : Math.min(2.1, q.e.hw * .5); x = q.x - q.dz * s * o; z = q.z + q.dx * s * o; } }
-      R.push(x, z);
-    }
-    v.cam = new Camino(suaviza(R, 4)); let s = 0; v.S = v.s.map(id => (s = v.cam.busca(paradas[id].x, paradas[id].z, s)));
-    return v.cam;
+  const tramosDe = function* (cam) { const T = []; for (let u = 0; u < cam.L; u += 10) { if (u % 200 === 0) yield; const c = cam.en(u), r = M.nearRoad(c.x, c.z, 8, e => e.cls < 8); if (r) T.push(r.e); } return T; };
+  const prepara = v => v.cam && v.lista ? v.cam : aFondo(v.gen ||= porTrozos(v));
+  const cola = []; // lineas a medio calcular: un poco en cada fotograma
+  const adelanta = () => { const fin = performance.now() + 1.5; while (cola.length && performance.now() < fin) if (cola[0].lista || cola[0].gen.next().done) cola.shift(); };
+  function* porTrozos(v) {
+    Object.assign(v, yield* trazaPorTrozos(M, v.p.map(n => n / 10), v.s, paradas));
+    // semaforos, rotondas y pasos de peatones que se encuentra por el camino
+    v.cruces = (yield* crucesDe(M, v.cam, (e, n) => { let w = 2; for (const o of sim.red.rodados(n)) if (o !== e && o.hw > w) w = o.hw; return Math.min(e.len * .5, w + 1.5); })).filter(c => sim.red.semaforo.has(c.n) || sim.red.rotonda.has(c.hacia) && !sim.red.rotonda.has(c.e));
+    v.pasos = []; for (const e of new Set(yield* tramosDe(v.cam))) for (const q of sim.red.pasos.get(e.i) || []) { const u = v.cam.busca(q.x, q.z), c = v.cam.en(u); if (Math.hypot(c.x - q.x, c.z - q.z) < 6) v.pasos.push({ s: u - 7.5, x: q.x, z: q.z, r: e.hw + .6 }); yield; }
+    v.pasos.sort((a, b) => a.s - b.s);
+    v.lista = true; return v.cam;
   }
   // ------------------------------------------------------------ mallas
   const carteles = new Map();
@@ -68,11 +69,25 @@ export function creaTransito({ scene, M, W, sim }) {
       for (const sal of v.d) {
         const seg = hace(t, sal), k = v.clave + '@' + sal; if (seg < -90 || seg > dur) { terminados.delete(k); continue; }
         if (activos.has(k) || terminados.has(k)) continue;
-        prepara(v); const e = enServicio(v.t, v.S, Math.max(0, seg)), q = v.cam.en(e.s); if (Math.hypot(q.x - p.x, q.z - p.z) > VEN) continue;
+        if (!v.lista) { if (!cola.includes(v)) { v.gen ||= porTrozos(v); cola.push(v); } continue; } const e = enServicio(v.t, v.S, Math.max(0, seg)), q = v.cam.en(e.s); if (Math.hypot(q.x - p.x, q.z - p.z) > VEN) continue;
         let sig = v.S.findIndex(s => s >= e.s - .5); if (sig < 0) sig = v.S.length - 1;
         activos.set(k, { v, sal, mesh: busMesh(v), x: q.x, z: q.z, h: 0, s: e.s, v_: 0, m: { s: e.s, v: 0, k: sig, espera: 0, orilla: 0 }, atasco: 0, fin: 0 });
       }
     }
+  }
+  // metro donde tiene que detenerse por las normas: semaforo en rojo o ambar, ceda de rotonda o peaton en el paso
+  function alto(a, dt) {
+    const s = a.m.s, vista = 12 + a.m.v * a.m.v / 2; let tope = Infinity;
+    for (const c of a.v.cruces) {
+      if (c.s < s - .5 || c.s > s + vista) continue;
+      const col = sim.red.color(c.e, c.n, sim.reloj || 0);
+      if (col === 2 || col === 1 && c.s - s > a.m.v * a.m.v / 5) tope = Math.min(tope, c.s);
+      // en la rotonda manda quien ya gira: se espera a que no venga nadie por la izquierda, o a que pase un rato
+      else if (col === null && (a.cede || 0) < 12 && sim.traffic.some(o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 13 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2)) tope = Math.min(tope, c.s);
+    }
+    a.cede = tope < Infinity && a.m.v < .3 ? (a.cede || 0) + dt : a.m.v > 1 ? 0 : a.cede || 0;
+    for (const q of a.v.pasos) if (q.s > s - .5 && q.s < s + vista && sim.peatonEn(q.x, q.z, q.r)) tope = Math.min(tope, q.s);
+    return tope;
   }
   // ¿hay un coche o el jugador en los metros de via que tiene delante?
   function cortado(a, p) {
@@ -151,8 +166,6 @@ export function creaTransito({ scene, M, W, sim }) {
   const poste = mergeGeometries([part(new THREE.CylinderGeometry(.045, .045, 2.7, 8), '#9aa0a5', 0, 1.35, 0), part(Box(.06, .5, .62), '#1763b0', 0, 2.55, 0), part(Box(.07, .26, .4), '#ffffff', 0, 2.58, 0), part(Box(.075, .1, .3), '#1763b0', 0, 2.61, 0),
     part(Box(.075, .07, .07), '#22262a', 0, 2.44, -.12), part(Box(.075, .07, .07), '#22262a', 0, 2.44, .12), part(Box(.05, .4, .32), '#f4f4f0', 0, 1.55, 0)]);
   const postes = new THREE.InstancedMesh(poste, liso, 48); postes.count = 0; postes.castShadow = true; postes.frustumCulled = false; scene.add(postes);
-  // la parada se lleva a la acera mas proxima
-  for (const q of paradas) { const r = M.nearRoad(q.x, q.z, 25, e => e.cls < 8); if (r) { let dx = q.x - r.x, dz = q.z - r.z; const d = Math.hypot(dx, dz), o = r.e.hw + 1.1; if (d < o) { if (d < .3) { dx = -r.dz; dz = r.dx; } const l = Math.hypot(dx, dz); for (let s = o; s < o + 9; s += .7) { q.x = r.x + dx / l * s; q.z = r.z + dz / l * s; if (!M.insideRoad(q.x, q.z, null, .5)) break; } } q.h = Math.atan2(r.dx, r.dz); } }
   const _o = new THREE.Object3D();
   function ponPostes(p) {
     let n = 0; for (const q of paradas) { if (Math.abs(q.x - p.x) > 260 || Math.abs(q.z - p.z) > 260 || n >= 48) continue; _o.position.set(q.x, W.groundY(q.x, q.z), q.z); _o.rotation.y = q.h || 0; _o.updateMatrix(); postes.setMatrixAt(n++, _o.matrix); }
@@ -203,7 +216,7 @@ export function creaTransito({ scene, M, W, sim }) {
     update(dt, p) {
       const t = reloj();
       if ((repaso -= dt) < 0) { repaso = 1; buscaActivos(p, t); buscaTrenes(p, t); ponPostes(p); for (const a of andenes) a.grupo.visible = Math.abs(a.x - p.x) < 900 && Math.abs(a.z - p.z) < 900; }
-      obstaculos.length = 0;
+      obstaculos.length = 0; adelanta();
       for (const [k, a] of activos) {
         const seg = hace(t, a.sal), dur = a.v.t[a.v.t.length - 1] * 60 + 20, e = enServicio(a.v.t, a.v.S, Math.max(0, Math.min(dur, seg)));
         // se retira solo lejos del jugador, o un rato despues de llegar al final
@@ -212,12 +225,11 @@ export function creaTransito({ scene, M, W, sim }) {
         if (lejos > PIERDE || (a.fin > 20 && lejos > 60) || a.fin > 90) { if (a.fin > 0) terminados.add(k); scene.remove(a.mesh); activos.delete(k); continue; }
         // atascado demasiado rato: pasa despacio, o se quedaria para siempre
         const corte = seg >= 0 && cortado(a, p); a.atasco = corte ? a.atasco + dt : Math.max(0, a.atasco - dt * 2);
-        const quieto = seg < 0 ? true : marchaBus(a.m, a.v.S, e.s, corte && a.atasco < 25, dt);
-        const q = coloca(a.mesh, a.v.cam, a.m.s), o = a.m.orilla * 1.4;
-        q.x -= Math.cos(q.h) * o; q.z += Math.sin(q.h) * o; a.mesh.position.x = q.x; a.mesh.position.z = q.z;
+        const quieto = seg < 0 ? true : marchaBus(a.m, a.v.S, e.s, corte && a.atasco < 25, dt, alto(a, dt));
+        const q = coloca(a.mesh, a.v.cam, a.m.s);
         Object.assign(a, q, { e, s: a.m.s });
         const d = Math.abs(q.x - p.x) + Math.abs(q.z - p.z), g = geoVeh('bus', '#eef1f2', d < 28 ? 0 : d < 110 ? 1 : 2, a.v.linea.color); if (a.mesh.geometry !== g) a.mesh.geometry = g;
-        obstaculos.push({ x: q.x, z: q.z, h: q.h, L: 4.4, w: 1.4, parado: quieto });
+        obstaculos.push({ x: q.x, z: q.z, h: q.h, L: 4.4, w: 1.4, parado: quieto, v: a.m.v, bus: true });
       }
       for (const a of trenes.values()) {
         const e = enServicio(a.D.t, a.D.S, t - a.sal); if (!e) continue; const q = a.D.cam.en(e.s);

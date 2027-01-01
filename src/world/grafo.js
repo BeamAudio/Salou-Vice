@@ -26,21 +26,24 @@ function creaMonticulo() {
 }
 
 // devuelve { nodos: [origen ... destino], coste } o null si no hay camino
-export function caminoMinimo(vecinos, origen, destino, { maxNodos = Infinity } = {}) {
+// "falta" (opcional): metros en linea recta desde un nodo hasta el destino. Con ella la busqueda va hacia alli en vez de
+// en todas direcciones (A*); el camino sigue siendo el mejor siempre que ningun tramo cueste menos que su largo.
+export function caminoMinimo(vecinos, origen, destino, { maxNodos = Infinity, falta = null } = {}) {
   if (origen === destino) return { nodos: [origen], coste: 0 };
   const dist = new Map([[origen, 0]]), previo = new Map(), cola = creaMonticulo();
   const hecho = new Set();
   cola.mete(0, origen);
   let visitados = 0;
   while (cola.tamano) {
-    const [d, n] = cola.saca();
+    const n = cola.saca()[1];
     if (hecho.has(n)) continue;
+    const d = dist.get(n);
     hecho.add(n);
     if (n === destino) break;
     if (++visitados > maxNodos) return null;
     for (const [m, c] of vecinos(n)) {
       const nd = d + c;
-      if (nd < (dist.has(m) ? dist.get(m) : Infinity)) { dist.set(m, nd); previo.set(m, n); cola.mete(nd, m); }
+      if (nd < (dist.has(m) ? dist.get(m) : Infinity)) { dist.set(m, nd); previo.set(m, n); cola.mete(falta ? nd + falta(m) : nd, m); }
     }
   }
   if (!hecho.has(destino)) return null;

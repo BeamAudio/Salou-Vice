@@ -1,12 +1,12 @@
 // Red peatonal: cada lado de cada calle es una acera. En cada cruce las aceras vecinas se unen doblando la esquina
 // (sin pisar la calzada) y los dos lados de una misma calle se unen por un paso de peatones (con su coste de espera).
 import { caminoMinimo } from './grafo.js';
-import { andable } from './rutas.js';
+import { andable, recta } from './rutas.js';
 
 const PASO = 14; // metros de mas que "cuesta" cruzar: esperar y mirar
 
 export function creaAceras(M) {
-  const tramos = new Map(M.E.map((e, i) => [e, i])), nudos = new Map();
+  const nudos = new Map();
   // enlaces dentro de un cruce: "tramo:lado" -> [[otra, coste, cruza]]
   function cruce(n) {
     let g = nudos.get(n); if (g) return g;
@@ -18,7 +18,7 @@ export function creaAceras(M) {
       const ux = desdeA ? q.dx : -q.dx, uz = desdeA ? q.dz : -q.dz;
       // lado de la calle que mira hacia donde crece el angulo (el otro es el contrario)
       const s = q.mx * uz - q.mz * ux >= 0 ? 1 : -1;
-      L.push({ i: tramos.get(e), a: Math.atan2(ux, uz), s, hw: e.hw, peatonal: e.cls >= 11 });
+      L.push({ i: e.i, a: Math.atan2(ux, uz), s, hw: e.hw, peatonal: e.cls >= 11 });
     }
     L.sort((p, q) => p.a - q.a);
     const une = (p, q, coste, cruza) => {
@@ -47,8 +47,8 @@ export function creaAceras(M) {
       for (const [destinoLado, coste] of cruce(nd).get(`${i}:${s}`) || []) out.push([`${nodo}|${destinoLado.replace(':', '|')}`, coste + .1]);
       return out;
     };
-    const nodos = new Map([[String(n), n]]);
-    const r = caminoMinimo(vecinos, `${n}|${tramos.get(e)}|${lado}`, 'meta', { maxNodos });
+    const nodos = new Map([[String(n), n]]), lejos = recta(M, destino);
+    const r = caminoMinimo(vecinos, `${n}|${e.i}|${lado}`, 'meta', { maxNodos, falta: k => k === 'meta' ? 0 : lejos(nodos.get(k.slice(0, k.indexOf('|')))) });
     if (!r) return null;
     const pasos = [];
     let cruza = false;
@@ -64,5 +64,5 @@ export function creaAceras(M) {
     }
     return pasos;
   }
-  return { ruta, cruce, indice: e => tramos.get(e) };
+  return { ruta, cruce, indice: e => e.i };
 }

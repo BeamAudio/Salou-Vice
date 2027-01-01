@@ -9,6 +9,7 @@ export function creaResolucion({ objetivo = 60, bajo = .87, alto = .965, tBajar 
   const cambia = n => { paso = n; tb = ta = 0; calma = 1.5; };
   return {
     get paso() { return paso; }, get escala() { return ESCALAS[paso]; }, get media() { return media; }, get fijo() { return fijo; },
+    get objetivo() { return objetivo; }, set objetivo(v) { objetivo = v; media = v; tb = ta = antes = 0; calma = 2; },
     // dt: segundos reales del fotograma; devuelve true cuando hay que aplicar una escala nueva
     mide(dt) {
       t += dt;

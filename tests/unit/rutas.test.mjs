@@ -83,3 +83,15 @@ test('rutas a pie: solo por calles andables y apenas atraviesan edificios', asyn
   assert.ok(hechas >= 10, `rutas ${hechas}`);
   assert.ok(dentro / puntos < .02, `dentro de edificios: ${(100 * dentro / puntos).toFixed(2)}%`);
 });
+
+test('rutas guiadas hacia el destino: mismo coste que la busqueda completa y muchas menos esquinas miradas', async () => {
+  const { caminoMinimo } = await import('../../src/world/grafo.js'), { recta } = await import('../../src/world/rutas.js');
+  const E = M.E.filter(e => e.cls < 8 && Math.hypot(e.p[0] - 333, e.p[1] + 200) < 900); let a = 0, b = 0;
+  for (let k = 0; k < 25; k++) {
+    const o = E[k * 37 % E.length].b, d = E[k * 101 % E.length].b; if (o === d) continue;
+    const cuenta = f => { let n = 0; const v = vecinosCoche(M); const r = caminoMinimo(q => { n++; return v(q); }, o, d, f); return [r, n]; };
+    const [r1, n1] = cuenta({}), [r2, n2] = cuenta({ falta: recta(M, d) }); a += n1; b += n2;
+    assert.equal(!!r1, !!r2); if (r1) assert.ok(Math.abs(r1.coste - r2.coste) < .01 * r1.coste + .5, `${r1.coste} ${r2.coste}`);
+  }
+  console.log(`esquinas miradas: ${a} antes, ${b} ahora`); assert.ok(b < a * .6);
+});

@@ -1,7 +1,7 @@
 // Piezas comunes de los sitios de ocio: un acumulador de cajas y cilindros de color que acaba en una sola malla.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { part } from '../models.js';
+import { part, partCaja } from '../models.js';
 
 export const Box = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cil = (r, h, n = 12, r2 = r) => new THREE.CylinderGeometry(r2, r, h, n), Plano = (w, h) => new THREE.PlaneGeometry(w, h);
 let MAT; export const mate = () => MAT ||= new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -9,7 +9,7 @@ let MAT; export const mate = () => MAT ||= new THREE.MeshLambertMaterial({ verte
 export class Piezas {
   static Esfera = THREE.SphereGeometry;
   constructor() { this.L = []; }
-  caja(w, h, d, c, x, y, z, ry = 0, rx = 0, rz = 0) { this.L.push(part(Box(w, h, d), c, x, y, z, rx, ry, rz)); return this; }
+  caja(w, h, d, c, x, y, z, ry = 0, rx = 0, rz = 0) { this.L.push(partCaja(w, h, d, c, x, y, z, rx, ry, rz)); return this; }
   cil(r, h, c, x, y, z, n = 12, r2 = r, rx = 0, rz = 0) { this.L.push(part(Cil(r, h, n, r2), c, x, y, z, rx, 0, rz)); return this; }
   geo(g, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { this.L.push(part(g, c, x, y, z, rx, ry, rz)); return this; }
   // barra entre dos puntos

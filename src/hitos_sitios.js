@@ -1,7 +1,9 @@
 // Comisarias, Port Halley y Club Nautic sobre su planta real (catastro/LiDAR) y la ortofoto del ICGC.
 // De sus fachadas no hay fotos libres de calle: el reparto de huecos es una interpretacion, no una copia.
-import { LISO, LAMA } from './obra.js';
+import { LISO, LAMA, SILLAR } from './obra.js';
 import { ShapeUtils, Vector2 } from 'three';
+
+const fila = (n, u0, u1, h) => Array.from({ length: n }, (_, i) => ({ ...h, u: u0 + (u1 - u0) * (n === 1 ? .5 : i / (n - 1)) }));
 
 // huella del mundo a muros con ventanas por plantas; "como(L, frente)" da los huecos de cada muro
 function volumen(b, o, F, pts, y0, alto, c, techo, como, k = LISO) {
@@ -64,4 +66,42 @@ export const SITIOS = [
     b.tubo(14, 27, 3.6, 3.6, -.5, .25, '#e9e3d6', LISO, 24); b.giro(14, 27, [[3.2, .28], [0, .3]], '#3fb6cf', 24); // piscina redonda del lado del puerto
     for (let i = 0; i < 9; i++) { const t = -.9 + i * .22, x = Math.sin(t) * 25, z = Math.cos(t) * 25; b.tubo(x, z, .04, .04, 0, 2.3, '#e8e6e0', LISO, 6); b.giro(x, z, [[1.35, 2.1], [0, 2.65]], i % 2 ? '#f4f2ea' : '#1f5f93', 10); b.tubo(x, z, .42, .42, .7, .75, '#f4f2ea', LISO, 12, 1); }
   } },
+  // ---- Vila-seca, La Pineda y Cambrils, segun fotos de referencia; las plantas, las reales del mapa
+  { n: 'Castell de Vila-seca', b: [17493, 57523, 57524], o: [622.75, -4246.65], F: [-.77, -.64], h: 17.5, libre: [[-6, 15, 8]], f(b) {
+    const c = '#cdb78c', c2 = '#bfa77b', rojo = '#7a1f26', st = '#dccba3', alta = { w: 1.25, h: 2.1, k: 'p', c: rojo, tr: st, tw: .2 }, saetera = { y: 1.3, w: .5, h: 1.3, a: 1, k: 'n', tr: st }, arco = { y: 9.9, w: 1.05, h: 1.75, a: 1, k: 'n', tr: st, tw: .16 };
+    const serie = (n, L) => [...fila(Math.round(n / 2.2), 2.4, L - 2.4, { ...alta, y: 5 }), ...fila(Math.round(n / 2.2), 2.4, L - 2.4, saetera), ...fila(n, 1.3, L - 1.3, arco)];
+    b.cuerpo(-12.9, 12.9, -23, 0, -.6, 12.6, { c, k: SILLAR, g: .4, f: serie(13, 25.8), r: serie(11, 23), b: serie(13, 25.8), l: serie(11, 23) });
+    b.cornisa(-12.9, 12.9, -23, 0, 9.3, .22, .22, st); b.cornisa(-12.9, 12.9, -23, 0, 4.3, .18, .12, st); b.almenas(-12.9, 12.9, -23, 0, 12.6, c, SILLAR, .7); b.terraza(-12.9, 12.9, -23, 0, 12.5, '#b08a68');
+    // torre de la esquina, con los hastiales escalonados y el balcon sobre mensulas
+    const remate = [0, 1, 2, 3, 4].map(k => [k * .95, 14.4 + k * .75, 14.4 + (k + 1) * .75]);
+    const cara = L => [{ u: L / 2, y: 1.2, w: 2.6, h: 2.2, k: 'n', tr: st, tw: .25 }, { ...alta, u: L / 2, y: 5.2, h: 2.4 }, { ...alta, u: L / 2, y: 10.3, h: 1.9, a: .5 }];
+    b.cuerpo(-11.4, -1.1, 0, 10, -.6, 14.4, { c, k: SILLAR, g: .45, f: cara(10.3), r: cara(10), l: cara(10) }); b.cornisa(-11.4, -1.1, 0, 10, 4.3, .18, .14, st); b.terraza(-11.4, -1.1, 0, 10, 14.2, '#a58a68');
+    for (const [q, y0, y1] of remate) { b.caja(-11.4 + q, -1.1 - q, y0, y1, 9.6, 10, c, false); b.caja(-11.4 + q, -1.1 - q, y0, y1, 0, .4, c, false); b.caja(-11.4, -11, y0, y1, q, 10 - q, c, false); b.caja(-1.5, -1.1, y0, y1, q, 10 - q, c, false); }
+    b.caja(-8.1, -4.4, 4.5, 4.75, 10, 11, st); b.balus(-8.1, 10.95, -4.4, 10.95, 4.75, .85, st); for (const x of [-7.7, -6.25, -4.8]) { b.caja(x - .16, x + .16, 3.9, 4.5, 10, 10.8, c2); b.caja(x - .14, x + .14, 3.3, 3.9, 10, 10.4, c2); }
+    // cuerpo bajo de la entrada, con su portal
+    b.cuerpo(-1.1, 12.9, 0, 2.6, -.6, 4.2, { c: c2, k: SILLAR, f: [{ u: 7, y: 0, w: 2.6, h: 3.3, a: 1, k: 'p', c: '#4a3222', tr: st, tw: .35 }, { u: 2.5, y: 1.4, w: .8, h: 1.3, a: 1, k: 'n', tr: st }, { u: 11.5, y: 1.4, w: .8, h: 1.3, a: 1, k: 'n', tr: st }] }); b.terraza(-1.1, 12.9, 0, 2.6, 4.2, '#b08a68'); b.almenas(-1.1, 12.9, 0, 2.6, 4.2, c2, SILLAR, .6);
+  } },
+  { n: 'Santuari de la Mare de Déu de la Pineda', b: [22046, 22047], o: [2548.75, -2174.4], F: [-.81, .59], h: 11, libre: [[0, 7, 8]], f(b) {
+    const c = '#dccdb8', o = '#c6b199', T = '#c98f68', m = '#3a2a20';
+    // fachada lisa con la puerta adintelada, el oculo y la espadaña
+    const f = b.muro(-7, 0, 7, 0, -.5, 10.4, { c, top: [[14, 6.5], [11.2, 7.7], [11.2, 8.5], [8.2, 10.4], [5.8, 10.4], [2.8, 8.5], [2.8, 7.7], [0, 6.5]], h: [{ u: 7, y: 0, w: 1.7, h: 3, k: 'p', c: m, tr: '#b9a58c', tw: .28 }, { u: 7, y: 5.9, w: 1.1, h: 1.1, a: 1, k: 'n', tr: o, tw: .16 }] });
+    b.cuerpo(-.95, .95, -.8, 0, 10.2, 12.3, { c, f: [{ u: .95, y: 10.6, w: .8, h: 1.35, a: 1, k: 'o', tr: 0, al: 0 }], b: [{ u: .95, y: 10.6, w: .8, h: 1.35, a: 1, k: 'o', tr: 0, al: 0 }] }); b.dos(-.95, .95, -.8, 0, 12.3, .55, .12, T, 'z', .06); b.caja(-.03, .03, 12.8, 13.7, -.43, -.37, '#33312e'); b.caja(-.25, .25, 13.3, 13.37, -.43, -.37, '#33312e'); b.giro(0, -.4, [[.28, 10.75], [.22, 11.3], [.08, 11.5], [0, 11.5]], '#7d6a3a', 10);
+    // nave alta y capillas bajas entre contrafuertes
+    b.cuerpo(-4.2, 4.2, -25, -.1, 5, 8.5, { c: o }); b.dos(-4.2, 4.2, -25, -.1, 8.5, 1.8, .3, T, 'z', 0);
+    for (const s of [-1, 1]) { const x = s * 7; s > 0 ? b.muro(x, 0, x, -25, -.5, 5.2, { c }) : b.muro(x, -25, x, 0, -.5, 5.2, { c }); b.teja([[x + s * .3, 5.2, 0], [x + s * .3, 5.2, -25], [s * 4.2, 6.5, -25], [s * 4.2, 6.5, 0]], T); for (let z = -3.5; z > -24; z -= 4.2) { b.caja(Math.min(s * 4.2, x), Math.max(s * 4.2, x), 5.2, 7.6, z - .35, z + .35, o); } }
+    b.muro(7, -25, -7, -25, -.5, 8.5, { c });
+    b.cuerpo(6.4, 12, -31, -24, -.5, 9.6, { c: o, g: .3, f: [{ u: 2.8, y: 6.2, w: .7, h: 1.1, k: 'n' }], r: fila(3, 3.5, 3.5, { w: .7, h: 1 }).map((h, i) => ({ ...h, y: 1.6 + i * 2.7, k: 'n' })) }); b.terraza(6.4, 12, -31, -24, 9.6, '#b98468');
+    // casa de los ermitaños con su porche de arcos
+    b.cuerpo(-19.6, -9.2, -18, -3.4, -.5, 6, { c: '#d6bfa2', f: fila(3, 2, 8.4, { y: 3.7, w: .9, h: 1.3, m, tr: o }), l: fila(4, 2.5, 12, { y: 3.7, w: .9, h: 1.3, m, tr: o }) }); b.dos(-19.6, -9.2, -18, -3.4, 6, 1.3, .35, T, 'x', .2);
+    b.cuerpo(-19.6, -9.2, -3.4, 0, -.5, 3.3, { c: '#d6bfa2', f: fila(3, 2, 8.4, { y: 0, w: 2.2, h: 2.7, a: 1, k: 'o', g: .4 }), l: [{ u: 1.7, y: 0, w: 2, h: 2.7, a: 1, k: 'o' }] }); b.teja([[-19.9, 3.3, .3], [-8.9, 3.3, .3], [-8.9, 4.2, -3.4], [-19.9, 4.2, -3.4]], T);
+  } },
+  { n: 'Far vermell del port de Cambrils', b: [], o: [-6544, 1528], F: [.4, .92], h: 9, fp: [[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]], f(b) {
+    const r = '#c4181c'; b.tubo(0, 0, 2.3, 2.3, -1.2, .5, '#cfcbc2', LISO, 20, 1); b.giro(0, 0, [[1.5, .5], [1.45, 1.5], [1.05, 2], [1, 6], [1.15, 6.3], [1.75, 6.5], [1.75, 6.7], [0, 6.7]], r, 24); b.bloque(b.marco(-.45, 1.06, .45, 1.06), 0, .9, .5, 2.4, 0, .5, '#8f1013');
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, q = a + Math.PI / 6; b.baranda(Math.sin(a) * 1.65, Math.cos(a) * 1.65, Math.sin(q) * 1.65, Math.cos(q) * 1.65, 6.7, 1, .95); } b.giro(0, 0, [[.6, 6.7], [.6, 8]], r, 16); b.giro(0, 0, [[.42, 8], [.42, 8.7], [.15, 9], [0, 9.05]], '#e9dfd0', 12); b.caja(-.03, .03, 9, 10.1, -.03, .03, '#333');
+  } },
+  // el pino mas conocido de la costa: copa redonda enorme y banco corrido alrededor, junto a la playa
+  { n: 'Pi Rodó', b: [], o: [-5635, 1075], F: [.31, .95], h: 11, libre: [[0, 0, 10]], fp: [[-.8, -.8], [.8, -.8], [.8, .8], [-.8, .8]], palmas: [[0, 0, 1, 'pirodo', 1]], f(b) {
+    b.giro(0, 0, [[4.2, -.3], [4.2, .46], [3.7, .46], [3.7, .1], [0, .1]], (i, j) => j === 3 ? '#6b4f38' : '#8f6f58', 28); b.giro(0, 0, [[4.35, .46], [4.35, .54], [3.6, .54], [3.6, .46]], '#8a5a34', 28);
+  } },
 ];
+

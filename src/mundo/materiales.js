@@ -101,7 +101,6 @@ export const MATERIALES = {
         if(uUltra>0.05 && dot(_wN,_wN)>1e-5){ vec3 _nn=normal+mat3(viewMatrix)*(_wN*(.25+.75*uUltra)); float _nl=length(_nn); if(_nl>1e-4) normal=_nn/_nl; }`);
     };
     m.customProgramCacheKey = () => 'suelo-mat-nm';
-    m.userData.motor = { tipo: 'suelo', tex: T, norm: TN, ruido: nt };
     return m;
   },
   railMat() {
@@ -205,7 +204,6 @@ export const MATERIALES = {
 #endif`);
     };
     m.customProgramCacheKey = () => 'fachada-v5';
-    m.userData.motor = { tipo: 'fachada', tex: T, norm: TN, ruido: this.nt || (this.nt = TX.noiseTex()), huecos: TX.HUECOS };
     return m;
   },
   terrainMat() {
@@ -226,7 +224,6 @@ export const MATERIALES = {
 #endif`);
     };
     m.customProgramCacheKey = () => 'terreno-mat-nm';
-    m.userData.motor = { tipo: 'terreno', tex: this.uG.gTex.value, norm: this.uG.gNorm.value, ruido: this.uG.ntex.value, clases: ct };
     return m;
   },
   // suelo fotografico: mezcla de tierra, arena, cesped, losa, bosque y grava segun el mapa, con mapa de normales

@@ -60,7 +60,6 @@ export function creaImpostores(renderer, veg, prop) {
         diffuseColor*=vec4((A.rgb*k.x+B.rgb*k.y+C.rgb*k.z)/max(al,1e-4)*uLuz, al);`);
     };
     m.customProgramCacheKey = () => 'octa6';
-    rt.texture.userData.rt = rt; m.userData.motor = { tipo: 'impostor', cy, R, luz: luzU };
     return { geo, m };
   }
   return { luz: luzU, de(t, partes) {

@@ -22,7 +22,7 @@ function base(R, world, { x, y, z, h = 0, v = 0, vy = 0 }, masa, [ax, ay, az], a
 }
 
 // ---- moto: dos ruedas en linea; el conductor la tumba lo justo para la curva que esta haciendo
-export const MOTOS = { moto: [260, 9, 52, 13], vespa: [190, 6, 27, 8], patin: [90, 3, 7, 6] };
+export const MOTOS = { moto: [260, 9, 52, 13], vespa: [190, 6, 27, 8], patin: [90, 3, 7, 6], bici: [95, 4, 8, 5] };
 export function creaMoto(R, world, o) {
   const [masa, motor, punta, freno] = MOTOS[o.tipo] || MOTOS.moto;
   const altura = .55, b = base(R, world, o, masa, [.22, .25, .7], altura, 1.5);

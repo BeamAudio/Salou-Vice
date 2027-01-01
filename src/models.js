@@ -11,6 +11,19 @@ export function part(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx
   for (let i = 0; i < n; i++) { a[3 * i] = _c.r; a[3 * i + 1] = _c.g; a[3 * i + 2] = _c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
 }
+const _v3 = new THREE.Vector3(), _s3 = new THREE.Vector3(1, 1, 1);
+const CUBO = (() => { const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(); return { p: g.attributes.position.array, n: g.attributes.normal.array }; })();
+// igual que part(new THREE.BoxGeometry(w, h, d), ...), sin objetos intermedios: los frentes y salas llevan cientos
+export function partCaja(w, h, d, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const N = 36, p = new Float32Array(N * 3), n = new Float32Array(N * 3), c = new Float32Array(N * 3), E = _m.compose(_v3.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s3).elements;
+  _c.set(color);
+  for (let i = 0; i < N; i++) {
+    const k = 3 * i, a = CUBO.p[k] * w, b = CUBO.p[k + 1] * h, e = CUBO.p[k + 2] * d, u = CUBO.n[k], v = CUBO.n[k + 1], t = CUBO.n[k + 2];
+    for (let j = 0; j < 3; j++) { p[k + j] = E[j] * a + E[4 + j] * b + E[8 + j] * e + E[12 + j]; n[k + j] = E[j] * u + E[4 + j] * v + E[8 + j] * t; }
+    c[k] = _c.r; c[k + 1] = _c.g; c[k + 2] = _c.b;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+}
 const merge = l => { const g = mergeGeometries(l); g.computeBoundingSphere(); return g; };
 const Box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const Cyl = (a, b, h, s = 10) => new THREE.CylinderGeometry(a, b, h, s);
@@ -139,6 +152,5 @@ export function boatMat(uNight) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n int Ge=int(vG+0.5); if(Ge==5) totalEmissiveRadiance+=vec3(1.0,0.95,0.82)*(0.06+night*1.9); if(Ge==6) totalEmissiveRadiance+=vec3(0.9,0.02,0.03)*(0.06+night*1.1);');
   };
   m.customProgramCacheKey = () => 'boat-mat';
-  m.userData.motor = { tipo: 'coche', tabla: [[.4, .2], [.2, .22], [.04, 0], [.28, .85], [.5, .2], [.3, .1], [.3, .1], [.6, 0]] };
   return m;
 }
