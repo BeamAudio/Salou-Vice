@@ -61,7 +61,8 @@ export function props() {
   P.bench = merge([...[0, 1, 2, 3, 4].map(i => part(Box(1.86, .032, .07), i % 2 ? '#8d5f34' : '#9b6a3a', 0, .455, -.17 + i * .086)), ...[0, 1, 2, 3].map(i => part(Box(1.86, .068, .028), i % 2 ? '#8d5f34' : '#9b6a3a', 0, .58 + i * .088, -.235 - i * .03, -.33)),
     ...[-.8, .8].flatMap(x => [part(Box(.055, .46, .07), '#26292b', x, .23, .17, -.12), part(Box(.055, .92, .07), '#26292b', x, .46, -.25, -.2), part(Box(.055, .055, .46), '#26292b', x, .42, -.02), part(Box(.06, .045, .44), '#26292b', x, .68, .0), part(Box(.05, .24, .05), '#26292b', x, .56, .19), part(Box(.09, .02, .16), '#26292b', x, .01, .21)])]);
   P.bancop = merge([part(extr([[-1, 0], [1, 0], [1.04, .45], [-1.04, .45]], .55, .02), '#d9d3c4')]);
-  P.jardinera = merge([part(Box(1.5, .46, .06), '#cfc8b8', 0, .23, .27), part(Box(1.5, .46, .06), '#cfc8b8', 0, .23, -.27), part(Box(.06, .46, .6), '#c7bfae', .75, .23, 0), part(Box(.06, .46, .6), '#c7bfae', -.75, .23, 0), part(Box(1.44, .02, .5), '#4a3a2c', 0, .4, 0)]);
+  // macetero redondo oscuro, como los del paseo de Jaume I
+  P.jardinera = merge([part(Cyl(.52, .34, .5, 16), '#3b3f42', 0, .25, 0), part(new THREE.TorusGeometry(.52, .025, 5, 18), '#2e3235', 0, .5, 0, Math.PI / 2), part(Cyl(.48, .48, .02, 16), '#4a3a2c', 0, .49, 0)]);
   // papelera abatible entre dos postes, como las de las aceras de la costa
   P.bin = merge([...[-.25, .25].flatMap(x => [part(Cyl(.028, .028, 1.06, 6), '#30363a', x, .53, 0), part(Ico(.042), '#30363a', x, 1.08, 0)]), part(Cyl(.2, .165, .6, 14), '#3f4a4f', 0, .6, 0), ...[.34, .62, .9].map(y => part(new THREE.TorusGeometry(y > .8 ? .205 : .185, .016, 4, 14), '#262b2e', 0, y, 0, Math.PI / 2)),
     ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => part(Box(.022, .5, .012), '#59666c', Math.cos(i * .785) * .187, .6, Math.sin(i * .785) * .187, 0, -i * .785 + 1.571, 0)), part(Cyl(.17, .17, .012, 14), '#101213', 0, .9, 0), part(Box(.16, .1, .005), '#f2c21a', 0, .68, .2)]);
