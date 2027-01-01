@@ -11,12 +11,12 @@ export const HORNO = { hLuz: { value: null }, hArea: { value: new THREE.Vector4(
 const nada = function () {};
 Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
   configurable: true,
-  get() { const f = this._obc || nada; return this._con || (this._con = function (s, r) { s.uniforms.hLuz = HORNO.hLuz; s.uniforms.hArea = HORNO.hArea; s.uniforms.uMojado = CLIMA.uMojado; s.uniforms.uRel = CLIMA.uRel; s.uniforms.uCharco = CLIMA.uCharco; s.uniforms.uCharcoO = CLIMA.uCharcoO; f.call(this, s, r); }); },
+  get() { const f = this._obc || nada; return this._con || (this._con = function (s, r) { s.uniforms.hLuz = HORNO.hLuz; s.uniforms.hArea = HORNO.hArea; s.uniforms.uMojado = CLIMA.uMojado; s.uniforms.uRel = CLIMA.uRel; s.uniforms.uCharco = CLIMA.uCharco; s.uniforms.uCharcoO = CLIMA.uCharcoO; s.uniforms.uFarolas = CLIMA.uFarolas; s.uniforms.uFarolasO = CLIMA.uFarolasO; s.uniforms.uFarolasB = CLIMA.uFarolasB; f.call(this, s, r); }); },
   set(f) { this._obc = f; this._con = null; },
 });
 THREE.Material.prototype.customProgramCacheKey = function () { return (this._obc || nada).toString(); };
 THREE.ShaderChunk.lights_pars_begin += `
-uniform sampler2D hLuz, uCharco; uniform vec4 hArea, uCharcoO; uniform float uMojado, uRel;
+uniform sampler2D hLuz, uCharco, uFarolas; uniform vec4 hArea, uCharcoO, uFarolasO; uniform float uMojado, uRel, uFarolasB;
 float mjH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float mjN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mjH(i),mjH(i+vec2(1,0)),f.x),mix(mjH(i+vec2(0,1)),mjH(i+1.),f.x),f.y); }
 // pendiente de la onda que deja cada gota al caer en un charco
@@ -45,6 +45,18 @@ THREE.ShaderChunk.aomap_fragment += `
       float k = fr*(.07*uMojado*cielo + .65*charco);
       reflectedLight.directDiffuse *= 1.0-k; reflectedLight.indirectDiffuse *= 1.0-k;
       totalEmissiveRadiance += ref*(k + charco*(abs(onda.x)+abs(onda.y))*.10);
+    }
+  }
+#endif
+#if defined( RE_Direct )
+  if(uFarolasO.w>0.){
+    vec3 fP = cameraPosition - vViewPosition * mat3(viewMatrix), fN = normalize(geometryNormal * mat3(viewMatrix));
+    // en las paredes se mira un poco por delante, hacia donde mira la superficie
+    vec2 fq = (fP.xz + fN.xz*1.2 - uFarolasO.xy)/uFarolasO.z;
+    float fb = step(0.,min(fq.x,fq.y))*step(max(fq.x,fq.y),1.)*(1.-smoothstep(.38,.5,max(abs(fq.x-.5),abs(fq.y-.5))));
+    if(fb>0.){ vec2 f = texture2D(uFarolas, fq).rg; float encima = fP.y - (uFarolasB + f.g*63.75);
+      float v = f.r*fb*(1.-smoothstep(-.4,2.6,encima))*(.5+.5*max(fN.y,0.));
+      totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,.74,.42)*v*uFarolasO.w*2.1;
     }
   }
 #endif

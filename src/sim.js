@@ -527,7 +527,7 @@ export class Sim {
     return hit;
   }
   drawPeople(peers, firstPerson, cam) { // quien queda pegado a la camara no se dibuja: se le veria por dentro
-    const C = this.crowd, p = this.p; C.begin(p.x, p.z); const andando = this.andares();
+    const C = this.crowd, p = this.p; C.begin(p.x, p.z); const andando = this.andares(); this.radares?.gente(C); this.canis?.gente(C);
     for (const c of this.traffic) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); c.mesh.geometry = c.geoRota && c.mesh.geometry === c.geoRota && d < 90 ? c.geoRota : carGeo(c.type, c.color, d < 15 * (this.lodK || 1) ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2); }
     for (const c of this.traffic) c.mesh.castShadow = Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 60;
     for (const c of this.loose) if (c.kind === 'car' && !(c.geoRota && c.mesh.geometry === c.geoRota)) { const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z); c.mesh.geometry = carGeo(c.type, c.color, d < 15 ? 0 : d < 75 ? 1 : 2); }
@@ -544,7 +544,7 @@ export class Sim {
       else { this.yo ||= creaAndante(); this.yo.actualiza(this.dtAndar || 0, { x: p.x, z: p.z, h: p.h, v: p.v }, () => p.y); C.muneco(this.yo, p.look, 0); }
     }
     for (const q of peers) if (q.m === 0 && !q.dentro) C.add(q.x, q.y, q.z, q.h, q.phase, q.s, q.look, q.hp <= 0 ? 1 : 0, 0, 0, q.aim > 0);
-    for (const c of this.peds) if (c.muneco) C.muneco(c.muneco, c.look, c.beach); else if (c.llama > 0 && !c.down) C.add(c.x, c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), c.z, c.h, 0, 0, c.look, 0, 0, c.beach ? 1 : 0, 0, 0, null, true); else if (andando.has(c)) C.muneco(c.andante, c.look, c.beach); else if (!cam || Math.abs(c.x - cam.x) > .7 || Math.abs(c.z - cam.z) > .7 || c.down) C.add(c.x, c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), c.z, c.h, c.phase, c.down ? 0 : c.av || 0, c.look, c.down ? 1 : 0, c.down ? 0 : c.sit || 0, c.beach ? 1 : 0);
+    for (const c of this.peds) if (c.muneco) C.muneco(c.muneco, c.look, c.beach); else if (c.fuma && !c.down && !(c.llama > 0)) { const alza = ((this.reloj || 0) + c.look % 13) % 7 < 1.8; C.add(c.x, c.fijo || !c.beach ? this.W.groundY_(c) : this.M.H(c.x, c.z), c.z, c.h, c.phase, c.v && !c.fijo ? c.v : 0, c.look, 0, 0, 0, false, 0, null, alza, 'cigarro'); } else if (c.llama > 0 && !c.down) C.add(c.x, c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), c.z, c.h, 0, 0, c.look, 0, 0, c.beach ? 1 : 0, 0, 0, null, true); else if (andando.has(c)) C.muneco(c.andante, c.look, c.beach); else if (!cam || Math.abs(c.x - cam.x) > .7 || Math.abs(c.z - cam.z) > .7 || c.down) C.add(c.x, c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), c.z, c.h, c.phase, c.down ? 0 : c.av || 0, c.look, c.down ? 1 : 0, c.down ? 0 : c.sit || 0, c.beach ? 1 : 0);
     C.end();
   }
 }Object.assign(Sim.prototype, CARRIL);

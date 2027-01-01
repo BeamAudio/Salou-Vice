@@ -19,8 +19,9 @@ export const MATERIALES = {
   },
   setNight(n) {
     this.uNight.value = n; const m = this.m;
-    m.glow.opacity = n; m.pool.opacity = n * .36; m.beam.opacity = n * .45;
-    m.glow.visible = m.pool.visible = m.beam.visible = n > .04; for (const q of this.rotM) q.emissiveIntensity = n * .75;
+    m.glow.opacity = n * .85; m.pool.opacity = 0; m.beam.opacity = n * .45;
+    m.glow.visible = m.beam.visible = n > .04; m.pool.visible = false; // la luz de las farolas va en los materiales (farolas.js)
+    for (const q of this.rotM) q.emissiveIntensity = n * .75;
   },
   tejaMat() { // teja arabe: el sol la satura demasiado, se apaga hacia la terracota real
     const m = new THREE.MeshLambertMaterial({ map: TX.photo('tile', 4), vertexColors: true, side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.6)*vec3(.92,.97,1.);'); }; return m;

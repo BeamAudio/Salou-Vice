@@ -11,6 +11,10 @@ import { ahoraS, creaReloj } from './core/reloj.js';
 import { creaNucleo } from './core/nucleo.js';
 import { creaArmas, ORDEN } from './armas.js';
 import { creaCharcos } from './charcos.js';
+import { creaFarolas } from './farolas.js';
+import { creaRadares } from './radares.js';
+import { creaCanis } from './canis.js';
+import { creaVoces } from './voces.js';
 import { precalienta } from './precalienta.js';
 import { creaResolucion, topePixeles, graficaModesta } from './core/resolucion.js';
 import * as THREE from 'three';
@@ -67,7 +71,8 @@ renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, 1, .25, 6000);
 const env = createSky(scene, renderer), post = createPost(renderer);
-let charcos = null;
+let charcos = null, farolas = null, radares = null, canis = null;
+const voces = creaVoces({ activas: () => store.get('sv_voces') !== '0' });
 const sun = env.sun, sunDir = env.sunDir;
 window.SV_TEX = [MINIMO ? 384 : 512, 768, 768, 1024][+(store.get('sv_q2') ?? porDefecto)] || 768;
 
@@ -178,6 +183,8 @@ const HOURS = [['automática', null], ['mediodía', 13], ['atardecer', 19.1], ['
 let tod = +(store.get('sv_tod') || 0);
 const setTod = i => { tod = i; store.set('sv_tod', i); $('tod').textContent = 'Hora: ' + HOURS[i][0]; };
 $('clima').addEventListener('click', () => { const t = (tiempo ||= creaTiempo(scene, M)); t.modo = (t.modo + 1) % MODOS.length; $('clima').textContent = 'Tiempo: ' + MODOS[t.modo][0]; });
+const bVoz = document.createElement('button'); bVoz.type = 'button'; bVoz.id = 'voz'; const ponVoz = () => { bVoz.textContent = 'Voces: ' + (store.get('sv_voces') === '0' ? 'no' : 'sí'); };
+$('tod').after(bVoz); bVoz.addEventListener('click', () => { store.set('sv_voces', store.get('sv_voces') === '0' ? '1' : '0'); ponVoz(); globalThis.speechSynthesis?.cancel(); }); ponVoz();
 $('tod').addEventListener('click', () => setTod((tod + 1) % HOURS.length));
 setTod(tod % HOURS.length);
 const PHRASES = ['¡Hola!', 'Sígueme', '¡Carrera!', 'Vamos a la playa', 'Nos vemos en el puerto', '¡Ups, perdón!'];
@@ -378,6 +385,11 @@ function minimap(peers) {
   mg.fillStyle = '#e0762a'; for (const h of juego.hogares) { mg.beginPath(); mg.arc(h.x, h.z, 6 / k, 0, 7); mg.fill(); } gps.traza(mg, 7, '#7a2fd0', '#fff');
   if (gps.dest) { mg.fillStyle = '#7a2fd0'; mg.beginPath(); mg.arc(gps.dest.x, gps.dest.z, 7 / k, 0, 7); mg.fill(); }
   for (const q of peers) { mg.fillStyle = '#d62d4f'; mg.beginPath(); mg.arc(q.x, q.z, 5 / k, 0, 7); mg.fill(); }
+  // policia: coches (cuadrado que parpadea azul) y agentes a pie; y los radares avisados
+  { const azul = performance.now() % 600 < 300 ? '#1d4fd8' : '#39a0ff'; mg.strokeStyle = '#fff'; mg.lineWidth = 1.5 / k;
+    for (const c of juego.patrullas || []) { if (Math.abs(c.x - p.x) > R * 1.5 || Math.abs(c.z - p.z) > R * 1.5) continue; mg.fillStyle = azul; mg.fillRect(c.x - 5 / k, c.z - 5 / k, 10 / k, 10 / k); mg.strokeRect(c.x - 5 / k, c.z - 5 / k, 10 / k, 10 / k); }
+    for (const a of juego.agentes || []) { mg.fillStyle = '#1d4fd8'; mg.beginPath(); mg.arc(a.x, a.z, 3.5 / k, 0, 7); mg.fill(); mg.stroke(); }
+    for (const r of radares?.avisados() || []) { if (Math.abs(r.x - p.x) > R * 1.5 || Math.abs(r.z - p.z) > R * 1.5) continue; mg.fillStyle = '#e8342b'; mg.beginPath(); mg.arc(r.x, r.z, 7 / k, 0, 7); mg.fill(); mg.stroke(); mg.fillStyle = '#fff'; mg.fillRect(r.x - 3.5 / k, r.z - 2 / k, 7 / k, 4.5 / k); mg.fillStyle = '#111'; mg.beginPath(); mg.arc(r.x, r.z + .2 / k, 1.6 / k, 0, 7); mg.fill(); } }
   mg.restore();
   mg.save(); mg.translate(S / 2, S / 2); mg.rotate(angDiff(camYaw, p.h)); mg.fillStyle = '#0b5c8c'; mg.strokeStyle = '#fff'; mg.lineWidth = 2.5;
   mg.beginPath(); mg.moveTo(0, -11); mg.lineTo(8, 9); mg.lineTo(0, 4); mg.lineTo(-8, 9); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
@@ -394,7 +406,7 @@ const salta = (x, z) => {
   if (juego.estrellas > 0) return toast('Con la policía detrás no puedes teletransportarte'), false;
   sim.teleport(x, z); W.update(p.x, p.z, 9); toast('Has llegado'); // teleport ya baja del vehiculo y busca la calle
 };
-const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => juego.mapaMundo(g, m), iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
+const mapa = creaMapa({ M, W, p, gps, net, PLACES, salta, mundo: (g, m) => { juego.mapaMundo(g, m); for (const r of radares?.avisados() || []) { g.fillStyle = '#e8342b'; g.strokeStyle = '#fff'; g.lineWidth = 2 / m; g.beginPath(); g.arc(r.x, r.z, 7 / m, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(r.x - 3.5 / m, r.z - 2.2 / m, 7 / m, 4.4 / m); } }, iconos: (...a) => juego.mapaIconos(...a), alIr() { if (p.mode === 'foot') toast(sim.cocheCerca() ? 'Tienes un coche al lado. Sube y sigue la línea morada' : 'Sigue la línea morada'); } });
 const toggleMap = () => mapa.abre();
 $('gpsX').addEventListener('click', () => { gps.quita(); $('gps').classList.add('hide'); });
 let guiaT = 0;
@@ -553,7 +565,7 @@ function quadro(now) {
   let real = null; if (playing && !ride && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
   sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
   p.armado = p.mode === 'foot' && armas.actual !== 'manos'; p.arma = p.mode === 'foot' ? armas.actual : '';
-  (chatter || (chatter = createChatter(camera, $('chatter')))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c));
+  (chatter || (chatter = createChatter(camera, $('chatter'), voces))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: tiempo?.lluvia > .3, playa: !!M.playa(p.x, p.z) });
   { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
   if (p.veh && p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart') p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;
   cameraStep(dt); if (window.__foto) { const f = window.__foto; camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); if (camera.fov !== f[6]) { camera.fov = f[6]; camera.updateProjectionMatrix(); } }
@@ -580,6 +592,9 @@ function quadro(now) {
   matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores a lo lejos
   env.follow(camera, T);
   (charcos ||= creaCharcos(M)).paso(p.x, p.z);
+  if (playing && juego.patrullas) { sim.radares = radares ||= creaRadares({ scene, M, sim, material: W.m, toast, multa: n => juego.multaRadar(n) }); radares.paso(p, p.mode === 'car' && !juego.dentro); }
+  (farolas ||= creaFarolas(W))(p.x, p.z, W.uNight.value);
+  if (playing && sim.crowd?.street) { sim.canis = canis ||= creaCanis({ scene, M, sim, centro: geo(41.0700, 1.0945), glow: W.m.pool.map }); canis.paso(dt, p, T); }
   for (let i = tracers.length - 1; i >= 0; i--) if ((tracers[i].t -= dt) < 0) { scene.remove(tracers[i].l); tracers[i].l.geometry.dispose(); tracers.splice(i, 1); }
   if (egain) { const on = playing && (p.veh || ride); egain.gain.value = on ? (p.mode === 'plane' ? .05 : ride ? .015 + p.v * .001 : .025) : 0; if (on) { const t = p.veh?.type, electrico = t === 'patin' || t === 'tramc'; engine.type = electrico ? 'sine' : 'sawtooth'; if (electrico) egain.gain.value = .004 + Math.abs(p.v) * .001; engine.frequency.value = p.mode === 'plane' ? 60 + p.thr * 120 : electrico ? 320 + Math.abs(p.v) * 70 : (esMoto(t) ? 70 : 45) + (Math.abs(p.v) % (esMoto(t) ? 11 : 14)) * (esMoto(t) ? 9 : 6) + Math.abs(p.v) * 1.3; } }
   if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: p.mode === 'car' || p.mode === 'plane' || !!ride });

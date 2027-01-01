@@ -24,6 +24,23 @@ const VER = 380, RESPONDEN = [0, 2, 3, 5], MEMORIA = 600e3;
 const CONO = new THREE.ConeGeometry(.2, .6, 10), NARANJA = new THREE.MeshLambertMaterial({ color: '#ff6a13' });
 const rnd = () => azar.flujo('policia')();
 
+// saca a una persona de la caja de un coche (centro, rumbo h)
+function saca(q, c) {
+  const dx = q.x - c.x, dz = q.z - c.z; if (dx * dx + dz * dz > 12) return;
+  const fx = Math.sin(c.h), fz = Math.cos(c.h), f = dx * fx + dz * fz, l = dx * fz - dz * fx, pf = 2.55 - Math.abs(f), pl = 1.3 - Math.abs(l);
+  if (pf <= 0 || pl <= 0) return;
+  if (pl < pf) { const s = l < 0 ? -pl : pl; q.x += fz * s; q.z -= fx * s; } else { const s = f < 0 ? -pf : pf; q.x += fx * s; q.z += fz * s; }
+}
+// solape de dos coches, cada uno como tres circulos a lo largo: [nx, nz, metros] de b respecto a a
+function solape(a, b) {
+  let mejor = null, hondo = 0;
+  for (const i of [-1.5, 0, 1.5]) for (const j of [-1.5, 0, 1.5]) {
+    const dx = b.x + Math.sin(b.h) * j - a.x - Math.sin(a.h) * i, dz = b.z + Math.cos(b.h) * j - a.z - Math.cos(a.h) * i, d = Math.hypot(dx, dz);
+    if (d < 2.05 && d > .01 && 2.05 - d > hondo) { hondo = 2.05 - d; mejor = [dx / d, dz / d, hondo]; }
+  }
+  return mejor;
+}
+
 export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, toast, ficha, delito, multa, control }) {
   const zonas = ZONAS.map(([n, pueblo, lat, lon, r, coches]) => { const [x, z] = geo(lat, lon); return { n, pueblo, mossos: !pueblo, x, z, r, coches }; });
   const coches = [], agentes = [], pendientes = [], controles = [];
@@ -138,6 +155,9 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       else if (a.ronda) { const r = a.ronda; if (agentes.find(o => o.ronda === r) === a) { r.s += r.dir * 1.1 * dt; if (r.s > r.e.len || r.s < 0) { r.dir = -r.dir; r.s = Math.max(0, Math.min(r.e.len, r.s)); } } const q = M.at(r.e, r.s); tx = q.x + q.mx * r.e.hw * .5; tz = q.z + q.mz * r.e.hw * .5; v = Math.min(1.5, Math.hypot(tx - a.x, tz - a.z)); }
       if (a.coche && d > 120) { a.coche.bajados--; agentes.splice(i, 1); continue; }
       if (tx !== null && v > .15) { a.h += angDiff(Math.atan2(tx - a.x, tz - a.z), a.h) * Math.min(1, dt * 8); a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = v; } else a.v = 0;
+      // los agentes rodean los coches, no los atraviesan
+      for (const c of coches) if (c.mesh) saca(a, c);
+      if (p.mode === 'car') saca(a, p);
     }
   }
 
@@ -232,8 +252,14 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         if (c.fis && (!c.mesh || d > (sim.fis?.CERCA ?? 45) + 15)) { sim.fis.quitaCoche(c.fis); c.fis = null; }
         if (!c.mesh) continue;
         for (const o of coches) if (o !== c) { const ex = c.x - o.x, ez = c.z - o.z, e = Math.hypot(ex, ez); if (e < 3.6 && e > .01 && !c.control?.montado) { c.x += ex / e * (3.6 - e) * .5; c.z += ez / e * (3.6 - e) * .5; } }
-        const min = p.mode === 'foot' ? 1.9 : 3.2;
-        if (!escondido && d < min && d > .01) { const ex = (p.x - c.x) / d, ez = (p.z - c.z) / d; p.x += ex * (min - d) * .7; p.z += ez * (min - d) * .7; if (p.mode === 'car' && Math.abs(c.v - p.v) > 5) p.v *= .75; c.v *= .6; }
+        if (!escondido && p.mode === 'foot' && d < 1.9 && d > .01) { const ex = (p.x - c.x) / d, ez = (p.z - c.z) / d; p.x += ex * (1.9 - d) * .7; p.z += ez * (1.9 - d) * .7; c.v *= .6; }
+        else if (p.mode === 'car' && p.veh && d < 6.5 && !c.fis) {
+          // los dos coches son cajas alargadas, no circulos: se separan por donde de verdad se tocan
+          const s2 = solape(c, p); if (s2) { const [ex, ez, hondo] = s2;
+            if (p.veh.fis) { c.x -= ex * hondo; c.z -= ez * hondo; const m = p.veh.fis.masa || 1300, f = m * Math.min(2, hondo * 2 + Math.abs(c.v) * .08); p.veh.fis.cuerpo.applyImpulse({ x: ex * f, y: 0, z: ez * f }, true); }
+            else { p.x += ex * hondo * .6; p.z += ez * hondo * .6; c.x -= ex * hondo * .4; c.z -= ez * hondo * .4; if (Math.abs(c.v - p.v) > 5) p.v *= .75; }
+            c.v *= .5; }
+        }
         if (cuerpoPatrulla(c, d)) c.parpadea(T, ['persigue', 'aviso', 'busca', 'corta', 'bloqueo'].includes(c.modo) || !!c.control?.montado);
         if (c.fis) continue;
         c.y = W.groundY(c.x, c.z, c.h); c.mesh.position.set(c.x, c.y + .05, c.z); c.mesh.rotation.set(0, c.h, 0);

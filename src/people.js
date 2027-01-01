@@ -88,7 +88,8 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const hierro = '#1b1d21', madera = '#6b4426';
     const pistola = mergeGeometries([part(new THREE.BoxGeometry(.034, .2, .045), hierro, 0, -.06, .012), part(new THREE.BoxGeometry(.03, .045, .105), '#2a2c31', 0, .012, -.05), part(new THREE.BoxGeometry(.012, .02, .012), '#8a8f96', 0, -.15, .04)]);
     const escopeta = mergeGeometries([part(new THREE.BoxGeometry(.03, .62, .03), hierro, .012, -.27, .03), part(new THREE.BoxGeometry(.03, .62, .03), hierro, -.018, -.27, .03), part(new THREE.BoxGeometry(.05, .22, .05), madera, 0, -.16, -.005), part(new THREE.BoxGeometry(.045, .3, .075), madera, 0, .2, -.015), part(new THREE.BoxGeometry(.03, .04, .09), madera, 0, .01, -.05)]);
-    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = k !== 'logo'; m.count = 0; scene.add(m); this.todos.push(m); }
+    const cigarro = mergeGeometries([part(new THREE.BoxGeometry(.009, .075, .009), '#f4f1ea', 0, -.035, 0), part(new THREE.BoxGeometry(.011, .012, .011), '#ff6a1f', 0, -.078, 0)]);
+    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, cigarro, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = k !== 'logo'; m.count = 0; scene.add(m); this.todos.push(m); }
     ['POLICIA|SALOU', 'MOSSOS|D’ESQUADRA', 'POLICIA|CAMBRILS', 'POLICIA|VILA-SECA', 'POLICIA|REUS'].forEach((txt, i) => { // letras de la espalda, sin escudos
       const c = document.createElement('canvas'); c.width = 256; c.height = 112; const g = c.getContext('2d'); g.fillStyle = ['#0c1834', '#0a1024', '#5d86b4', '#8ea61c', '#0c0d12'][i]; g.fillRect(0, 0, 256, 112); g.fillStyle = i === 3 ? '#0c1834' : '#f2f4f6'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const [l1, l2] = txt.split('|'); g.font = '900 54px system-ui,sans-serif'; g.fillText(l1, 128, 36, 244); g.font = '800 38px system-ui,sans-serif'; g.fillText(l2, 128, 84, 236); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.acc['poli' + (i + 1)].material = new THREE.MeshLambertMaterial({ map: t });
@@ -179,7 +180,8 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }
     if (T.poli && !fallen) this.place(T.poli, i.Spine2 ?? i.Spine1 ?? i.Spine, T, M, 0, 0, 0, '#ffffff');
     if ((arma === 'pistola' || arma === 'escopeta') && !fallen) this.place(arma, i.R_Hand, T, M, 0, -.075, .015, '#ffffff');
-    if (movil && !fallen) this.place('movil', i.Head, T, M, -.095, .045, .02, '#ffffff');
+    if (arma === 'cigarro' && !fallen) this.place('cigarro', i.R_Hand, T, M, 0, -.09, .02, '#ffffff');
+    if (movil && !fallen && arma !== 'cigarro') this.place('movil', i.Head, T, M, -.095, .045, .02, '#ffffff');
     if (T.bag && !sit) this.place('bag', i.Pelvis, T, M, 0, .06, 0, T.bag);
   }
   // dibuja un muneco fisico: cada hueso sigue a la parte del cuerpo que le toca, sin animacion

@@ -26,27 +26,31 @@ export function createSky(scene, renderer) {
   sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 10, far: 450 });
   sun.shadow.bias = -.0004; sun.shadow.normalBias = .45; scene.add(sun, sun.target, hemi);
   scene.fog = new THREE.Fog(0xbcd9ee, 150, 800);
+  const uNubesA = { value: null }, uNubesB = { value: null }, uFunde = { value: 0 };
   // ---- nubes "volumetricas" falsas: se recorre una capa de nube en 3D desde el suelo, con luz y sombra propias, pero en una
   // textura pequena (azimut x altura) que se rehace por franjas: cuesta muy poco y se ve con volumen
-  const NW = 512, NH = 192, NF = 12, nubesRT = new THREE.WebGLRenderTarget(NW, NH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  const nubesMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { sun: U.sun, sunCol: U.sunCol, hor: U.hor, zen: U.zen, night: U.night, t: U.t, uNubes: CLIMA.uNubes, uViento: CLIMA.uViento },
+  // se pinta por franjas en una tercera textura con el MISMO instante para todas, y el cielo funde de la anterior a la ultima:
+  // asi no hay costuras ni saltos, que era lo que se veia moverse mal
+  const NW = 768, NH = 256, NF = 24, nubes = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(NW, NH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
+  const uCicloT = { value: 0 };
+  const nubesMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { sun: U.sun, sunCol: U.sunCol, hor: U.hor, zen: U.zen, night: U.night, t: uCicloT, uNubes: CLIMA.uNubes, uViento: CLIMA.uViento },
     vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `uniform vec3 sun,sunCol,hor,zen,uViento; uniform float night,t,uNubes; varying vec2 u;
     float h(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
     float n(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-    float forma(vec3 p, int o){ float s=0., a=.55; for(int i=0;i<4;i++){ if(i>=o) break; s+=a*n(p); p=p*2.27+vec3(3.1,1.7,5.3); a*=.48; } return s; }
+    float forma(vec3 p, int o){ float s=0., a=.55; for(int i=0;i<5;i++){ if(i>=o) break; float v=n(p); s+=a*(i>1?1.-abs(v*2.-1.):v); p=p*2.31+vec3(3.1,1.7,5.3); a*=.5; } return s; }
     // densidad en un punto de la capa: base plana, cima redondeada
     float dens(vec3 p, int o){ float alt=clamp((p.y-1.)/.62,0.,1.); vec3 q=p*vec3(1.15,1.5,1.15)+vec3(uViento.y,0.,uViento.z)*t*(.004+uViento.x*.02);
-      float gr=n(q*.42+7.), f=forma(q,o); float corte=.80-.50*uNubes-.18*(gr-.5);
-      return clamp((f-corte)*3.2,0.,1.)*smoothstep(0.,.12,alt)*smoothstep(1.,.35,alt-(gr-.5)*.5); }
+      float gr=n(q*.42+7.), f=forma(q,o); float corte=.90-.52*uNubes-.28*(gr-.5);
+      return clamp((f-corte)*4.5,0.,1.)*smoothstep(0.,.12,alt)*smoothstep(1.,.35,alt-(gr-.5)*.5); }
     void main(){
       float az=(u.x-.5)*6.2831853, y=max(u.y*u.y,.012); vec3 d=normalize(vec3(cos(az)*sqrt(1.-y*y), y, sin(az)*sqrt(1.-y*y)));
       float t0=1./d.y, t1=min(1.62/d.y, t0+3.5), paso=(t1-t0)/22., s=t0+paso*h(vec3(gl_FragCoord.xy,1.));
       vec3 luz=normalize(vec3(sun.x, max(sun.y,.12), sun.z)); float cara=pow(max(dot(d,sun),0.),6.);
       vec3 alta=sunCol*.55+vec3(.62,.64,.68), baja=mix(zen,hor,.55)*.62+vec3(.06,.07,.10);
       vec3 col=vec3(0.); float a=0.;
-      for(int i=0;i<22;i++){ vec3 p=d*s; float r=dens(p,4);
-        if(r>.01){ float tapa=0.; for(int k=1;k<=3;k++) tapa+=dens(p+luz*.11*float(k),3); float L=exp(-tapa*1.25), alt=clamp((p.y-1.)/.62,0.,1.);
+      for(int i=0;i<22;i++){ vec3 p=d*s; float r=dens(p,5);
+        if(r>.01){ float tapa=0.; for(int k=1;k<=3;k++) tapa+=dens(p+luz*.09*float(k*k)*.6,3); float L=exp(-tapa*1.7), alt=clamp((p.y-1.)/.62,0.,1.);
           vec3 c=mix(baja*(.75+.5*alt), alta, L) + sunCol*cara*exp(-tapa*.6)*.9;
           c=mix(c, vec3(.30,.33,.39), smoothstep(.55,1.,uNubes)*.75)*(1.-night*.85);
           float q=1.-exp(-r*paso*9.); col+=c*q*(1.-a); a+=q*(1.-a); if(a>.97) break; }
@@ -55,16 +59,26 @@ export function createSky(scene, renderer) {
       float lejos=exp(-y*13.); col=mix(col, hor*a, lejos*.8); a*=1.-lejos*.25;
       gl_FragColor=vec4(col,a); }` });
   const nubesEscena = new THREE.Scene(), nubesCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), nubesMat); q.frustumCulled = false; nubesEscena.add(q); }
-  let franja = 0, hechas = false;
+  let franja = 0, ciclo = 0, hechas = false;
+  function franjaEn(rt, k) {
+    rt.scissorTest = k >= 0; if (k >= 0) rt.scissor.set(Math.floor(k * NW / NF), 0, Math.ceil(NW / NF), NH);
+    renderer.setRenderTarget(rt); renderer.render(nubesEscena, nubesCam);
+  }
   function pintaNubes() {
     const antes = renderer.getRenderTarget(), tono = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
-    nubesRT.scissorTest = hechas; if (hechas) nubesRT.scissor.set(Math.floor(franja * NW / NF), 0, Math.ceil(NW / NF), NH); franja = (franja + 1) % NF; hechas = true;
-    renderer.setRenderTarget(nubesRT); renderer.render(nubesEscena, nubesCam); renderer.setRenderTarget(antes); renderer.toneMapping = tono;
+    if (!hechas) { uCicloT.value = U.t.value; for (const rt of nubes) franjaEn(rt, -1); hechas = true; uCicloT.value = U.t.value; }
+    else {
+      if (franja === 0) uCicloT.value = U.t.value; // todas las franjas de una vuelta, del mismo instante
+      franjaEn(nubes[(ciclo + 2) % 3], franja);
+      if (++franja >= NF) { franja = 0; ciclo = (ciclo + 1) % 3; }
+    }
+    uNubesA.value = nubes[ciclo % 3].texture; uNubesB.value = nubes[(ciclo + 1) % 3].texture; uFunde.value = franja / NF;
+    renderer.setRenderTarget(antes); renderer.toneMapping = tono;
   }
   const sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 24, 12), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...U, uNubes: CLIMA.uNubes, uViento: CLIMA.uViento, uNubesTex: { value: nubesRT.texture } },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...U, uNubes: CLIMA.uNubes, uViento: CLIMA.uViento, uNubesTex: uNubesB, uNubesAnt: uNubesA, uFunde },
     vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform vec3 sun,hor,zen,sunCol; uniform float t,night,uNubes; uniform vec3 uViento; uniform sampler2D uNubesTex; varying vec3 d;
+    fragmentShader: `uniform vec3 sun,hor,zen,sunCol; uniform float t,night,uNubes; uniform vec3 uViento; uniform sampler2D uNubesTex, uNubesAnt; uniform float uFunde; varying vec3 d;
     float h(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
     float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
     float fbm(vec2 p, int o){ float s=0., a=.5, t=0.; mat2 R=mat2(1.6,1.2,-1.2,1.6); for(int i=0;i<5;i++){ if(i>=o) break; s+=a*n(p); t+=a; a*=.52; p=R*p+1.7; } return s/t; }
@@ -75,7 +89,7 @@ export function createSky(scene, renderer) {
       c+=sunCol*(pow(s,8.)*0.16+pow(s,64.)*0.30)*dia;
       float tapa=smoothstep(.45,1.,uNubes);
       // nubes: ya calculadas por direccion en una textura (color premultiplicado y cobertura)
-      vec2 dir=normalize(v.xz+vec2(1e-5)); vec4 nb=texture2D(uNubesTex, vec2(atan(dir.y,dir.x)/6.2831853+.5, sqrt(y)));
+      vec2 dir=normalize(v.xz+vec2(1e-5)); vec2 nu=vec2(atan(dir.y,dir.x)/6.2831853+.5, sqrt(y)); vec4 nb=mix(texture2D(uNubesAnt,nu), texture2D(uNubesTex,nu), uFunde);
       float cl=nb.a*smoothstep(.0,.06,v.y);
       c=mix(c, vec3(.30,.33,.39)*(1.-night*.75), tapa*.55);
       c=c*(1.-cl)+nb.rgb*smoothstep(.0,.06,v.y);

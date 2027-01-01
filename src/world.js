@@ -41,7 +41,7 @@ export class World {
       pint: L({ vertexColors: true, ...off(-2) }), sue: this.sueloMat(), agua: this.aguaMat(),
       prop: L({ vertexColors: true, side: THREE.DoubleSide }), car: materiales(this.uNight || (this.uNight = { value: 0 })), cabina: materialesDentro(this.uNight), boat: boatMat(this.uNight),
       fac: this.facadeMat(), terr: this.terrainMat(),
-      glow: new THREE.PointsMaterial({ map: TX.glow(), size: 3.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      glow: new THREE.PointsMaterial({ map: TX.glow(), size: 2.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
       pool: new THREE.MeshBasicMaterial({ map: TX.glow('rgba(255,215,140,.75)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...off(-6) }),
       beam: new THREE.MeshBasicMaterial({ map: TX.glow('rgba(255,245,215,.8)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...off(-6) }),
     };
@@ -297,7 +297,7 @@ export class World {
       const gp = new Float32Array(L3.length * 3), pool = new THREE.InstancedMesh(this.poolGeo, this.m.pool, L3.length);
       L3.forEach(([x, y, z], i) => { gp.set([x, y, z], i * 3); o.position.set(x, this.M.H(x, z) + .24, z); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.updateMatrix(); pool.setMatrixAt(i, o.matrix); });
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); pg.computeBoundingSphere();
-      pool.computeBoundingSphere(); group.add(pool, new THREE.Points(pg, this.m.glow));
+      pool.computeBoundingSphere(); group.add(pool, new THREE.Points(pg, this.m.glow)); group.userData.luces = L3;
     }
     if (this.toca()) yield;
     // coches aparcados

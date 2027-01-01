@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 const SIN = (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
 
-export const CLIMA = { uViento: { value: new THREE.Vector3(.3, .8, .6) }, uRel: { value: 0 }, uMojado: { value: 0 }, uNubes: { value: .2 }, uCharco: { value: SIN }, uCharcoO: { value: new THREE.Vector4(0, 0, 1, 0) }, sol: 1, lluvia: 0 };
+export const CLIMA = { uViento: { value: new THREE.Vector3(.3, .8, .6) }, uRel: { value: 0 }, uMojado: { value: 0 }, uNubes: { value: .2 }, uCharco: { value: SIN }, uCharcoO: { value: new THREE.Vector4(0, 0, 1, 0) }, uFarolas: { value: SIN }, uFarolasO: { value: new THREE.Vector4(0, 0, 1, 0) }, uFarolasB: { value: 0 }, sol: 1, lluvia: 0 };
 const h = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 const ruido = x => { const i = Math.floor(x), f = x - i; return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f); };
 const paso = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

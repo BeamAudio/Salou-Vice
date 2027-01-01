@@ -350,6 +350,8 @@ export function creaJuego(x) {
     get dentro() { return dentro; }, get estrellas() { return estrellas; }, get viajando() { return !!transito.via && !transito.via.esperando; },
     // radio del coche: apagada o una de las emisoras (musica original, sintetizada)
     cambiaRadio() { radio = radio + 1 >= EMISORAS.length ? -1 : radio + 1; toast(radio < 0 ? 'Radio apagada' : '📻 ' + EMISORAS[radio]); return radio; }, get radio() { return radio < 0 ? '' : EMISORAS[radio]; },
+    multaRadar(n) { E.dinero = Math.max(0, E.dinero - n); guarda(); },
+    get patrullas() { return pers.coches; },
     ley, eco, ocio, sitiosControl: () => pers.sitiosDelTurno(Math.floor(Date.now() / 270000)).map(s => s.nombre + " " + Math.round(s.x) + "," + Math.round(s.z)), get agentes() { return pers.agentes; }, get llamadas() { return pers.pendientes; }, get patrullas() { return polis; }, pasoPolicia: (dt, T) => pasoPolicia(dt, T), get controles() { return pers.controles; }, get salidas() { return pers.salidas; }, delito, interrumpe, aCasa, alHospital, puestos, comisaria, centro, multa, trabajos, ayuda, guarda, accion: () => actual?.[1](),
     // antes de la fisica: energia y viajes; devuelve true si el jugador va en transporte o esta dentro
     paso(dt, T, inp) {
