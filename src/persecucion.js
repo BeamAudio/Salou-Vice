@@ -88,7 +88,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       if ((c.t -= dt) < 0 || !c.ruta) {
         c.t = 2.5; const o = interceptar(ultima, c, 17, c.modo === 'bloqueo' ? 120 : 0), q = gps.cerca(o.x, o.z); if (q) { c.punto = q; rutaA(c, q.x, q.z, true); }
       }
-      if (c.modo === 'bloqueo' && c.punto && llego(c, c.punto.x, c.punto.z, 12) && d > 40) { const q = c.punto; c.x = q.x; c.z = q.z; c.h = Math.atan2(q.dx, q.dz) + Math.PI / 2; c.v = 0; c.cruzado = true; toast('Han cortado la calle más adelante'); }
+      if (c.modo === 'bloqueo' && c.punto && llego(c, c.punto.x, c.punto.z, 12) && d > 40) { const q = c.punto; c.giro = Math.atan2(q.dx, q.dz) + Math.PI / 2; c.v = 0; c.cruzado = true; toast('Han cortado la calle más adelante'); }
       return [null, null, 17];
     }
     if (c.modo === 'aviso') { if ((c.t -= dt) < 0 || !c.ruta) { c.t = 3; rutaA(c, ultima.x, ultima.z, true); } if (llego(c, ultima.x, ultima.z, 30)) { c.modo = 'busca'; c.ruta = null; } return [null, null, 13]; }
@@ -110,7 +110,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
 
   function conduce(c, dt, d, estrellas) {
     let [tx, tz, punta] = decide(c, dt, d, estrellas);
-    if (c.cruzado) return;
+    if (c.cruzado) { if (c.giro !== undefined) c.h += angDiff(c.giro, c.h) * Math.min(1, dt * 2.5); return; }
     if (tx === null) { if (c.ruta && c.ruta.length >= 4) [tx, tz] = delante(c, 7 + c.v * .4); else { tx = c.x; tz = c.z; punta = 0; } }
     if (d > VER) { c.v = punta; const l = Math.hypot(tx - c.x, tz - c.z), s = Math.min(l, punta * dt); if (l > .1 && s > 0) { c.x += (tx - c.x) / l * s; c.z += (tz - c.z) / l * s; c.h = Math.atan2(tx - c.x, tz - c.z) || c.h; } return; }
     const err = angDiff(Math.atan2(tx - c.x, tz - c.z), c.h); let quiere = punta * Math.max(.28, 1 - Math.abs(err) / 1.5);
@@ -146,7 +146,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   function pasoAgentes(dt, estrellas, noche, escondido) {
     for (const r of rondas) {
       const hay = agentes.filter(a => a.ronda === r).length, cerca = Math.hypot(r.e.p[0] - p.x, r.e.p[1] - p.z) < 320;
-      if (noche && cerca && !hay) { const q = M.at(r.e, r.e.len / 2), h = Math.atan2(q.dx, q.dz); for (const l of [-.4, .4]) nuevoAgente(q.x + q.mx * (r.e.hw * .5 + l), q.z + q.mz * (r.e.hw * .5 + l), h, null, r); r.s = r.e.len / 2; r.dir = 1; }
+      if (noche && cerca && !hay && Math.hypot(r.e.p[0] - p.x, r.e.p[1] - p.z) > 130) { const q = M.at(r.e, r.e.len / 2), h = Math.atan2(q.dx, q.dz); for (const l of [-.4, .4]) nuevoAgente(q.x + q.mx * (r.e.hw * .5 + l), q.z + q.mz * (r.e.hw * .5 + l), h, null, r); r.s = r.e.len / 2; r.dir = 1; }
       else if ((!noche || !cerca) && hay) for (let i = agentes.length - 1; i >= 0; i--) if (agentes[i].ronda === r && !estrellas) agentes.splice(i, 1);
     }
     for (let i = agentes.length - 1; i >= 0; i--) {
