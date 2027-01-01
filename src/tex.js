@@ -15,16 +15,22 @@ function noise(g, w, h, amt) {
 // fotos incrustadas (CC0: Poly Haven, ambientCG)
 const IMGS = () => IMGS.d || (IMGS.d = JSON.parse(document.getElementById('texs').textContent));
 // pavimentos dibujados como los de Salou: losa cuadrada clara en las aceras y baldosa ocre y crema en los paseos
-const LOSAS = { pave: { n: 8, tonos: ['#b9b2a6', '#b4ada1', '#bdb6aa', '#aea79c'], junta: '#827c73', taco: true }, prom: { n: 4, tonos: ['#d6d1c6', '#d0cabf', '#dad5cb', '#ccc6ba'], junta: '#a39d92' } };
+const LOSAS = { pave: { adoquin: true, tonos: ['#b7b0a4', '#aaa59c', '#c0b7a8', '#a39e95', '#b9ac9b'], junta: '#77726a' }, prom: { n: 4, tonos: ['#d6d1c6', '#d0cabf', '#dad5cb', '#ccc6ba'], junta: '#a39d92' } };
 const dibujadas = {};
 function losas(n) {
   if (dibujadas[n]) return dibujadas[n];
   const S = 512, o = LOSAS[n], [c, g] = cv(S), p = S / o.n;
   g.fillStyle = o.junta; g.fillRect(0, 0, S, S);
+  if (o.adoquin) { // adoquin rectangular a matajunta; las piezas que salen por un lado entran por el otro
+    const w = S / 8, h = S / 16;
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 8; i++) {
+      g.fillStyle = o.tonos[rnd() * o.tonos.length | 0];
+      const x = i * w + (j % 2) * w / 2; g.fillRect(x + 1, j * h + 1, w - 2, h - 2); if (x + w > S) g.fillRect(x - S + 1, j * h + 1, w - 2, h - 2);
+    }
+    noise(g, S, S, 22); return dibujadas[n] = c;
+  }
   for (let i = 0; i < o.n; i++) for (let j = 0; j < o.n; j++) {
     g.fillStyle = o.tonos[rnd() * o.tonos.length | 0]; g.fillRect(i * p + 1, j * p + 1, p - 2, p - 2);
-    // panot: cuatro pastillas por losa
-    if (o.taco) for (const a of [0, 1]) for (const b of [0, 1]) { g.strokeStyle = 'rgba(90,84,76,.38)'; g.lineWidth = 2; g.strokeRect(i * p + 6 + a * (p / 2 - 5), j * p + 6 + b * (p / 2 - 5), p / 2 - 11, p / 2 - 11); }
   }
   noise(g, S, S, 22);
   return dibujadas[n] = c;
