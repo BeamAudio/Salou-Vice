@@ -17,7 +17,7 @@ test('src/core no usa three.js, la pagina, el sonido ni el almacenamiento', () =
 
 // la simulacion usa el azar y el reloj del nucleo, nunca los suyos
 // (juego.js, trafico de pantalla y sonido quedan fuera hasta sus pasos de division)
-const SIMULACION = ['sim.js', 'carril.js', 'trafico.js', 'persecucion.js', 'vida.js', 'peatones.js', 'deporte.js', 'servicios.js', 'siniestros.js', 'economia.js', 'destroz.js'];
+const SIMULACION = ['sim.js', 'carril.js', 'trafico.js', 'mente.js', 'persecucion.js', 'vida.js', 'peatones.js', 'deporte.js', 'servicios.js', 'siniestros.js', 'economia.js', 'destroz.js'];
 const AZAR_O_RELOJ = /Math\.random|Date\.now|performance\.now/;
 test('los sistemas de simulacion no leen azar ni reloj propios', () => {
   for (const f of SIMULACION) assert.doesNotMatch(leer(f), AZAR_O_RELOJ, f);

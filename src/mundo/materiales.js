@@ -20,7 +20,16 @@ export const MATERIALES = {
       s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
       s.fragmentShader = 'uniform sampler2D oN; uniform float uUltra; varying vec3 vW;\n' + SUELO_GL + s.fragmentShader.replace('#include <map_fragment>', `vec3 _wN=vec3(0.); float _specK=1.;\n#include <map_fragment>
         float m1=(texture2D(oN,vW.xz/9.7).r-0.74)*2.0, m2=(texture2D(oN,vW.zx/37.0).r-0.74)*2.6;
-        diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2); ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} if(uUltra>0.05){ ${PATRON[n] || ''} }`)
+        diffuseColor.rgb *= 1.0+${k.toFixed(2)}*(m1+m2);
+        if(uUltra>0.05){
+          float _pd=length(vViewPosition);
+          if(_pd<24.){
+            float _gf=1.-smoothstep(9.,24.,_pd);
+            float _g1=texture2D(oN,vW.xz*1.9).r-0.74, _g2=texture2D(oN,vW.zx*0.52).r-0.74;
+            diffuseColor.rgb *= 1.0 + (_g1*${n === 'asph' ? '0.26' : '0.18'} + _g2*0.14)*_gf;
+          }
+        }
+        ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.16,1.13,1.08);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} if(uUltra>0.05){ ${PATRON[n] || ''} }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if(uUltra>0.05 && dot(_wN,_wN)>1e-5){
           vec3 _nn = normal + mat3(viewMatrix) * (_wN * (.25 + .75 * uUltra));
@@ -36,7 +45,7 @@ export const MATERIALES = {
         }
 #endif` : '#include <lights_fragment_end>');
     };
-    m.customProgramCacheKey = () => 'foto-nm-' + n + spec; return m;
+    m.customProgramCacheKey = () => 'foto-nm-v2-' + n + spec; return m;
   },
   setNight(n) {
     this.uNight.value = n; const m = this.m;
@@ -141,7 +150,7 @@ export const MATERIALES = {
           if(uUltra>0.05 && vd<72.){ vec4 fnO=textureGrad(facNorm,vec3(vF,mc),gx,gy); fnS=mix(fnS,fnO,tw); } }
         _fRough = fnS.a;
         vec3 c = w*mix(vec3(1.),vT,tw)*som; if(jam>0.) c*=.66*jam;
-        if(uUltra>0.05 && vd<28.){ vec2 k1=vec2(2.4,2.25); float gr=textureGrad(ntex,vF*k1,gx*k1,gy*k1).r; c*=1.+(gr-.78)*.36*(1.-smoothstep(12.,28.,vd))*(1.-gl); }
+        if(uUltra>0.05 && vd<28.){ vec2 k1=vec2(2.6,2.45); float gr=textureGrad(ntex,vF*k1,gx*k1,gy*k1).r; c*=1.+(gr-.76)*.44*(1.-smoothstep(11.,28.,vd))*(1.-gl); }
         if(gl>0.5 && cell.y>0.5) c *= 0.64+0.72*fract(h*7.0);
         if(ly==31.) c=mix(c,vec3(dot(c,vec3(.34)))*vec3(1.0,.93,.84),gl*.75)*(1.-gl*.45);
         if(uUltra>0.05 && gl>0.01){ // reflejo cristalino realista: cielo, silueta de edificios enfrente y destello solar
@@ -211,7 +220,7 @@ export const MATERIALES = {
         }
 #endif`);
     };
-    m.customProgramCacheKey = () => 'fachada-v6';
+    m.customProgramCacheKey = () => 'fachada-v7';
     return m;
   },
   terrainMat() {

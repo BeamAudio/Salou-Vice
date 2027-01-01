@@ -227,7 +227,8 @@ export const CARGA = {
   // los aparcados se dibujan simples; los 5 mas cercanos completos y hasta 44 a medio detalle, una sola malla por tipo
   detailParked(x, z) {
     if ((this.dpT = (this.dpT || 0) + 1) % 12) return;
-    const rad = this.R <= 1 ? 40 : 62, maxMid = this.R <= 1 ? 14 : 44, maxHi = this.R <= 1 ? 0 : 5;
+    const slim = this.R <= 1 || (this.modesta && this.R <= 2);
+    const rad = this.R <= 1 ? 40 : (slim ? 52 : 62), maxMid = this.R <= 1 ? 14 : (slim ? 24 : 44), maxHi = this.R <= 1 ? 0 : (slim ? 2 : 5);
     const l = []; for (const c of this.near(x, z)) for (const p of c.parked) { const d = Math.hypot(p.x - x, p.z - z); if (d < rad) l.push([d, p]); }
     l.sort((a, b) => a[0] - b[0]); const now = new Map(), was = this.dp || (this.dp = new Set());
     l.slice(0, maxMid).forEach(([d, p], i) => now.set(p, i < maxHi && d < 14 ? 0 : 1));

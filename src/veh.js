@@ -75,8 +75,8 @@ export function material(uNight, cristal = false, dentro = false, uUltra = { val
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor=acab[G].x; metalnessFactor=acab[G].y;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if(!gl_FrontFacing){ diffuseColor.rgb=vec3(0.012); roughnessFactor=0.95; metalnessFactor=0.0; }
-      if(G==5) totalEmissiveRadiance+=vec3(1.0,0.94,0.80)*(0.08+night*1.75);
-      if(G==6) totalEmissiveRadiance+=vec3(0.98,0.03,0.03)*(0.09+night*1.25);`)
+      if(G==5) totalEmissiveRadiance+=vec3(1.0,0.89,0.68)*(0.10+night*2.15);
+      if(G==6) totalEmissiveRadiance+=vec3(1.0,0.05,0.03)*(0.12+night*1.65);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       float oc=clamp(vAo,0.14,1.0);
       reflectedLight.indirectDiffuse*=oc; reflectedLight.indirectSpecular*=mix(1.0,oc,0.88);
@@ -85,14 +85,14 @@ export function material(uNight, cristal = false, dentro = false, uUltra = { val
       if(uUltra>0.05 && (G==1||G==2||G==9||G==12||G==13||G==16)){
         vec3 _vv=normalize(vViewPosition), _ll=directionalLights[0].direction, _hh=normalize(_ll+_vv);
         float _nv=clamp(abs(dot(normal,_vv)),0.,1.), _fr=0.04+0.96*pow(1.-_nv,4.);
-        float _cc=pow(max(dot(normal,_hh),0.), G==12||G==13 ? 160. : 120.) * max(dot(normal,_ll),0.) * (G==1||G==16 ? 0.55 : 0.72);
+        float _cc=pow(max(dot(normal,_hh),0.), G==12||G==13 ? 175. : 138.) * max(dot(normal,_ll),0.) * (G==1||G==16 ? 0.65 : 0.78);
         reflectedLight.directSpecular += min(directionalLights[0].color * _cc * (0.35 + 0.65*_fr) * oc, vec3(5.));
-        reflectedLight.indirectSpecular += min(vec3(0.14,0.19,0.28) * _fr * (1.-night*0.75) * (G==1||G==16 ? 0.45 : 0.30) * oc, vec3(1.2));
+        reflectedLight.indirectSpecular += min(vec3(0.16,0.20,0.26) * _fr * (1.-night*0.72) * (G==1||G==16 ? 0.54 : 0.34) * oc, vec3(1.3));
       }
 #endif`)
       .replace('#include <opaque_fragment>', cristal ? `#include <opaque_fragment>
       float fr=pow(clamp(1.0-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.0); gl_FragColor.a = G==13 ? 0.16+fr*0.44 : clamp(0.46+fr*0.48,0.0,0.94);` : '#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'veh-v2-' + cristal + dentro;
+  m.customProgramCacheKey = () => 'veh-v3-' + cristal + dentro;
   return m;
 }

@@ -39,15 +39,29 @@ export class World {
     const tono = (m, k) => { m.color.setScalar(k); return m; }; // suelos menos lavados a pleno sol
     const propMat = L({ vertexColors: true, side: THREE.DoubleSide }), nt = this.nt || (this.nt = TX.noiseTex());
     propMat.onBeforeCompile = s => {
-      s.uniforms.uUltra = this.uUltra;
-      s.fragmentShader = 'uniform float uUltra;\n' + s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      s.uniforms.uUltra = this.uUltra; s.uniforms.oN = { value: nt };
+      s.vertexShader = 'varying vec3 vPropW; varying float vPropY;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vPropY = position.y;
+        #ifdef USE_INSTANCING
+          vPropW = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+        #else
+          vPropW = (modelMatrix * vec4(transformed, 1.)).xyz;
+        #endif`);
+      s.fragmentShader = 'uniform float uUltra; uniform sampler2D oN; varying vec3 vPropW; varying float vPropY;\n' + s.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        if(uUltra>0.05){
+          float _pg = texture2D(oN, vPropW.xz * 0.28 + vPropW.y * 0.17).r - 0.72;
+          float _contact = mix(0.70, 1.0, smoothstep(0.0, 0.42, vPropY));
+          diffuseColor.rgb *= _contact * (1.0 + _pg * 0.20);
+        }`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
         if(uUltra>0.05){ vec3 _v=normalize(vViewPosition), _l=directionalLights[0].direction, _h=normalize(_l+_v);
           float _fr=pow(clamp(1.-max(dot(normal,_v),0.),0.,1.),3.5);
           totalEmissiveRadiance += min(directionalLights[0].color * (pow(max(dot(normal,_h),0.),28.) * max(dot(normal,_l),0.) * 0.16 + _fr * 0.045), vec3(2.5)); }
 #endif`);
     };
-    propMat.customProgramCacheKey = () => 'prop-sheen-v2';
+    propMat.customProgramCacheKey = () => 'prop-weather-v3';
     const colMat = L({ vertexColors: true, side: THREE.DoubleSide });
     colMat.onBeforeCompile = s => {
       s.uniforms.oN = { value: nt }; s.uniforms.uUltra = this.uUltra;

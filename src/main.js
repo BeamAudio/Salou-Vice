@@ -84,11 +84,11 @@ const env = createSky(scene, renderer), post = createPost(renderer);
 let charcos = null, farolas = null, radares = null, canis = null;
 const sun = env.sun, sunDir = env.sunDir;
 const initialQ = +(store.get('sv_q2') ?? porDefecto);
-window.SV_TEX = [touch || MINIMO ? 384 : 512, 768, 768, 1024][initialQ] || 768;
+window.SV_TEX = [touch || MINIMO ? 384 : 512, (touch || MODESTA) ? 512 : 768, 768, 1024][initialQ] || 768;
 window.SV_Q = initialQ;
 
 let chatter = null;
-const W = new World(scene, M); W.imp = creaImpostores(renderer, W.veg, W.m.prop);
+const W = new World(scene, M); W.modesta = MODESTA; W.imp = creaImpostores(renderer, W.veg, W.m.prop);
 const hierba = new Hierba(scene, M, W), matas = new HierbaLejos(scene, M, W), detalles = creaDetalles(scene, M, W), puertos = barcos(scene);
 for (const m of [...W.m.car, ...W.m.cabina]) m.envMap = env.env; W.m.boat.envMap = env.env; W.uSun.value = sunDir; W.initTexture = t => renderer.initTexture(t);
 W.ortho = window.SV_ORTHO || (window.SV_TILES ? 'dentro' : null);
@@ -106,18 +106,18 @@ const resol = creaResolucion({ paso0: +(store.get('sv_esc') ?? 0) });
 // cuantos fotogramas se dibujan: siempre uno de cada N refrescos de la pantalla, a intervalos iguales (core/ritmo.js)
 const ritmo = creaRitmo({ limite: store.get('sv_fps') || 'auto', modesta: MODESTA || MINIMO || FLOJO }); resol.objetivo = ritmo.fps;
 let ligero = false; // con la resolucion al minimo se recortan adornos que no recompilan nada
-const PIXELES = touch ? [.38e6, .82e6, 1.45e6, 2.2e6] : MODESTA ? [1.2e6, 1.5e6, 2.3e6, 4e6] : [1.7e6, 2.3e6, 4e6, 9e6];
+const PIXELES = touch ? [.38e6, .82e6, 1.45e6, 2.2e6] : MODESTA ? [.85e6, 1.15e6, 1.75e6, 3.0e6] : [1.7e6, 2.3e6, 4e6, 9e6];
 let medioEsc = 1, lentoT = 0, rapidoT = 0;
 function ponEscala() {
   const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, Math.max(devicePixelRatio, 1.25)) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.78, .96, 1.2][b] : [.88, 1.1, 1.38][b]) : [1, 1.5, 2][b]);
-  const suelo = quality === 0 ? .58 : 0;
+  const suelo = quality === 0 ? .58 : (MODESTA && quality === 1 ? .65 : 0);
   const esc = quality === 1 && !MINIMO ? Math.min(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]), Math.min(devicePixelRatio, 2)) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * Math.max(suelo, resol.escala) * 50) / 50;
   renderer.setPixelRatio(esc);
   ligero = resol.paso >= 3;
-  // en movil/medios sin MSAA HalfFloat (mucho menos ancho de banda); FXAA + nitidez CAS lo compensan
+  // en movil/medios/iGPU sin MSAA HalfFloat (mucho menos ancho de banda); FXAA + nitidez CAS lo compensan
   post.muestras = (touch || quality < 2) ? 0 : ultra ? 4 : (MODESTA ? 0 : 2);
-  post.sharp = esc < dpr * .96 ? Math.min(.42, (1 - esc / Math.max(dpr, 1)) * .95) : 0;
-  post.fino = quality > 1 && resol.paso < 2 && !touch; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && !touch && resol.paso === 0;
+  post.sharp = esc < dpr * .96 ? Math.min(.48, (1 - esc / Math.max(dpr, 1)) * 1.05) : 0;
+  post.fino = quality > 1 && resol.paso < 2 && !touch && !MODESTA; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && !touch && resol.paso === 0;
   resize();
 }
 let fotograma = 0;
@@ -143,16 +143,16 @@ function setQuality(q, manual) {
   sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 130;
   sun.castShadow = q > 0;
   if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 3 ? 12 : q === 2 ? (touch ? 6 : 8) : 4;
+  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 3 ? 12 : q === 2 ? ((touch || MODESTA) ? 6 : 8) : 4;
   W.ensureNormals?.(q > 0);
   if (sim.crowd?.setQuality) sim.crowd.setQuality(q, touch);
   if (W.setTreeShadowMode) W.setTreeShadowMode(q);
-  const caja = ultra ? 72 : q === 2 ? 42 : 34, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, touch ? 1024 : 2048, 2048][b];
+  const caja = ultra ? 72 : q === 2 ? 42 : 34, sc = sun.shadow.camera, lado = ultra && gfx.sombras ? 4096 : [1024, (touch || MODESTA) ? 1024 : 2048, 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .072 : .24; sun.shadow.radius = ultra ? 3.2 : 2.5;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : .75) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = sim.lodK = ultra ? 2.6 : 1;
-  post.ultra = ultra; post.oclusion = gfx.oclusion && !(touch && q === 1); post.rayos = gfx.rayos; post.sol = sunDir;
-  { const an = q === 0 ? 1 : Math.min(q > 1 ? (touch ? 4 : 16) : 4, renderer.capabilities.getMaxAnisotropy());
+  post.ultra = ultra; post.oclusion = gfx.oclusion && !((touch || MODESTA) && q <= 1); post.rayos = gfx.rayos; post.sol = sunDir;
+  { const an = q === 0 ? 1 : Math.min(q > 1 ? (touch ? 4 : 16) : (touch ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
     const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN, ...(sim.crowd?.texs || [])];
     for (const t of texList) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; }
     W.aniso = an;
@@ -206,10 +206,10 @@ toque('bCam', () => cycleCam());
 toque('bMap', () => toggleMap());
 $('mini').addEventListener('click', () => toggleMap());
 toque('bMenu', () => $('menu').classList.toggle('hide'));
-const COLOR_MODES = ['natural', 'cálido', 'Vice'];
-const ponColor = v => { const m = (v | 0) % 3; post.vice = m; $('colorBtn').textContent = 'Color: ' + COLOR_MODES[m]; };
-ponColor(+(store.get('sv_color_v2') ?? 0));
-$('colorBtn').addEventListener('click', () => { const m = (post.vice + 1) % 3; store.set('sv_color_v2', String(m)); ponColor(m); });
+const COLOR_MODES = ['cámara 2000', 'natural', 'cálido', 'Vice'];
+const ponColor = v => { const m = (v | 0) % COLOR_MODES.length; post.vice = m; $('colorBtn').textContent = 'Color: ' + COLOR_MODES[m]; };
+ponColor(+(store.get('sv_color_v3') ?? 0));
+$('colorBtn').addEventListener('click', () => { const m = (post.vice + 1) % COLOR_MODES.length; store.set('sv_color_v3', String(m)); ponColor(m); });
 $('medidorBtn').addEventListener('click', () => { med.alterna(); $('medidorBtn').textContent = 'Medidor: ' + (med.activo ? 'encendido' : 'apagado'); });
 $('bStuck').addEventListener('click', () => { $('menu').classList.add('hide'); if (p.mode !== 'foot' && p.mode !== 'car') return toast('Solo a pie o en coche'); if (juego.dentro || juego.viajando || juego.estrellas) return toast('Ahora no puedes');
   const r = M.nearRoad(p.x, p.z, 15, e => e.cls < 10); if (!r) return toast('No hay calle cerca'); p.x = r.x; p.z = r.z; p.y = W.groundY(r.x, r.z); p.v = p.vx = p.vz = 0; });
@@ -532,6 +532,13 @@ function cameraStep(dt) {
     camPos.y = Math.max(camPos.y, Math.max(0, M.H(camPos.x, camPos.z)) + .5);
     camera.position.copy(camPos); camera.lookAt(tgt.x + fx * 2, tgt.y, tgt.z + fz * 2);
   }
+  if (playing && !window.__foto) {
+    const sp = Math.min(1, Math.abs(p.v) / 24);
+    const vib = p.mode === 'car' ? sp * .010 : p.mode === 'foot' ? .006 : .004;
+    const bx = Math.sin(T * (veh ? 14.3 : 1.15)) * vib;
+    const by = Math.sin(T * (veh ? 19.7 : 0.78) + 1.3) * vib * .8;
+    camera.position.x -= fz * bx; camera.position.z += fx * bx; camera.position.y += by;
+  }
 }
 const med = creaMedidor(renderer, store, () => ({ calidad: quality }));
 const cargaMs = () => 1.5 + quality * .75; // ms por fotograma para construir zonas nuevas: mas calidad, mas trabajo por fotograma
@@ -629,10 +636,10 @@ function quadro(now) {
   alcance(volando, fogFar);
   (tiempo ||= creaTiempo(scene, M)).paso(env, dt, ac, camera);
   scene.fog.density = 1.9 / Math.max(120, fogFar * (1 - .74 * tiempo.lluvia));
-  if (!post.enabled) renderer.toneMappingExposure = .98 + env.night * .08;
+  if (!post.enabled) renderer.toneMappingExposure = .96 + env.night * .08;
   W.imp.luz.value.setScalar((1 - .35 * tiempo.nubes) * Math.max(.14, 1 - env.night * .86));
-  // fuera de ultra, las sombras se recalculan un fotograma si y otro no
-  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 || (fotograma = (fotograma + 1) % (ligero ? 3 : 2)) === 1;
+  // fuera de ultra, las sombras se recalculan un fotograma si y otro no (y cada tres en graficas modestas/bajas)
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = quality === 3 || (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1;
   // sombras centradas delante del jugador, ancladas a texel
   const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 2;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)
@@ -646,7 +653,7 @@ function quadro(now) {
   hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 0);
   cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
   matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores a lo lejos
-  env.follow(camera, T, quality);
+  env.follow(camera, T, quality, MODESTA);
   detalles(camera.position.x, camera.position.z, quality > 0 && p.mode !== 'plane' && camera.position.y - M.H(camera.position.x, camera.position.z) < 25);
   (charcos ||= creaCharcos(M)).paso(p.x, p.z);
   if (playing && juego.patrullas) { sim.radares = radares ||= creaRadares({ scene, M, sim, material: W.m, toast, multa: n => juego.multaRadar(n) }); radares.paso(p, p.mode === 'car' && !juego.dentro); }
@@ -656,7 +663,7 @@ function quadro(now) {
   if (egain) { const on = playing && (p.veh || ride) && p.veh?.type !== 'bici'; egain.gain.value = on ? (p.mode === 'plane' ? .05 : ride ? .015 + p.v * .001 : .025) : 0; if (on) { const t = p.veh?.type, electrico = t === 'patin' || t === 'tramc'; engine.type = electrico ? 'sine' : 'sawtooth'; if (electrico) egain.gain.value = .004 + Math.abs(p.v) * .001; engine.frequency.value = p.mode === 'plane' ? 60 + p.thr * 120 : electrico ? 320 + Math.abs(p.v) * 70 : (esMoto(t) ? 70 : 45) + (Math.abs(p.v) % (esMoto(t) ? 11 : 14)) * (esMoto(t) ? 9 : 6) + Math.abs(p.v) * 1.3; } }
   if (calleS && playing) calleS.update(dt, { p, sim, yaw: camYaw, noche: env.night, dentro: p.mode === 'car' || p.mode === 'plane' || !!ride });
   const tD = med.tiempo();
-  post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6));
+  post.render(scene, camera, env.night, Math.max(0, 1 - Math.abs(env.hour - 18.6) / 2.6), T);
   med.marca('dibujo', tD);
   { const r = playing && p.mode === 'car' && !juego.dentro && p.veh?.type !== 'kart' ? juego.radio : null; if (r !== radioVista) { radioVista = r; botonRadio.classList.toggle('hide', r === null); botonRadio.textContent = '📻 ' + (r || 'Radio') + (touch ? '' : ' · N'); } }
   { const l = playing && p.mode === 'car' && !juego.dentro ? sim.limite : null, t = l ? l + (sim.crucero ? 'on' : '') : '';

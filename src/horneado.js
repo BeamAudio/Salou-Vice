@@ -71,7 +71,7 @@ THREE.ShaderChunk.aomap_fragment += `
       float fb = step(0.,min(fq.x,fq.y))*step(max(fq.x,fq.y),1.)*(1.-smoothstep(.38,.5,max(abs(fq.x-.5),abs(fq.y-.5))));
       if(fb>0.){ vec2 f = texture2D(uFarolas, fq).rg; float encima = _hp.y - (uFarolasB + f.g*63.75);
         float v = f.r*fb*(1.-smoothstep(-.4,2.8,encima))*(.5+.5*max(_hn.y,0.));
-        totalEmissiveRadiance += min(diffuseColor.rgb*vec3(1.0,.78,.48)*v*uFarolasO.w*2.0, vec3(5.));
+        totalEmissiveRadiance += min(diffuseColor.rgb*vec3(1.0,.74,.40)*v*uFarolasO.w*2.35, vec3(5.));
       }
     }
     if(hArea.w>0.){
@@ -81,11 +81,11 @@ THREE.ShaderChunk.aomap_fragment += `
         vec3 h = texture2D(hLuz, hq).rgb;
         float sol = smoothstep(-0.5, 0.5, _hp.y - h.g + 0.3), alto = clamp((_hp.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-_hn.y));
         reflectedLight.directDiffuse *= mix(1.0, sol, hb);
-        vec3 coolShade = mix(vec3(0.93, 0.96, 1.03), vec3(1.0), sol);
-        reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.24 + 0.76 * ao * ao), hb);
+        vec3 coolShade = mix(vec3(0.90, 0.94, 1.02), vec3(1.0), sol);
+        reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.23 + 0.77 * ao * ao), hb);
 #if NUM_DIR_LIGHTS > 0
         float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - _hn.y, 0.0, 1.0);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.88,.72) * (.08 * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/7.0) * hb);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.87,.70) * (.09 * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/7.0) * hb);
 #endif
       }
     }

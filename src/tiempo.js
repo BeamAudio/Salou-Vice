@@ -57,7 +57,7 @@ export function creaTiempo(scene, M) {
       const d = ruido(s / 900 + 3) * 6.283, racha = .75 + .5 * ruido(s * .7);
       CLIMA.uViento.value.set(viento * racha, Math.cos(d), Math.sin(d)); CLIMA.uRel.value = performance.now() / 1000 % 3600; CLIMA.uMojado.value = mojado; CLIMA.uNubes.value = nubes;
       CLIMA.sol = 1 - .82 * paso(.25, .95, nubes); env.sun.intensity *= CLIMA.sol;
-      const luz = 1 - env.night * .85; gris.setRGB(.34, .37, .42).multiplyScalar(luz);
+      const luz = 1 - env.night * .85; gris.setRGB(.30, .33, .38).multiplyScalar(luz);
       env.hemi.color.lerp(gris.clone().multiplyScalar(2.1), nubes * .6); env.hemi.intensity *= 1 - .18 * lluvia;
       scene.fog.color.lerp(gris, nubes * .7);
       t.nubes = nubes; t.lluvia = CLIMA.lluvia = lluvia; uLuz.value = Math.max(.25, luz);

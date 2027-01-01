@@ -535,9 +535,10 @@ export class Sim {
   }
   drawPeople(peers, firstPerson, cam) { // quien queda pegado a la camara no se dibuja: se le veria por dentro
     const C = this.crowd, p = this.p; C.begin(p.x, p.z); const andando = this.andares(); this.radares?.gente(C); this.canis?.gente(C);
+    const heroD = (this.W.modesta && this.W.R <= 2 ? 10 : 15) * (this.lodK || 1);
     for (const c of this.traffic) {
       const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z);
-      const lod = this.bajo ? (d < 40 ? 1 : 2) : d < 15 * (this.lodK || 1) ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2;
+      const lod = this.bajo ? (d < 40 ? 1 : 2) : d < heroD ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2;
       if (c.geoRota && c.mesh.geometry === c.geoRota && d < 90) c.lod = -1;
       else if (c.lod !== lod) { c.lod = lod; c.mesh.geometry = carGeo(c.type, c.color, lod); }
       c.mesh.castShadow = !this.bajo && d < 60;

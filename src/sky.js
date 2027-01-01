@@ -2,16 +2,16 @@
 import * as THREE from 'three';
 import { CLIMA } from './tiempo.js';
 const K = [ // hora, cenit, horizonte, sol, intensidad, cielo, suelo, intensidad, noche
-  [0, '#04091a', '#101d3a', '#8fa8e0', .36, '#283b68', '#523924', .64, 1],
-  [5.5, '#0c1638', '#3c3664', '#96ace0', .4, '#324472', '#64452b', .72, 1],
-  [7, '#3868b8', '#f5b888', '#ffc88c', 2.15, '#c2d4f0', '#967c62', 1.12, .12],
-  [10, '#1e60c4', '#bedbf2', '#fff8ee', 3.45, '#c2dcff', '#a8967c', 1.32, 0],
-  [15.5, '#2464be', '#cedbe6', '#fff2dc', 3.35, '#c8ddf6', '#ac9470', 1.28, 0],
-  [17.4, '#295eb4', '#e8c89e', '#ffd498', 3.05, '#cad6ee', '#a88862', 1.20, 0],
-  [19.05, '#314c94', '#f89e6a', '#ff9e62', 2.85, '#cca89e', '#946a4e', 1.10, .08],
-  [20.1, '#1c2a5e', '#b0646e', '#d68270', .88, '#666c9e', '#7a5844', .90, .68],
-  [21.3, '#050b1c', '#12203e', '#9ab2e6', .38, '#2d406e', '#563e28', .68, 1],
-  [24, '#050b1c', '#12203e', '#9ab2e6', .38, '#2d406e', '#563e28', .68, 1],
+  [0, '#080e1d', '#1b2538', '#9ab0dc', .36, '#30426b', '#5c422c', .68, 1],
+  [5.5, '#121c3a', '#443e5c', '#a2b4de', .42, '#3a4b72', '#6a4c32', .74, 1],
+  [7, '#3c68a6', '#ecc096', '#ffd098', 2.25, '#c4d2e4', '#98826a', 1.14, .12],
+  [10, '#2c63a6', '#cbdbe5', '#fff6e8', 3.40, '#c6d8ec', '#a69680', 1.32, 0],
+  [15.5, '#3065a2', '#d2dce2', '#ffefd4', 3.30, '#cad9e8', '#aa9476', 1.28, 0],
+  [17.4, '#345ea0', '#e4c8a6', '#ffd092', 3.05, '#c8d2e2', '#a68968', 1.20, 0],
+  [19.05, '#364d86', '#f0a272', '#ff9f64', 2.85, '#c4a89e', '#926c52', 1.12, .08],
+  [20.1, '#1c284f', '#9c686e', '#d08672', .90, '#62688f', '#725646', .90, .68],
+  [21.3, '#080e1d', '#1b2538', '#9eb4e0', .38, '#32446c', '#5c432c', .70, 1],
+  [24, '#080e1d', '#1b2538', '#9eb4e0', .38, '#32446c', '#5c432c', .70, 1],
 ].map(k => k.map(v => typeof v === 'string' ? new THREE.Color(v) : v));
 // reloj comun a todos los jugadores: 30 min reales = 1 dia, con la noche mas corta
 export function autoHour() {
@@ -171,6 +171,10 @@ export function createSky(scene, renderer) {
     if (d > -.01 && d < 1.01) { const an = Math.PI * Math.max(0, Math.min(1, d)); sunDir.set(Math.cos(an) * .85, Math.sin(an) * .8 + .12, .3 + Math.sin(an) * .35).normalize(); }
     else sunDir.set(-.35, .75, .45).normalize();
   };
-  out.follow = (camera, T, q = 2) => { if (q > 0 || !hechas || franja > 0 || (++nubeTick & 7) === 0) pintaNubes(); sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * .85 / 4000)); sea.position.set(camera.position.x, 0, camera.position.z); U.t.value = T; };
+  out.follow = (camera, T, q = 2, modesta = false) => {
+    const step = !hechas || franja > 0 ? 1 : q === 0 ? 8 : (modesta && q <= 1 ? 2 : 1);
+    if (step === 1 || (++nubeTick % step) === 0) pintaNubes();
+    sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * .85 / 4000)); sea.position.set(camera.position.x, 0, camera.position.z); U.t.value = T;
+  };
   return out;
 }

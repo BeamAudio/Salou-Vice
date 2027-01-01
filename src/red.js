@@ -49,7 +49,7 @@ export function creaRed(M) {
     for (const q of cerca) {
       semaforo.set(q.n, c); c.nodos.push(q.n);
       for (const e of q.R) {
-        if (nodos.has(e.a) && nodos.has(e.b) && e.len < 30) continue; // tramo interior del cruce: no se para
+        if (rotonda.has(e) || (nodos.has(e.a) && nodos.has(e.b) && e.len < 30)) continue; // rotonda o tramo interior: no se para dentro
         const h = rumbo(e, e.b === q.n ? 1 : -1, true); if (c.eje === undefined) c.eje = h;
         const a = Math.abs(dif(h, c.eje)); c.fase.set(e.i + ':' + q.n, a < Math.PI / 4 || a > 3 * Math.PI / 4 ? 0 : 1);
       }
