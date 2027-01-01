@@ -24,7 +24,20 @@ export function rodilla(cadera, tobillo, delante) {
   return suma(cadera, suma(por(u, MUSLO * cos), por(n, MUSLO * sin)));
 }
 
+// Correr: un ciclo con fase de vuelo, no las reglas de andar (a 6 m/s pedian pasos que la pierna no alcanza).
+// u es la fase del pie (0 = aterriza). Apoyado retrocede justo a la velocidad del cuerpo, asi no resbala.
+// Devuelve cuanto va por delante de la cadera y cuanto levanta.
+export function zancadaCarrera(v, u) {
+  const ciclos = 1.3 + .06 * v, S = Math.min(.62, .34 + .05 * v), D = Math.min(.45, S * ciclos / Math.max(v, .1));
+  const alante = .4 * S, atras = -.6 * S;
+  u = ((u % 1) + 1) % 1;
+  if (u < D) return { s: alante - S * (u / D), alto: 0, apoyo: true, t: u / D, ciclos, D };
+  const t = (u - D) / (1 - D), k = t * t * (3 - 2 * t);
+  return { s: atras + (alante - atras) * k, alto: Math.sin(Math.PI * Math.pow(t, .7)) * Math.min(.46, .1 + .04 * v), apoyo: false, t, ciclos, D };
+}
+
 export function creaAndante() {
+  let corre = 0, fase = 0;
   let pies = null, vSuave = 0, giroSuave = 0, hAntes = 0, inclina = 0, ladeo = 0, pesoS = 0, partes = null, centro = { x: 0, y: 0, z: 0 };
   const cuerpos = {}, brazos = [0, 0], velBrazo = [0, 0], antes = [-.24, -.24], velAnte = [0, 0], apoyo = [1, 1];
   let reloj = Math.random() * 40;
@@ -36,10 +49,20 @@ export function creaAndante() {
       pies = LADOS.map(([, l]) => { const c = casa(l); return { x: c.x, z: c.z, y: suelo(c.x, c.z), t: 1 }; });
       apoyo[0] = apoyo[1] = 1;
     }
+    corre = Math.max(0, Math.min(1, corre + (v > (corre ? 2.9 : 3.2) ? dt : -dt) * 5));
+    const ciclo = corre > 0 ? LADOS.map((_, i) => zancadaCarrera(v, fase + i * .5)) : null;
+    if (ciclo) fase = (fase + dt * ciclo[0].ciclos) % 1; else fase = .3; // al arrancar, el primer pie sale volando
     const zancada = Math.min(1.25, .24 + .27 * v), dura = Math.max(.18, Math.min(.45, zancada / (2 * v + .35)));
     // quien esta mas lejos de donde deberia pide paso primero
     const falta = LADOS.map(([, l], i) => { const c = casa(l); return Math.hypot(pies[i].x - c.x - f.x * v * dura * .5, pies[i].z - c.z - f.z * v * dura * .5); });
-    for (const i of falta[0] >= falta[1] ? [0, 1] : [1, 0]) {
+    // corriendo del todo, los pies van donde dice el ciclo (y quedan apuntados para volver a andar sin saltos)
+    if (corre >= 1) LADOS.forEach(([, l], i) => {
+      const c = casa(l), q = pies[i], g = ciclo[i];
+      if (!(g.apoyo && q.clavado)) { q.x = c.x + f.x * g.s; q.z = c.z + f.z * g.s; q.y = suelo(q.x, q.z); }
+      q.clavado = g.apoyo; q.t = g.apoyo ? 1 : g.t * .999; q.de = { x: q.x, y: q.y, z: q.z }; apoyo[i] = 1;
+    });
+    else for (const p of pies) p.clavado = false;
+    if (corre < 1) for (const i of falta[0] >= falta[1] ? [0, 1] : [1, 0]) {
       const p = pies[i], otro = pies[1 - i];
       const c0 = casa(LADOS[i][1]), atras = (c0.x - p.x) * f.x + (c0.z - p.z) * f.z;
       if (p.t >= 1 && ((otro.t >= 1 && falta[i] > (v > .15 ? zancada * .5 : .14)) || (v > 2.6 && atras > .32))) {
@@ -65,7 +88,7 @@ export function creaAndante() {
     hAntes = h;
     giroSuave += (Math.max(-3.5, Math.min(3.5, dh)) - giroSuave) * Math.min(1, dtC * 5);
     const k = Math.min(1, dtC * 5.5);
-    const metaInc = Math.max(-.025, Math.min(.145, vSuave * .022 + acel * .014));
+    const metaInc = Math.max(-.025, Math.min(.145, vSuave * .022 + acel * .014)) + corre * .13;
     const metaLad = Math.max(-.065, Math.min(.065, -giroSuave * Math.min(vSuave, 4) * .009));
     inclina += (metaInc - inclina) * k;
     ladeo += (metaLad - ladeo) * k;
@@ -80,6 +103,8 @@ export function creaAndante() {
       cadera = Math.min(cadera, pies[i].y + TOBILLO + Math.sqrt(Math.max(.09, alcance * alcance - d * d)));
     }
     cadera = Math.max(minimo, cadera);
+    // corriendo: rodillas algo flexionadas, baja al pisar y sube en el vuelo
+    if (corre > 0) cadera += (base + TOBILLO + alcance - .09 - .035 * Math.cos(4 * Math.PI * (fase - ciclo[0].D / 2)) - cadera) * corre;
 
     reloj += dt;
     const quieto = Math.max(0, 1 - vSuave * 2.5), anda = Math.min(1, vSuave / 1.2);
@@ -89,8 +114,15 @@ export function creaAndante() {
     // absorbe peso al apoyar talon (baja ~2 cm) y se eleva suavemente en medio paso
     const carga = (i => { const u = apoyo[i] / .19; return u < 1 ? Math.sin(Math.PI * u) : 0; });
     const amort = (carga(0) + carga(1)) * .022 * anda;
-    const bote = Math.max(vuelo(0), vuelo(1)) * .018 * anda - amort;
-    const zan = LADOS.map(([, l], i) => { const c = casa(l); return (pies[i].x - c.x) * f.x + (pies[i].z - c.z) * f.z; });
+    const bote = (Math.max(vuelo(0), vuelo(1)) * .018 * anda - amort) * (1 - corre);
+    // donde queda cada tobillo: el de andar, mezclado con el del ciclo de carrera
+    const tobillos = LADOS.map(([, l], i) => {
+      const p = pies[i], A = { x: p.x, y: p.y + TOBILLO, z: p.z };
+      if (corre <= 0) return A;
+      const c = casa(l), g = ciclo[i], fijo = corre >= 1 && g.apoyo, x1 = fijo ? p.x : c.x + f.x * g.s, z1 = fijo ? p.z : c.z + f.z * g.s;
+      return { x: A.x + (x1 - A.x) * corre, y: A.y + (suelo(x1, z1) + TOBILLO + g.alto - A.y) * corre, z: A.z + (z1 - A.z) * corre };
+    });
+    const zan = LADOS.map(([, l], i) => { const c = casa(l); return (tobillos[i].x - c.x) * f.x + (tobillos[i].z - c.z) * f.z; });
     const torsion = Math.max(-.12, Math.min(.12, (zan[0] - zan[1]) * .14));
     const yaw = qy(h);
     const cintura = mulq(qy(h - torsion * .9), mulq(ang('x', inclina * .35), ang('z', -pesoS * .9)));
@@ -106,7 +138,7 @@ export function creaAndante() {
 
     LADOS.forEach(([n, l], i) => {
       const c = casa(l), hombro = sobre(pecho, tronco, [l > 0 ? .23 : -.23, .14, 0]);
-      const H = { x: c.x + lado.x * pesoS, y: cadera + bote, z: c.z + lado.z * pesoS }, A = { x: pies[i].x, y: pies[i].y + TOBILLO, z: pies[i].z }, K = rodilla(H, A, f);
+      const H = { x: c.x + lado.x * pesoS, y: cadera + bote, z: c.z + lado.z * pesoS }, A = tobillos[i], K = rodilla(H, A, f);
       pon('muslo' + n, medio(H, K), mulq(desdeAbajo(unit(resta(K, H))), yaw));
       pon('pierna' + n, medio(K, A), mulq(desdeAbajo(unit(resta(A, K))), yaw));
 
@@ -121,6 +153,7 @@ export function creaAndante() {
         const empuj = Math.max(0, Math.min(1, (atras - .08) * 3.5)) * .16 * anda;
         punta = -rTalon * .20 * anda + empuj;
       }
+      if (corre > 0) { const g = ciclo[i]; punta += ((g.apoyo ? -.1 + .6 * g.t * g.t : .5 * (1 - g.t) - .25 * g.t) - punta) * corre; }
       const qp = mulq(yaw, ang('x', punta));
       pon('pie' + n, suma(A, rota(qp, { x: 0, y: .2, z: 0 })), qp);
 
@@ -128,14 +161,16 @@ export function creaAndante() {
       const metaB = Math.max(-.65, Math.min(.65, zan[i] * .88)) + Math.sin(reloj * 1.7 + i * 2.6) * .022 * quieto;
       velBrazo[i] += ((metaB - brazos[i]) * 78 - velBrazo[i] * 12) * dtC;
       brazos[i] = Math.max(-.85, Math.min(.85, brazos[i] + velBrazo[i] * dtC));
-      const ab = (l > 0 ? .115 : -.115) * (1 + Math.abs(brazos[i]) * .25);
-      const brazo = mulq(tronco, mulq(ang('z', ab), mulq(ang('x', brazos[i]), ang('y', l > 0 ? -.16 : .16)))), codo = sobre(hombro, brazo, [0, -.31, 0]);
+      // corriendo el brazo va a la par de la pierna contraria: el muelle de andar llegaria tarde
+      const giroB = brazos[i] + (.72 * Math.cos(2 * Math.PI * (fase + i * .5)) + .22 - brazos[i]) * corre;
+      const ab = (l > 0 ? .115 : -.115) * (1 + Math.abs(giroB) * .25);
+      const brazo = mulq(tronco, mulq(ang('z', ab), mulq(ang('x', giroB), ang('y', l > 0 ? -.16 : .16)))), codo = sobre(hombro, brazo, [0, -.31, 0]);
       pon('brazo' + n, medio(hombro, codo), brazo);
 
       const metaA = -(.24 + Math.max(0, -brazos[i]) * .54 + Math.max(0, velBrazo[i]) * .045 + Math.min(1.05, Math.max(0, vSuave - 1.8) * .48));
       velAnte[i] += ((metaA - antes[i]) * 110 - velAnte[i] * 14) * dtC;
       antes[i] = Math.max(-1.6, Math.min(-.12, antes[i] + velAnte[i] * dtC));
-      const ante = mulq(brazo, ang('x', antes[i]));
+      const ante = mulq(brazo, ang('x', antes[i] + (-1.5 + .25 * Math.max(0, giroB) - antes[i]) * corre));
       pon('ante' + n, sobre(codo, ante, [0, -.15, 0]), ante);
     });
     centro = pelvis; partes = cuerpos;
