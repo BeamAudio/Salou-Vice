@@ -70,8 +70,8 @@ export function createPost(renderer) {
       if(uMar>0. && z<.99999 && w.y<.34 && w.y>-.9 && dist<260.){ // el mar refleja la costa, los barcos y las rocas que se ven en pantalla
         vec3 a=ver(u+vec2(px.x*2.,0.))-p, e=ver(u+vec2(0.,px.y*2.))-p, cr=cross(a,e); float cl=length(cr); vec3 nw=cl>1e-6?normalize(mat3(mundo)*(cr/cl)):vec3(0.,1.,0.); if(nw.y<.5) nw=vec3(0.,1.,0.);
         vec3 n2=normalize(mat3(vista)*normalize(mix(vec3(0.,1.,0.),nw,.35)+vec3(N(w.xz*2.3)-.5,0.,N(w.zx*2.3+9.)-.5)*.05)), V=normalize(p), R=reflect(V,n2); float fr=.02+.98*pow(clamp(1.-max(dot(-V,n2),0.),0.,1.),5.);
-        if(fr>.03){ float paso=.35+dist*.030, s=paso*(.4+H(u*731.)*.8), ant=0.; bool toca=false; vec2 q=u;
-          for(int i=0;i<22;i++){ vec3 r=p+R*s; if(r.z>-.3) break; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) break; float dz=ver(q).z-r.z; if(dz>0.&&dz<paso*2.5+.6&&texture2D(dt,q).r<.99999){ toca=true; break; } ant=s; s+=paso; paso*=1.24; }
+        if(fr>.03){ float paso=.45+dist*.036, s=paso*(.4+H(u*731.)*.8), ant=0.; bool toca=false; vec2 q=u;
+          for(int i=0;i<14;i++){ vec3 r=p+R*s; if(r.z>-.3) break; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) break; float dz=ver(q).z-r.z; if(dz>0.&&dz<paso*2.6+.6&&texture2D(dt,q).r<.99999){ toca=true; break; } ant=s; s+=paso; paso*=1.34; }
           if(toca){ float lo=ant, hi=s; for(int i=0;i<4;i++){ float m=(lo+hi)*.5; vec3 r=p+R*m; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(ver(q).z>r.z) hi=m; else lo=m; } float bo=smoothstep(0.,.08,min(min(q.x,1.-q.x),min(q.y,1.-q.y))); sal=vec4(safe3(texture2D(t,q).rgb),fr*.82*bo*(1.-smoothstep(180.,260.,dist))); } }
       } else if(uMojado>.02 && z<.99999 && dist<65.){
         vec3 a=ver(u+vec2(px.x,0.))-p, b=p-ver(u-vec2(px.x,0.)), e=ver(u+vec2(0.,px.y))-p, f=p-ver(u-vec2(0.,px.y));

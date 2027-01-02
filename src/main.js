@@ -162,7 +162,7 @@ for (const [k, t] of [['sombras', 'Sombras 4K'], ['oclusion', 'Oclusión ambient
   bt.onclick = () => { gfx[k] = !gfx[k]; ajustes.set('gfx', gfx); pinta(); setQuality(quality); }; $('gfx').append(bt);
 }
 // hasta donde dibuja la camara, ajustado a la niebla para no dibujar lo invisible
-function alcance(volando, fogFar) { const f = volando ? 9000 : fogFar ? Math.max(850, Math.min(6000, Math.round(fogFar * 1.18))) : quality === 0 ? 1200 : quality === 1 ? 2100 : 6000; if (Math.abs(camera.far - f) > 40) { camera.far = f; camera.updateProjectionMatrix(); } }
+function alcance(volando, fogFar) { const lim = volando ? 9000 : quality === 0 ? 1200 : quality === 1 ? 2100 : quality === 2 ? 3400 : 5200; const f = volando ? 9000 : fogFar ? Math.max(850, Math.min(lim, Math.round(fogFar * 1.18))) : lim; if (Math.abs(camera.far - f) > 40) { camera.far = f; camera.updateProjectionMatrix(); } }
 function setQuality(q, manual) {
   if (touch) q = Math.min(q, 2);
   quality = q; window.SV_Q = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { ajustes.set('quality', q); resol.reinicia(); store.set('sv_esc', 0); }
@@ -856,7 +856,7 @@ function quadro(now) {
   if (playing) { const cd = sim._camDir || (sim._camDir = { x: 0, z: 1 }); cd.x = Math.sin(camYaw); cd.z = Math.cos(camYaw); }
   sim.drawPeople(peers, playing && (camMode === 2 || !!ride), camera.position, camera);
   p.armado = p.mode === 'foot' && armas.actual !== 'manos'; p.arma = p.mode === 'foot' ? armas.actual : '';
-  (chatter || (chatter = createChatter(camera, $('chatter'), habla))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: tiempo?.lluvia > .3, playa: !!M.playa(p.x, p.z) });
+  (chatter || (chatter = createChatter(camera, $('chatter'), habla))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: (tiempo?.lluvia || 0) > .3, tormenta: (tiempo?.lluvia || 0) > .6, nubes: tiempo?.nubes || 0, playa: !!M.playa(p.x, p.z), memoria: look => sim.mente?.memoriaDe?.(look) });
   if (playing) { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
   if (p.veh && p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart') p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;
   if (!cine.camara(camera, T)) cameraStep(dt); else fovK = 9; if (window.__foto) { const f = window.__foto; camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); if (camera.fov !== f[6]) { camera.fov = f[6]; camera.updateProjectionMatrix(); } }
@@ -873,7 +873,8 @@ function quadro(now) {
   // las sombras solares solo se recalculan de dia (a medianoche el sol no proyecta nada y ahorra toda una pasada de escena)
   renderer.shadowMap.autoUpdate = false;
   const haySol = sun.castShadow && sun.intensity > .05;
-  renderer.shadowMap.needsUpdate = haySol && (quality === 3 && !MODESTA && resol.paso === 0 || (fotograma = (fotograma + 1) % (ligero || (MODESTA && quality < 2) ? 3 : 2)) === 1);
+  const cadaSombra = ligero || (MODESTA && quality < 2) || (quality <= 2 && Math.abs(p.v || 0) < 1.5) ? 3 : 2;
+  renderer.shadowMap.needsUpdate = haySol && (quality === 3 && !MODESTA && resol.paso === 0 || (fotograma = (fotograma + 1) % cadaSombra) === 1);
   // sombras centradas delante del jugador, ancladas a texel
   const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 2;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)

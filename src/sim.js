@@ -325,7 +325,7 @@ export class Sim {
         const baseV = { x: gx * .2 + Math.sin(c.h) * (c.av || 0) * .5, y: 0, z: gz * .2 + Math.cos(c.h) * (c.av || 0) * .5 };
         if (c.cuerpo) {
           c.muneco = c.cuerpo; c.cuerpo = null; const ci = this.cuerpos_.indexOf(c); if (ci >= 0) this.cuerpos_.splice(ci, 1); c.muneco.cae();
-        } else c.muneco = F.muneco({ x: c.x, z: c.z, h: c.h, vel: baseV, desde: (c.andante?._lig?.m.suelto ? c.andante._lig.m : c.andante) || null });
+        } else c.muneco = F.muneco({ x: c.x, z: c.z, h: c.h, vel: baseV, masa: persona(c.look).masaK, desde: (c.andante?._lig?.m.suelto ? c.andante._lig.m : c.andante) || null });
         if (empujon) {
           c.fueJugador = true;
           c.muneco.golpea('pecho', { x: gx * 7, y: 4, z: gz * 7 }, { fuerte: sprintTackle });
@@ -461,7 +461,7 @@ export class Sim {
     if (L.length >= MAXIMO) { if (!gente.some(c => c.agente && !c.cuerpo && !c.muneco && !c.down && Math.hypot(c.x - p.x, c.z - p.z) < 18)) return; let i = -1, md = 0; L.forEach((c, k) => { const d = Math.hypot(c.x - p.x, c.z - p.z); if (!c.agente && !c.sujeta && d > md) { md = d; i = k; } }); if (i < 0) return; F.quitaMuneco(L[i].cuerpo); L[i].cuerpo = null; L.splice(i, 1); }
     if ((this.nEnc = (this.nEnc || 0) + 1) % 6) return; // uno cada decima: crear cuerpos no da tirones
     let mejor = null, md = 24 * (this.alcanceF || 1); for (const c of gente) if (!c.cuerpo && !c.muneco && !c.down && !c.sit && !c.sinMuneco && c.andante?.cuerpos.pelvis && !c.andante.corre && this.conPaso?.has(c)) { const d = Math.hypot(c.x - p.x, c.z - p.z) - (c.agente ? 15 : 0); if (d < md) { md = d; mejor = c; } }
-    if (mejor && F.libres().munecos > 2) { mejor.cuerpo = F.muneco({ x: mejor.x, z: mejor.z, h: mejor.h, guia: mejor.andante, desde: mejor.andante }); L.push(mejor); }
+    if (mejor && F.libres().munecos > 2) { mejor.cuerpo = F.muneco({ x: mejor.x, z: mejor.z, h: mejor.h, masa: persona(mejor.look).masaK, guia: mejor.andante, desde: mejor.andante }); L.push(mejor); }
   }
   // los peatones mas cercanos andan por reglas (src/fisica/paso.js) con suelo real bajo cada pie y mirada/gestos
   andares() {
@@ -547,7 +547,7 @@ export class Sim {
     // cuantos hay alrededor de ti, sean de quien sean: lo lejano que llevas por otro no cuenta
     const hay = (L, r) => { let n = 0; for (const c of L) if (Math.abs(c.x - p.x) < r && Math.abs(c.z - p.z) < r) n++; return n; };
     for (let k = 0; (first || turno === 0) && k < (first ? 30 : 2) && hay(this.traffic, 380) < maxC; k++) {
-      const enBici = rnd() < (af.biciProb ?? .14), cerca = first ? 20 : 110;
+      const enBici = rnd() < (af.biciProb ?? .20), cerca = first ? 20 : 110;
       const r = enBici && this.spawnOnRoad(p.x, p.z, cerca, 300, e => e.cls === 10 && e.len > 20) || this.spawnOnRoad(p.x, p.z, cerca, 300, e => enBici ? e.cls >= 4 && e.cls < 8 : e.cls < 8); if (!r || !dentroLimite(r.x, r.z, undefined, 25)) continue;
       const dir = r.e.one || rnd() < .5 ? 1 : -1;
       let type = enBici ? 'bici' : (af.vehiculos ? eligePonderado(af.vehiculos, rnd()) : tipoCalle());

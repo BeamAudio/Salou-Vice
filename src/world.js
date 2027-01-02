@@ -33,8 +33,8 @@ const CON_ALCORQUE = new Set(['palm', 'tree', 'ficus', 'platan', 'arbolon', 'pin
 const mediaCopa = (r, o, c, sc, g) => { g.setDrawRange(0, Math.floor(g.attributes.position.count / 6 * .45) * 6); }, copaEntera = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
 export class World {
   constructor(scene, M) {
-    // ¿este punto cae en una calzada por la que circulan coches?
-    M.calzada ||= (x, z, m = 0) => { for (const s of M.roadGrid.get(key(Math.floor(x / 32), Math.floor(z / 32))) || []) { if (s.e.cls > 8) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.e.hw + m) return true; } return false; };
+    // ¿este punto cae en una calzada o carril bici?
+    M.calzada ||= (x, z, m = 0) => { for (const s of M.roadGrid.get(key(Math.floor(x / 32), Math.floor(z / 32))) || []) { if (s.e.cls > 8 && s.e.cls !== 10) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.e.hw + m) return true; } return false; };
     this.scene = scene; this.M = M; this.chunks = new Map(); this.terr = new Map(); this.R = 2; this.trabajos = new Map(); this.plazo = Infinity; this.paso = (r => (x, z) => r(x, z) || aguaParque(x, z) || enKarting(x, z))(pasoRusas()); this.fijas = new Cercas(); this.yaFija = new Set();
     this.uUltra = { value: 0 }; this.lodK = 1;
     this.P = props(); this.veg = vegetation(this.uUltra); this.signCache = new Map();
@@ -196,11 +196,35 @@ export class World {
     for (const A of M.cA.get(key(Math.floor((x - M.X0) / 256), Math.floor((z - M.Z0) / 256))) || []) if ((A.k === 3 || A.k === 11) && dentro(x, z, A.r[0])) return { y: A.k === 11 ? .2 : .05, dx: 0, dz: 1 };
     return null;
   }
-  // ¿hay una pista deportiva en este punto (o a un par de metros)?
+  // ¿hay una pista deportiva en este punto (poligono real + 0.8m de margen)?
   enPista(x, z) {
     const P = this.M.pol;
-    if (!this.cajas) { this.cajas = []; for (let i = 0; i < P.N; i++) if (P.a[i] === 7) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let k = P.off[i]; k < P.off[i + 1]; k++) { a = Math.min(a, P.xy[2 * k]); c = Math.max(c, P.xy[2 * k]); b = Math.min(b, P.xy[2 * k + 1]); d = Math.max(d, P.xy[2 * k + 1]); } this.cajas.push([a - 2, b - 2, c + 2, d + 2]); } }
-    return this.cajas.some(q => x > q[0] && z > q[1] && x < q[2] && z < q[3]);
+    if (!this.cajas) {
+      this.cajas = [];
+      for (let i = 0; i < P.N; i++) if (P.a[i] === 7) {
+        let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+        const pts = [];
+        for (let k = P.off[i]; k < P.off[i + 1]; k++) {
+          const px = P.xy[2 * k], pz = P.xy[2 * k + 1];
+          pts.push([px, pz]);
+          a = Math.min(a, px); c = Math.max(c, px);
+          b = Math.min(b, pz); d = Math.max(d, pz);
+        }
+        this.cajas.push([a - .8, b - .8, c + .8, d + .8, pts]);
+      }
+    }
+    for (const q of this.cajas) {
+      if (x <= q[0] || z <= q[1] || x >= q[2] || z >= q[3]) continue;
+      const pts = q[4];
+      if (dentro(x, z, pts)) return true;
+      for (let i = 0; i < pts.length; i++) {
+        const p0 = pts[i], p1 = pts[(i + 1) % pts.length];
+        const dx = p1[0] - p0[0], dz = p1[1] - p0[1], l2 = dx * dx + dz * dz;
+        const t = l2 > 1e-6 ? Math.max(0, Math.min(1, ((x - p0[0]) * dx + (z - p0[1]) * dz) / l2)) : 0;
+        if ((x - (p0[0] + dx * t)) ** 2 + (z - (p0[1] + dz * t)) ** 2 < .64) return true;
+      }
+    }
+    return false;
   }
   parkW(e) {
     if (e.park !== undefined) return e.park;
@@ -296,7 +320,8 @@ export class World {
     };
     G.obra = new GB([['uv', 2]]); G.bord = new GB([['uv', 2], ['tipo', 1]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
-    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s, tx = 0, tz = 0) => { if (!EN_CALZADA.has(type) && (M.calzada(x, z, -.3) || M.sinVia?.(x, z)) || M.ocupado?.(x, z)) { this.quitados = (this.quitados || 0) + 1; return; }
+    const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s, tx = 0, tz = 0) => {
+      if (!EN_CALZADA.has(type) && (M.calzada(x, z, .22) || M.sinVia?.(x, z)) || M.ocupado?.(x, z) || this.enPista(x, z)) { this.quitados = (this.quitados || 0) + 1; return; }
       if (CON_ALCORQUE.has(type)) { const via = this.pavimento(x, z); if (via) put('alcorque', x, M.H(x, z) + via.y, z, Math.atan2(via.dx, via.dz), .76, 1, .76); } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz, tx, tz]); };
     // ---- calles
     const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
@@ -332,7 +357,7 @@ export class World {
         let x = p.x, z = p.z;
         if (r && r.d < r.e.hw + .8 && (p.t === 4 || p.t === 5 || p.t === 7)) { const nx = -r.dz, nz = r.dx, s = (x - r.x) * nx + (z - r.z) * nz >= 0 ? 1 : -1, d = r.e.hw + 1.1; x = r.x + nx * s * d; z = r.z + nz * s * d; }
         const t = { 4: 'signal', 5: 'busstop', 6: 'bench', 7: farola(M, x, z, r ? r.e.cls : 11), 8: 'fountain', 9: 'art', 12: 'pylon' }[p.t];
-        if (t && M.inBuilding(x, z) < 0) { put(t, x, this.groundY(x, z), z, p.t === 7 ? face - Math.PI / 2 : face); if (p.t !== 6) solids.push([x, z, p.t === 8 ? 2.5 : .25]); }
+        if (t && M.inBuilding(x, z) < 0 && !this.enPista(x, z)) { put(t, x, this.groundY(x, z), z, p.t === 7 ? face - Math.PI / 2 : face); if (p.t !== 6) solids.push([x, z, p.t === 8 ? 2.5 : .25]); }
       }
     }
     // ---- vegetacion real: cada copa vista en la foto aerea, con su radio
@@ -363,7 +388,7 @@ export class World {
     // ---- calles vestidas: arboles, mobiliario y verde donde el mapa no pone nada
     {
       const ya = G.evita.slice(); for (const t in inst) for (const v of inst[t]) ya.push([v[0], v[2], .8]);
-      const sitios = creaSitios(ya), pon = (t, x, z, ry, s) => put(t, x, this.groundY(x, z), z, ry, s), solido = (x, z, r) => solids.push([x, z, r]);
+      const sitios = creaSitios(ya), pon = (t, x, z, ry, s) => put(t, x, this.groundY(x, z), z, ry, s), solido = (x, z, r) => { if (!this.enPista(x, z)) solids.push([x, z, r]); };
       for (const pc of M.cE.get(k) || []) { adornaCalle(M, pc, near, e => this.parkW(e), c => this.sidewalkW(c), sitios, pon, solido); if (this.toca()) yield; }
       for (const A of M.cA.get(k) || []) { adornaZona(M, A, near, sitios, pon, solido, dentro); if (this.toca()) yield; }
     }
@@ -456,7 +481,7 @@ export class World {
     // nada de esto se mueve: no se recalculan sus matrices en cada fotograma
     group.updateMatrixWorld(true); group.traverse(o => { o.matrixAutoUpdate = false; }); group.matrixWorldAutoUpdate = false;
     this.scene.add(group);
-    return { group, lod, parked, solids: solids.filter(([x, z]) => !M.calzada(x, z, -.3) && !M.sinVia?.(x, z) && !M.ocupado?.(x, z)), cercas: G.cercas, cx, cz, roof, lods };
+    return { group, lod, parked, solids: solids.filter(([x, z]) => !M.calzada(x, z, .18) && !M.sinVia?.(x, z) && !M.ocupado?.(x, z)), cercas: G.cercas, cx, cz, roof, lods };
   }
 }
 Object.assign(World.prototype, MATERIALES, CALLES, CARGA);

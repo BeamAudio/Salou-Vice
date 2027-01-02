@@ -112,7 +112,7 @@ export function detalleCalle(W, G, k, near, put, parked, solids) {
       if (near && (A.k === 6 || (urb && (A.k === 4 || A.k === 5) && A.a > 80))) {
         const nf_ = A.k === 6 ? Math.min(140, A.a * 2.2) : Math.min(45, A.a / 16 | 0);
         for (let t = 0; t < nf_; t++) { const x = A.x + (hash(A.x + t * 1.3) - .5) * Math.sqrt(A.a) * 2.2, z = A.z + (hash(A.z + t * 2.9) - .5) * Math.sqrt(A.a) * 2.2; if (dentro(x, z, P) && M.inBuilding(x, z) < 0) put(A.k !== 6 && t % 5 === 0 ? 'bush' : 'flor', x, M.H(x, z) + .04, z, t * .7); }
-        if (A.k !== 6 && A.a > 240) for (let t = 0; t < Math.min(4, A.a / 220 | 0); t++) { const x = A.x + (hash(A.x * 2.1 + t * 5.3) - .5) * Math.sqrt(A.a) * .7, z = A.z + (hash(A.z * 2.7 + t * 3.7) - .5) * Math.sqrt(A.a) * .7; if (dentro(x, z, P) && M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, null, 1.5)) { put(t % 2 ? 'bin' : 'bench', x, M.H(x, z) + .05, z, hash(x + z) * 6.28); solids.push([x, z, .35]); } }
+        if (A.k !== 6 && A.a > 240) for (let t = 0; t < Math.min(4, A.a / 220 | 0); t++) { const x = A.x + (hash(A.x * 2.1 + t * 5.3) - .5) * Math.sqrt(A.a) * .7, z = A.z + (hash(A.z * 2.7 + t * 3.7) - .5) * Math.sqrt(A.a) * .7; if (dentro(x, z, P) && M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, null, 1.5) && !W.enPista?.(x, z)) { put(t % 2 ? 'bin' : 'bench', x, M.H(x, z) + .05, z, hash(x + z) * 6.28); solids.push([x, z, .35]); } }
       }
       continue;
     }

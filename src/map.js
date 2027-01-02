@@ -180,6 +180,21 @@ export function loadMap(b64, X = {}) {
     }
     return false;
   };
+  // devuelve vector para salir del carril bici (cls 10) si el punto cae dentro
+  M.enCarrilBici = (x, z, margin = .3) => {
+    const l = rg.get(key(Math.floor(x / 32), Math.floor(z / 32))); if (!l) return null;
+    for (const s of l) {
+      const e = s.e; if (e.cls !== 10) continue;
+      const dx = s.bx - s.ax, dz = s.bz - s.az, l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / l2));
+      const ox = x - (s.ax + dx * t), oz = z - (s.az + dz * t), d = Math.hypot(ox, oz), lim = e.hw + margin;
+      if (d < lim) {
+        const len = Math.sqrt(l2), nx = -dz / len, nz = dx / len, sg = (ox * nx + oz * nz) >= 0 ? 1 : -1;
+        return { x: nx * sg, z: nz * sg, falta: lim - d };
+      }
+    }
+    return null;
+  };
   M.roadGrid = rg;
 
   // ---- edificios

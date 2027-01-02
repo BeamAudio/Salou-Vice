@@ -14,7 +14,7 @@ export function recta(M, destino) {
 // vecinos para un coche: por el tramo, en su sentido; coste = longitud en metros (con "trafico", las calles pequenas
 // cuestan mas: se cruza la ciudad por las avenidas, no por los callejones)
 export function vecinosCoche(M, { desde = null, salida = null, trafico = false, bici = false } = {}) {
-  const peso = e => bici ? (e.cls === 10 ? 1 : e.cls <= 4 ? 2 : 1.4) : !trafico ? 1 : e.cls <= 4 ? 1 : e.cls <= 6 ? 1.35 : e.cls === 7 ? 2.2 : 3.5;
+  const peso = e => bici ? (e.cls === 10 ? .5 : e.cls <= 4 ? 3.2 : 2.1) : !trafico ? 1 : e.cls <= 4 ? 1 : e.cls <= 6 ? 1.35 : e.cls === 7 ? 2.2 : 3.5;
   return n => {
     const out = [];
     for (const e of M.nodes.get(n) || []) {

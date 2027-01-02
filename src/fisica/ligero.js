@@ -5,10 +5,10 @@
 import { rota, mulq, conj, qy, suma, resta, por, largo, cruz } from './mat.js';
 
 const N = ['cad', 'cue', 'cab', 'hoI', 'hoD', 'coI', 'coD', 'maI', 'maD', 'caI', 'caD', 'roI', 'roD', 'toI', 'toD'], I = Object.fromEntries(N.map((n, i) => [n, i]));
-const MASA = [11, 14, 5, 4, 4, 2, 2, 1.4, 1.4, 6, 6, 5, 5, 3, 3];
+const MASA = [10.5, 16, 5.8, 3.8, 3.8, 2.0, 2.0, 1.3, 1.3, 6.5, 6.5, 4.8, 4.8, 2.8, 2.8];
 // musculo de cada punto: [rapidez rad/s, amortiguamiento, aceleracion maxima]
 const M = [[22, 1, 90], [17, .8, 75], [15, .7, 80], [17, .75, 90], [17, .75, 90], [14, .55, 110], [14, .55, 110], [13, .5, 130], [13, .5, 130], [22, 1, 90], [22, 1, 90], [24, .9, 220], [24, .9, 220], [30, .95, 320], [30, .95, 320]];
-const HUESOS = [['cad', 'cue'], ['cue', 'cab'], ['cue', 'hoI'], ['cue', 'hoD'], ['hoI', 'hoD'], ['hoI', 'coI'], ['hoD', 'coD'], ['coI', 'maI'], ['coD', 'maD'], ['cad', 'caI'], ['cad', 'caD'], ['caI', 'caD'], ['caI', 'roI'], ['caD', 'roD'], ['roI', 'toI'], ['roD', 'toD'], ['cad', 'hoI'], ['cad', 'hoD'], ['cue', 'caI'], ['cue', 'caD'], ['hoI', 'caI'], ['hoD', 'caD']].map(([a, b]) => [I[a], I[b]]);
+const HUESOS = [['cad', 'cue'], ['cue', 'cab'], ['cue', 'hoI'], ['cue', 'hoD'], ['hoI', 'hoD'], ['hoI', 'coI'], ['hoD', 'coD'], ['coI', 'maI'], ['coD', 'maD'], ['cad', 'caI'], ['cad', 'caD'], ['caI', 'caD'], ['caI', 'roI'], ['caD', 'roD'], ['roI', 'toI'], ['roD', 'toD'], ['cad', 'hoI'], ['cad', 'hoD'], ['cue', 'caI'], ['cue', 'caD'], ['hoI', 'caI'], ['hoD', 'caD'], ['hoI', 'caD'], ['hoD', 'caI']].map(([a, b]) => [I[a], I[b]]);
 const RADIO = [.12, .1, .1, .07, .07, .05, .05, .05, .05, .1, .1, .07, .07, .06, .06];
 const unit = v => { const l = largo(v) || 1; return { x: v.x / l, y: v.y / l, z: v.z / l }; };
 const baja = d => { const w = 1 - d.y, l = Math.hypot(d.z, d.x, w); return l < 1e-6 ? { x: 1, y: 0, z: 0, w: 0 } : { x: -d.z / l, y: 0, z: d.x / l, w: w / l }; };
@@ -30,33 +30,59 @@ export function creaLigero() {
   // acota las longitudes medidas al rango anatomico real para no congelar extremidades estiradas o sentadas
   const RANGO_H = [[.42, .56], [.16, .26], [.20, .30], [.20, .30], [.38, .54], [.27, .35], [.27, .35], [.25, .34], [.25, .34], [.08, .16], [.08, .16], [.16, .28], [.37, .46], [.37, .46], [.36, .45], [.36, .45]];
   const mide = () => { for (let k = 0; k < HUESOS.length; k++) { const [a, b] = HUESOS[k], raw = Math.hypot(T[3 * a] - T[3 * b], T[3 * a + 1] - T[3 * b + 1], T[3 * a + 2] - T[3 * b + 2]); const r = RANGO_H[k]; L[k] = r ? Math.max(r[0], Math.min(r[1], raw)) : raw; } medido = true; };
+  // evita que codos y rodillas se doblen en sentido contrario respecto al frente del cuerpo
+  const corrigeBisagra = (ia, ib, ic, fx, fy, fz, dir) => {
+    const ux = X[3 * ib] - X[3 * ia], uy = X[3 * ib + 1] - X[3 * ia + 1], uz = X[3 * ib + 2] - X[3 * ia + 2];
+    const vx = X[3 * ic] - X[3 * ib], vy = X[3 * ic + 1] - X[3 * ib + 1], vz = X[3 * ic + 2] - X[3 * ib + 2];
+    const lu = Math.hypot(ux, uy, uz) || 1, lv = Math.hypot(vx, vy, vz) || 1;
+    // componente del segmento distal proyectada sobre el plano del frente del segmento proximal
+    const d1 = (ux * fx + uy * fy + uz * fz) / lu;
+    const d2 = (vx * fx + vy * fy + vz * fz) / lv;
+    const bad = (d2 - d1) * dir;
+    if (bad < -.16) {
+      const k = Math.min(.22, -(bad + .16) * .45) * lv * dir;
+      X[3 * ic] += fx * k; X[3 * ic + 1] += fy * k; X[3 * ic + 2] += fz * k;
+    }
+  };
   function integra(h, acel, suelo) {
     const k = tono * tono;
     for (let i = 0; i < 15; i++) {
       const [w0, z, am] = M[i], w = w0 * Math.sqrt(k), den = 1 + 2 * z * w * h + w * w * h * h; let ax = 0, ay = 0, az = 0;
-      if (k > .004 && (!suelto || tCaido < .35)) { ax = (w * w * (T[3 * i] - X[3 * i] - V[3 * i] * h) + 2 * z * w * (TV[3 * i] - V[3 * i])) / den; ay = (w * w * (T[3 * i + 1] - X[3 * i + 1] - V[3 * i + 1] * h) + 2 * z * w * (TV[3 * i + 1] - V[3 * i + 1])) / den; az = (w * w * (T[3 * i + 2] - X[3 * i + 2] - V[3 * i + 2] * h) + 2 * z * w * (TV[3 * i + 2] - V[3 * i + 2])) / den; const l = Math.hypot(ax, ay, az), t = am * Math.max(.05, k); if (l > t) { ax *= t / l; ay *= t / l; az *= t / l; } }
+      if (k > .004 && (!suelto || tCaido < .32)) { ax = (w * w * (T[3 * i] - X[3 * i] - V[3 * i] * h) + 2 * z * w * (TV[3 * i] - V[3 * i])) / den; ay = (w * w * (T[3 * i + 1] - X[3 * i + 1] - V[3 * i + 1] * h) + 2 * z * w * (TV[3 * i + 1] - V[3 * i + 1])) / den; az = (w * w * (T[3 * i + 2] - X[3 * i + 2] - V[3 * i + 2] * h) + 2 * z * w * (TV[3 * i + 2] - V[3 * i + 2])) / den; const l = Math.hypot(ax, ay, az), t = am * Math.max(.05, k); if (l > t) { ax *= t / l; ay *= t / l; az *= t / l; } }
       const pesa = suelto ? 9.81 * (1 - Math.min(1, k * 1.4)) : 0, tira = suelto ? 0 : i < 3 ? (i ? .75 : .12) : i < 9 ? .9 : .1; // el tronco y los brazos acusan el tiron; la cadera va en el asiento o sobre los pies
       V[3 * i] += (ax - acel.x * tira) * h; V[3 * i + 1] += (ay - acel.y * tira - pesa) * h; V[3 * i + 2] += (az - acel.z * tira) * h;
     }
     const O = integra.o ||= new Float64Array(45); O.set(X); for (let j = 0; j < 45; j++) X[j] += V[j] * h;
-    for (let v = 0; v < (suelto ? 6 : 3); v++) {
+    for (let v = 0; v < (suelto ? 7 : 3); v++) {
       for (let q = 0; q < HUESOS.length; q++) { const [a, b] = HUESOS[q], dx = X[3 * b] - X[3 * a], dy = X[3 * b + 1] - X[3 * a + 1], dz = X[3 * b + 2] - X[3 * a + 2], d = Math.hypot(dx, dy, dz) || 1e-6, wa = 1 / MASA[a], wb = 1 / MASA[b], f = (d - L[q]) / d / (wa + wb) * (q > 15 ? .55 : 1); X[3 * a] += dx * f * wa; X[3 * a + 1] += dy * f * wa; X[3 * a + 2] += dz * f * wa; X[3 * b] -= dx * f * wb; X[3 * b + 1] -= dy * f * wb; X[3 * b + 2] -= dz * f * wb; }
       if (suelto) {
-        // evita que rodillas y tobillos se crucen entre si al caer
-        for (const [a, b, minD] of [[11, 12, .16], [13, 14, .14]]) {
-          const dx = X[3 * b] - X[3 * a], dy = X[3 * b + 1] - X[3 * a + 1], dz = X[3 * b + 2] - X[3 * a + 2], d = Math.hypot(dx, dy, dz);
-          if (d < minD && d > 1e-4) { const f = (minD - d) * .4 / d; X[3 * a] -= dx * f; X[3 * a + 1] -= dy * f; X[3 * a + 2] -= dz * f; X[3 * b] += dx * f; X[3 * b + 1] += dy * f; X[3 * b + 2] += dz * f; }
+        // limites anatomicos en rodillas (doblan atras) y codos (doblan delante) + separacion brazo/torso y piernas
+        const sx = X[9] - X[12], sy = X[10] - X[13], sz = X[11] - X[14];
+        const ux = X[3] - X[0], uy = X[4] - X[1], uz = X[5] - X[2];
+        let fx = sy * uz - sz * uy, fy = sz * ux - sx * uz, fz = sx * uy - sy * ux;
+        const fl = Math.hypot(fx, fy, fz);
+        if (fl > 1e-4) {
+          fx /= fl; fy /= fl; fz /= fl;
+          corrigeBisagra(9, 11, 13, fx, fy, fz, -1); // rodilla izquierda
+          corrigeBisagra(10, 12, 14, fx, fy, fz, -1); // rodilla derecha
+          corrigeBisagra(3, 5, 7, fx, fy, fz, 1);     // codo izquierdo
+          corrigeBisagra(4, 6, 8, fx, fy, fz, 1);     // codo derecho
         }
-        for (let i = 0; i < 15; i++) { const y = sueloEn(i, suelo) + RADIO[i]; if (X[3 * i + 1] < y) { const pen = y - X[3 * i + 1]; X[3 * i + 1] = y; const frS = pen > .015 ? .62 : .46; X[3 * i] += (O[3 * i] - X[3 * i]) * frS; X[3 * i + 2] += (O[3 * i + 2] - X[3 * i + 2]) * frS; } }
+        for (const [a, b, minD] of [[11, 12, .16], [13, 14, .14], [5, 1, .19], [6, 1, .19], [7, 0, .16], [8, 0, .16]]) {
+          const dx = X[3 * b] - X[3 * a], dy = X[3 * b + 1] - X[3 * a + 1], dz = X[3 * b + 2] - X[3 * a + 2], d = Math.hypot(dx, dy, dz);
+          if (d < minD && d > 1e-4) { const f = (minD - d) * .42 / d; X[3 * a] -= dx * f; X[3 * a + 1] -= dy * f; X[3 * a + 2] -= dz * f; X[3 * b] += dx * f; X[3 * b + 1] += dy * f; X[3 * b + 2] += dz * f; }
+        }
+        for (let i = 0; i < 15; i++) { const y = sueloEn(i, suelo) + RADIO[i]; if (X[3 * i + 1] < y) { const pen = y - X[3 * i + 1]; X[3 * i + 1] = y; const frS = pen > .015 ? .66 : .48; X[3 * i] += (O[3 * i] - X[3 * i]) * frS; X[3 * i + 2] += (O[3 * i + 2] - X[3 * i + 2]) * frS; } }
       }
     }
-    const fr = suelto ? Math.exp(-h * (tCaido > 1.4 ? 2.6 : 1.15)) : Math.exp(-h * .5); for (let j = 0; j < 45; j++) V[j] = (X[j] - O[j]) / h * fr;
+    const fr = suelto ? Math.exp(-h * (tCaido < .6 ? .45 : tCaido > 1.4 ? 2.8 : 1.15)) : Math.exp(-h * .5); for (let j = 0; j < 45; j++) V[j] = (X[j] - O[j]) / h * fr;
   }
   const sueloEn = (i, suelo) => (suelo ? suelo(raiz.x + X[3 * i], raiz.z + X[3 * i + 2]) : sueloY) - raiz.y;
   const de = i => ({ x: raiz.x + X[3 * i], y: raiz.y + X[3 * i + 1], z: raiz.z + X[3 * i + 2] });
   function viste() {
     const H = N.map((_, i) => de(i)), yaw = qy(yawC), sale = (n, p, q) => { const c = cuerpos[n]; c.p = p; c.q = q; }, up = resta(H[1], H[0]);
-    const tr = marco(resta(H[3], H[4]), up); sale('pelvis', H[0], marco(resta(H[9], H[10]), up)); sale('pecho', suma(H[1], d3(tr, 0, -.16, 0)), tr); sale('cabeza', H[2], suelto ? marco(resta(H[3], H[4]), resta(H[2], H[1])) : mulq(tr, cabRel));
+    const tr = marco(resta(H[3], H[4]), up); sale('pelvis', H[0], marco(resta(H[9], H[10]), up)); sale('pecho', suma(H[1], d3(tr, 0, -.16, 0)), tr);
+    const cabUp = resta(H[2], H[1]); sale('cabeza', H[2], suelto && largo(cabUp) > .08 ? marco(resta(H[3], H[4]), cabUp) : mulq(tr, cabRel));
     for (const [s, d] of [['I', 0], ['D', 1]]) { const hu = (n, a, b) => { const u = unit(resta(H[b], H[a])), q = mulq(baja(u), yaw); sale(n + s, por(suma(H[a], H[b]), .5), q); return q; }; hu('brazo', 3 + d, 5 + d); hu('ante', 5 + d, 7 + d); hu('muslo', 9 + d, 11 + d); const g = hu('pierna', 11 + d, 13 + d), qf = mulq(g, pieRel[s]); sale('pie' + s, suma(H[13 + d], rota(qf, { x: 0, y: .2, z: 0 })), qf); }
     return cuerpos;
   }

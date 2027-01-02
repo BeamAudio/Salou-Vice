@@ -23,19 +23,57 @@ const GUSTO = { deportista: ['sport', 'sport', 'clara'], turista: ['viva', 'clar
 const PELO = ['#2b1d14', '#4f3422', '#6e4a2c', '#9a6b3c', '#1a1614', '#c79a5b'], CANA = ['#b9b6b0', '#d8d6d1', '#8f8c87'], TINTE = ['#c2367a', '#3f7bd6', '#37b28a', '#8a4fd1', '#e5533d'];
 const MANIAS = ['movil', 'canta', 'mira', 'estira', 'reloj', null, null, null];
 
+const NOMBRES_F = ['Marta', 'Laia', 'Lucía', 'Paula', 'Núria', 'Carla', 'Sofía', 'Elena', 'Anna', 'Irene', 'Emma', 'Claire', 'Hannah', 'Julia'];
+const NOMBRES_M = ['Jordi', 'Marc', 'Pol', 'Sergi', 'Pablo', 'David', 'Carlos', 'Oriol', 'Adrià', 'Lucas', 'Tom', 'Daniel', 'Nico', 'Hugo'];
+const NOMBRES_EN_F = ['Emma', 'Sophie', 'Chloe', 'Hannah', 'Lucy', 'Grace'];
+const NOMBRES_EN_M = ['Tom', 'Liam', 'Jack', 'Oliver', 'Ben', 'Sam'];
+const NOMBRES_FR_F = ['Claire', 'Léa', 'Camille', 'Chloé', 'Manon', 'Inès'];
+const NOMBRES_FR_M = ['Lucas', 'Hugo', 'Théo', 'Louis', 'Léo', 'Jules'];
+const NOMBRES_DE_F = ['Hannah', 'Lena', 'Mia', 'Laura', 'Anna', 'Marie'];
+const NOMBRES_DE_M = ['Lukas', 'Jonas', 'Felix', 'Leon', 'Tim', 'Max'];
+
 export const rolDe = look => { const r = fijo(look, 9); return r < .11 ? 'deportista' : r < .36 ? 'turista' : r < .58 ? 'trabajador' : r < .72 ? 'nocturno' : 'residente'; };
 export const caracter = look => ({ valor: fijo(look, 1), curioso: fijo(look, 2), civico: fijo(look, 3), sociable: fijo(look, 4), paciencia: fijo(look, 5) });
+// idioma estable por persona: locales en español/catalan; turistas con proporcion realista sin saltar de idioma
+export function idiomaDe(look, rol = rolDe(look)) {
+  const r = fijo(look, 41);
+  if (rol === 'turista') return r < .50 ? 'es' : r < .70 ? 'en' : r < .82 ? 'fr' : r < .92 ? 'de' : 'ca';
+  return r < .76 ? 'es' : 'ca';
+}
+export function arquetipoDe(t, rol = 'residente') {
+  if (t.sociable < .24 && t.paciencia < .45) return 'malhumorado';
+  if (t.valor < .30 && t.sociable < .45) return 'timido';
+  if (t.valor > .72 && t.civico > .50) return 'valiente';
+  if (t.curioso > .72 && t.sociable > .48) return 'cotilla';
+  if (t.civico > .72) return 'civico';
+  if (t.paciencia < .28) return 'prisas';
+  if (rol === 'nocturno' && t.sociable > .50) return 'fiestero';
+  if (t.sociable > .66) return 'amable';
+  return 'tranquilo';
+}
+export function nombreDe(look, fem = null, idioma = idiomaDe(look)) {
+  const esMujer = fem === null ? fijo(look, 43) < .5 : !!fem;
+  const pick = L => L[(fijo(look, 47) * L.length) | 0];
+  if (idioma === 'en') return pick(esMujer ? NOMBRES_EN_F : NOMBRES_EN_M);
+  if (idioma === 'fr') return pick(esMujer ? NOMBRES_FR_F : NOMBRES_FR_M);
+  if (idioma === 'de') return pick(esMujer ? NOMBRES_DE_F : NOMBRES_DE_M);
+  return pick(esMujer ? NOMBRES_F : NOMBRES_M);
+}
 const memoria = new Map();
 export function persona(look) {
   let P = memoria.get(look); if (P) return P;
   const t = caracter(look), rol = rolDe(look), e = fijo(look, 21), mayor = rol !== 'deportista' && rol !== 'nocturno' && e > .8, prisa = 1 - t.paciencia;
+  const idioma = idiomaDe(look, rol), arquetipo = arquetipoDe(t, rol);
   // el andar sale del caracter: se puntua cada manera y se queda la que mas le pega
   const N = { energico: prisa * .9 + (rol === 'trabajador' ? .3 : 0), cansino: t.paciencia * .55 + (1 - t.sociable) * .35, chulo: t.valor * .75 + (1 - t.civico) * .45 + (rol === 'nocturno' ? .25 : 0) - .15, timido: (1 - t.valor) * .6 + (1 - t.sociable) * .5, elegante: t.sociable * .6 + t.civico * .4 + (rol === 'nocturno' ? .15 : 0) - .1, deportista: rol === 'deportista' ? 2 : 0, normal: .62, mayor: mayor ? 2 : 0 };
   let andar = 'normal', nota = -1; for (const k in N) { const v = N[k] + fijo(look, 30 + k.length + k.charCodeAt(0)) * .5; if (v > nota) { nota = v; andar = k; } }
   const B = ANDARES[andar], A = {}; for (const k in B) A[k] = B[k] * (1 + (fijo(look, 50 + k.length * 3 + k.charCodeAt(1)) - .5) * .28); // nadie anda igual que otro del mismo estilo
   const g = GUSTO[rol], pal = ROPA[fijo(look, 22) < .12 + t.sociable * .2 ? 'viva' : g[fijo(look, 23) * g.length | 0]], r = k => fijo(look, k);
   const tinte = rol === 'nocturno' && r(25) < .16 || t.valor > .85 && r(25) < .1;
-  P = { t, rol, mayor, andar, A, ropa: pal[r(24) * pal.length | 0], talla: va(.93, 1.07, r(3)) * (mayor ? .97 : 1), pelo: tinte ? TINTE[r(26) * TINTE.length | 0] : mayor ? CANA[r(26) * CANA.length | 0] : PELO[r(26) * PELO.length | 0], peinado: tinte ? (r(27) < .5 ? 'mohicano' : 'degradado') : null,
+  const complexion = va(.93, 1.08, r(59)) * (rol === 'deportista' ? .98 : 1);
+  const talla = va(.93, 1.07, r(3)) * (mayor ? .97 : 1);
+  const masaK = Math.max(.78, Math.min(1.28, talla * complexion * complexion));
+  P = { t, rol, idioma, arquetipo, mayor, andar, A, ropa: pal[r(24) * pal.length | 0], talla, complexion, masaK, pelo: tinte ? TINTE[r(26) * TINTE.length | 0] : mayor ? CANA[r(26) * CANA.length | 0] : PELO[r(26) * PELO.length | 0], peinado: tinte ? (r(27) < .5 ? 'mohicano' : 'degradado') : null,
     gorra: r(4) < ({ deportista: .6, turista: .5, trabajador: .18, nocturno: .25, residente: .2 })[rol], bolso: r(7) < ({ deportista: .12, turista: .6, trabajador: .35, nocturno: .2, residente: .28 })[rol], mania: MANIAS[r(28) * MANIAS.length | 0] };
   if (memoria.size > 6000) memoria.clear(); memoria.set(look, P); return P;
 }

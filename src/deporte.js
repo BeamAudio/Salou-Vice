@@ -11,9 +11,12 @@ const rnd = () => azar.flujo('deporte')();
 function medidas(pts) {
   const P = pts.map(p => Array.isArray(p) ? p : [p.x, p.y]); let L = 0, a = 0;
   for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > L) { L = l; a = Math.atan2(q[1] - p[1], q[0] - p[0]); } }
-  const ca = Math.cos(a), sa = Math.sin(a), U = P.map(p => p[0] * ca + p[1] * sa), V = P.map(p => p[1] * ca - p[0] * sa), u0 = Math.min(...U), u1 = Math.max(...U), v0 = Math.min(...V), v1 = Math.max(...V), l = u1 - u0, w = v1 - v0, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
-  const tipo = l > 45 ? 'futbol' : l < 22.5 && w < 12 ? null : w < 13.5 || (l > 30 && w > 14.5 && w < 21) ? null : 'basket';
-  return { tipo, x: cu * ca - cv * sa, z: cu * sa + cv * ca, ux: ca, uz: sa, l, w };
+  const ca = Math.cos(a), sa = Math.sin(a), U = P.map(p => p[0] * ca + p[1] * sa), V = P.map(p => p[1] * ca - p[0] * sa), u0 = Math.min(...U), u1 = Math.max(...U), v0 = Math.min(...V), v1 = Math.max(...V);
+  let l = u1 - u0, w = v1 - v0, ux = ca, uz = sa;
+  if (w > l) { [l, w] = [w, l]; ux = -sa; uz = ca; }
+  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  const tipo = l >= 40 ? 'futbol' : (l >= 14 && w >= 7) ? 'basket' : null;
+  return { tipo, x: cu * ca - cv * sa, z: cu * sa + cv * ca, ux, uz, l, w };
 }
 
 export function creaDeporte(scene, M, sim) {
@@ -115,8 +118,8 @@ export function creaDeporte(scene, M, sim) {
     paso(dt, p) {
       if ((revisa -= dt) < 0) {
         revisa = 2; pistas || (pistas = todas());
-        const h = sim.hora ?? 13, hora = h >= 10 && h < 22;
-        const vivas = [...(pistas || []), ...this.extra].filter(q => hora && (q.tipo !== 'voley' || h < 20) && Math.hypot(q.x - p.x, q.z - p.z) < 130).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, 3);
+        const h = sim.hora ?? 13, hora = h >= 8.5 && h < 23;
+        const vivas = [...(pistas || []), ...this.extra].filter(q => hora && (q.tipo !== 'voley' || h < 20.5) && Math.hypot(q.x - p.x, q.z - p.z) < 185).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, 4);
         for (const q of vivas) if (!juegos.has(q)) juegos.set(q, monta(q));
         for (const [q, G] of juegos) if (!vivas.includes(q)) { scene.remove(G.balon); juegos.delete(q); }
       }

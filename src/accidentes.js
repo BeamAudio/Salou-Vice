@@ -23,15 +23,16 @@ export function creaAccidentes(sim) {
     else q.gone = 6;
   }
   function accidente(a, b, rel, n) {
-    const F = sim.fis, t = sim.reloj || 0; for (const c of [a, b]) { c.chocado = t + 90; c.averiado = Math.max(c.averiado || 0, 70); }
+    const F = sim.fis, t = sim.reloj || 0; for (const c of [a, b]) { c.chocado = t + 90; c.averiado = Math.max(c.averiado || 0, 70); c.enAccidente = true; }
     if (F) for (const c of [a, b]) if (!c.fis && F.libres().coches > 1 && F.admite(c.type)) { c.fis = F.coche(c.type, c.x, c.z, c.h, c.v); c.vAntes = null; (sim.cuerpos ||= []).push(c); }
     const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
     const f = Math.min(.75, .14 + rel / 20); sim.golpeCoche?.(a, f, n[0], n[1]); sim.golpeCoche?.(b, f, -n[0], -n[1]);
     a.v *= .12; b.v *= .12;
     sim.mente?.pasa?.('choque', mx, mz, false);
+    sim.llamaPolicia?.(mx, mz); // la policia acude siempre a ordenar el trafico y tomar parte
     if (f > .42) sim.servicios?.llama?.('ambulancia', a, mx, mz);
     if (a.dano >= .95 || b.dano >= .95) sim.servicios?.llama?.('bomberos', a.dano >= .95 ? a : b, mx, mz);
-    partes.push({ coches: [a, b], t: 0, fase: 0, gente: [], dura: 15 + rnd() * 14, pelea: rnd() < .24 });
+    partes.push({ coches: [a, b], x: mx, z: mz, t: 0, fase: 0, gente: [], dura: 18 + rnd() * 14, pelea: rnd() < .24 });
   }
   function baja(c) { const s = Math.cos(c.h), k = -Math.sin(c.h), [w] = medio(c.type), q = { x: c.x + s * (w + .55), z: c.z + k * (w + .55), h: c.h + 1.57, look: c.look, phase: 0, v: 1.3, gone: 0, ped: false, disputa: {} }; c.vacio = true; sim.piezas?.abre?.(c, .75); sim.peds.push(q); return q; }
   const puerta = c => { const [w] = medio(c.type); return [c.x + Math.cos(c.h) * (w + .55), c.z - Math.sin(c.h) * (w + .55)]; };
@@ -53,17 +54,31 @@ export function creaAccidentes(sim) {
     let quedan = 0; P.gente.forEach((q, i) => { if (!q || !sim.peds.includes(q) || q.susto > 0) return; if (q.down || q.muneco) { quedan++; return; } const c = P.coches[i], [x, z] = puerta(c), [ax, az] = rodea(q, x, z, P.coches); q.gesto = 0; if (Math.hypot(q.x - x, q.z - z) > .2) { camina(q, ax, az, 1.5, dt); quedan++; } else { const k = sim.peds.indexOf(q); if (q.cuerpo) { sim.fis?.quitaMuneco(q.cuerpo); sim.cuerpos_ = sim.cuerpos_.filter(o => o !== q); } sim.peds.splice(k, 1); P.gente[i] = null; sim.piezas?.cierra?.(c); arranca(c); } });
     if (!quedan || P.t > 30) { P.gente.forEach(q => sueltaPeaton(q)); P.coches.forEach(c => { if (!c.vacio && c.averiado > 1) arranca(c); }); return true; } return false;
   }
-  function arranca(c) { c.vacio = false; c.averiado = .4; c.chocado = (sim.reloj || 0) + 25; if (c.fis) { sim.fis.quitaCoche(c.fis); c.fis = null; c.sinFisica = (sim.reloj || 0) + 8; } if (c.dano > .6) c.dano = .6; }
+  function arranca(c) { c.vacio = false; c.enAccidente = false; c.averiado = .4; c.chocado = (sim.reloj || 0) + 25; if (c.fis) { sim.fis.quitaCoche(c.fis); c.fis = null; c.sinFisica = (sim.reloj || 0) + 8; } if (c.dano > .6) c.dano = .6; }
+  const R = new Map(), rPool = [], L = [];
   return { partes, accidente,
     paso(dt) {
-      const p = sim.p, t = sim.reloj || 0, L = sim.traffic.filter(c => !c.dead && !c.de && Math.abs(c.x - p.x) < 140 && Math.abs(c.z - p.z) < 140), R = new Map();
-      for (const c of L) { const k = Math.floor(c.x / 12) * 4099 + Math.floor(c.z / 12); let l = R.get(k); if (!l) R.set(k, l = []); l.push(c); }
-      for (const a of L) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of R.get((Math.floor(a.x / 12) + i) * 4099 + Math.floor(a.z / 12) + j) || []) {
-        if (b.id <= a.id || a.fis && b.fis) continue; const s = solapa(a, b, .12); if (!s) continue; const [ax, az] = vel(a), [bx, bz] = vel(b), rel = (ax - bx) * s.n[0] + (az - bz) * s.n[1];
-        if (rel > 2.6 && !(a.chocado > t) && !(b.chocado > t) && partes.length < 3) { accidente(a, b, rel, s.n); continue; }
-        // toque lento: se queda quieto quien empuja de frente y, si se han trabado, el ultimo que llego da marcha atras
-        const fa = Math.sin(a.h) * s.n[0] + Math.cos(a.h) * s.n[1], fb = -(Math.sin(b.h) * s.n[0] + Math.cos(b.h) * s.n[1]); if (fa > .2) a.v = 0; if (fb > .2) b.v = 0;
-        const c = fa > fb ? a : b, otro = c === a ? b : a; if (!c.fis && !(c.averiado > 0) && Math.max(fa, fb) > .2) { const atras = Math.min(c.s, dt * 1.6); c.s -= atras; c.rodado = (c.rodado || 0) - atras; if (c.s < .1 || otro.averiado > 0) { c.x -= (c === a ? s.n[0] : -s.n[0]) * dt * .8; c.z -= (c === a ? s.n[1] : -s.n[1]) * dt * .8; } }
+      const p = sim.p, t = sim.reloj || 0;
+      L.length = 0;
+      for (const c of sim.traffic) if (!c.dead && !c.de && Math.abs(c.x - p.x) < 140 && Math.abs(c.z - p.z) < 140) L.push(c);
+      if (L.length > 1) {
+        for (const arr of R.values()) { arr.length = 0; rPool.push(arr); }
+        R.clear();
+        for (const c of L) {
+          const k = Math.floor(c.x / 12) * 4099 + Math.floor(c.z / 12);
+          let l = R.get(k); if (!l) { l = rPool.length ? rPool.pop() : []; R.set(k, l); }
+          l.push(c);
+        }
+        for (const a of L) {
+          const ax0 = Math.floor(a.x / 12), az0 = Math.floor(a.z / 12);
+          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of R.get((ax0 + i) * 4099 + az0 + j) || []) {
+            if (b.id <= a.id || a.fis && b.fis) continue; const s = solapa(a, b, .12); if (!s) continue; const [ax, az] = vel(a), [bx, bz] = vel(b), rel = (ax - bx) * s.n[0] + (az - bz) * s.n[1];
+            if (rel > 2.6 && !(a.chocado > t) && !(b.chocado > t) && partes.length < 3) { accidente(a, b, rel, s.n); continue; }
+            // toque lento: se queda quieto quien empuja de frente y, si se han trabado, el ultimo que llego da marcha atras
+            const fa = Math.sin(a.h) * s.n[0] + Math.cos(a.h) * s.n[1], fb = -(Math.sin(b.h) * s.n[0] + Math.cos(b.h) * s.n[1]); if (fa > .2) a.v = 0; if (fb > .2) b.v = 0;
+            const c = fa > fb ? a : b, otro = c === a ? b : a; if (!c.fis && !(c.averiado > 0) && Math.max(fa, fb) > .2) { const atras = Math.min(c.s, dt * 1.6); c.s -= atras; c.rodado = (c.rodado || 0) - atras; if (c.s < .1 || otro.averiado > 0) { c.x -= (c === a ? s.n[0] : -s.n[0]) * dt * .8; c.z -= (c === a ? s.n[1] : -s.n[1]) * dt * .8; } }
+          }
+        }
       }
       // de vez en cuando alguien se distrae con el movil y no ve al de delante
       if ((descuido -= dt) < 0) { descuido = 55 + rnd() * 70; if (!partes.length) { const c = L.find(c => c.v > 6 && !(c.averiado > 0) && !(c.chocado > t) && !c.taxi && c.type !== 'bici' && c.type !== 'bus' && Math.hypot(c.x - p.x, c.z - p.z) < 75 && L.some(o => o !== c && o.e === c.e && o.dir === c.dir && o.s > c.s + 7 && o.s < c.s + 28)); if (c) c.desata = 4; else descuido = 8; } }

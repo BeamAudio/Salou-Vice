@@ -41,7 +41,7 @@ export function adornaCalle(M, { e, s0, s1 }, near, parkW, sidewalkW, sitios, po
   const sw = sidewalkW(e.cls); if (!sw || e.cls >= DRIVE && e.cls !== 11 || e.len < 14) return;
   const r0 = hash(e.i * 3.17), pw = parkW(e);
   const cabe = (x, z, r) => sitios.libre(x, z, r) && M.inBuilding(x, z) < 0 && M.inBuilding(x + r, z) < 0 && M.inBuilding(x - r, z) < 0 &&
-    M.inBuilding(x, z + r) < 0 && M.inBuilding(x, z - r) < 0 && !M.insideRoad(x, z, e, r);
+    M.inBuilding(x, z + r) < 0 && M.inBuilding(x, z - r) < 0 && !M.insideRoad(x, z, e, r) && !M.enCarrilBici?.(x, z, Math.max(.25, r));
   const mid = M.at(e, e.len * .5), zn = zona(mid.x, mid.z), viejo = casco(mid.x, mid.z);
   const listaArbol = ARBOL_ZONA[zn] || ARBOL_ZONA.salou;
   const listaMueble = viejo ? MUEBLE_CASCO : (zn === 'salou' || zn === 'cambrils' || zn === 'pineda') && M.H(mid.x, mid.z) < 9 ? MUEBLE_COSTA : MUEBLE;
@@ -89,7 +89,7 @@ export function adornaZona(M, A, near, sitios, pon, solido, dentro) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   for (let i = Math.ceil(x0 / paso); i * paso < x1; i++) for (let j = Math.ceil(z0 / paso); j * paso < z1; j++) {
     const h = hash(i * 7.77 + j * 3.33), x = i * paso + (hash(h * 31) - .5) * paso * .5, z = j * paso + (hash(h * 73) - .5) * paso * .5;
-    if (h > (dura ? .5 : .75) || !dentro(x, z, P) || M.inBuilding(x, z) >= 0 || M.inBuilding(x + 1, z) >= 0 || M.inBuilding(x - 1, z) >= 0 || M.inBuilding(x, z + 1) >= 0 || M.inBuilding(x, z - 1) >= 0 || M.insideRoad(x, z, null, .8) || !sitios.libre(x, z, 1.6)) continue;
+    if (h > (dura ? .5 : .75) || !dentro(x, z, P) || M.inBuilding(x, z) >= 0 || M.inBuilding(x + 1, z) >= 0 || M.inBuilding(x - 1, z) >= 0 || M.inBuilding(x, z + 1) >= 0 || M.inBuilding(x, z - 1) >= 0 || M.insideRoad(x, z, null, .8) || M.enCarrilBici?.(x, z, .45) || !sitios.libre(x, z, 1.6)) continue;
     const u = hash(h * 131);
     let t, r = 0, s = 1;
     if (dura) {

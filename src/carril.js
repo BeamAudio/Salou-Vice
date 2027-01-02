@@ -31,7 +31,7 @@ export const CARRIL = {
       const q = this.M.at(e, dir > 0 ? Math.min(4, e.len) : Math.max(0, e.len - 4));
       const dot = q.dx * dir * hx + q.dz * dir * hz;
       const lejos = this.vida && (c.meta || c.destino) ? this.vida.rumbo(c, this.M.at(e, dir > 0 ? Math.min(30, e.len) : Math.max(0, e.len - 30))) : 1;
-      opts.push({ e, dir, w: Math.max(.05, dot + 1.1) ** 2 * (e.cls === 8 ? .15 : 1) * lejos * (sig >= 0 && (dir > 0 ? e.b : e.a) === sig ? 25 : 1) });
+      opts.push({ e, dir, w: Math.max(.05, dot + 1.1) ** 2 * (e.cls === 8 ? .15 : 1) * (c.type === 'bici' && e.cls === 10 ? 5.5 : 1) * lejos * (sig >= 0 && (dir > 0 ? e.b : e.a) === sig ? 25 : 1) });
     }
     // solo se da la vuelta donde la calle se acaba
     if (!opts.length) { if (!ped && (c.e.one || (this.M.nodes.get(node) || []).some(e => e !== c.e && (c.type === 'bici' ? ciclable(e) : e.cls < DRIVE)))) return false; c.s = 0; c.dir = -c.dir; return true; }

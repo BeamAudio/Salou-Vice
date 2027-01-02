@@ -25,7 +25,7 @@ export function conductor(tipoVehiculo, hora, zona = null) {
 }
 
 export function creaTrafico(M, red) {
-  const rejilla = new Map(), k16 = (x, z) => (Math.floor(x / 16) + 2048) * 4096 + Math.floor(z / 16) + 2048;
+  const rejilla = new Map(), rPool = [], tPool = [], tramoMap = new Map(), k16 = (x, z) => (Math.floor(x / 16) + 2048) * 4096 + Math.floor(z / 16) + 2048;
   const hayCerca = (x, z, r, fn, fallback) => {
     if (!rejilla.size || r > 64) return fallback ? fallback.some(fn) : false;
     const i0 = Math.floor((x - r) / 16), i1 = Math.floor((x + r) / 16), j0 = Math.floor((z - r) / 16), j1 = Math.floor((z + r) / 16);
@@ -100,11 +100,15 @@ export function creaTrafico(M, red) {
 
   function paso(sim, dt, T) {
     const L = sim.traffic, p = sim.p;
-    sim.porTramo = new Map(); rejilla.clear();
+    for (const arr of tramoMap.values()) { arr.length = 0; tPool.push(arr); }
+    tramoMap.clear(); sim.porTramo = tramoMap;
+    for (const arr of rejilla.values()) { arr.length = 0; rPool.push(arr); }
+    rejilla.clear();
     for (const c of L) {
-      let l = sim.porTramo.get(c.e.i); if (!l) sim.porTramo.set(c.e.i, l = []); l.push(c);
-      const k = k16(c.x, c.z); let g = rejilla.get(k); if (!g) rejilla.set(k, g = []); g.push(c);
+      let l = tramoMap.get(c.e.i); if (!l) { l = tPool.length ? tPool.pop() : []; tramoMap.set(c.e.i, l); } l.push(c);
+      const k = k16(c.x, c.z); let g = rejilla.get(k); if (!g) { g = rPool.length ? rPool.pop() : []; rejilla.set(k, g); } g.push(c);
     }
+    const partes = sim.accidentes?.partes || null;
     for (const [n, tu] of turnos) { const q = tu.filter(o => !o.dead && ((fin(o) === n && o.e.len - o.s < raya(o, n) + .5) || (o.desde && o.cruzado === n && o.s < raya(o, n) + 3))); q.length ? turnos.set(n, q) : turnos.delete(n); }
     for (const c of L) {
       if (c.de) { c.id || (c.id = ++serie); c.sim = sim; c.con || (c.con = TIPOS.vecino); continue; } // lo conduce otro jugador
@@ -133,11 +137,11 @@ export function creaTrafico(M, red) {
       for (let i = Math.floor((c.x - 24 + fx * 16) / 16); i <= Math.floor((c.x + 24 + fx * 16) / 16); i++) for (let j = Math.floor((c.z - 24 + fz * 16) / 16); j <= Math.floor((c.z + 24 + fz * 16) / 16); j++) {
         for (const o of rejilla.get((i + 2048) * 4096 + j + 2048) || []) {
           if (o === c || c.desata > 0 || (enAnillo_.has(c.e) && enAnillo_.get(o.e)?.A === enAnillo_.get(c.e).A)) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
-          const peligro = o.averiado > 0 || o.dano > .7 || o.quemado;
-          if (f <= 0 || f > (peligro ? 36 : mira) || lat > (esMoto(c.type) || esMoto(o.type) ? 1.1 : peligro ? 2.2 : 1.8)) continue;
-          const giro = Math.cos(o.h - c.h); if (giro < -.5) continue; // el del otro sentido va por su carril
+          const peligro = o.enAccidente || o.averiado > 0 || o.dano > .7 || o.quemado;
+          if (f <= 0 || f > (peligro ? 44 : mira) || lat > (esMoto(c.type) || esMoto(o.type) ? 1.1 : peligro ? 2.6 : 1.8)) continue;
+          const giro = Math.cos(o.h - c.h); if (giro < -.5 && !peligro) continue; // el del otro sentido va por su carril salvo si es un accidente
           // en mi camino: mismo tramo y sentido por delante, el tramo al que voy, o el que ya va por el
-          const enCamino = (o.e === c.e && o.dir === c.dir) || (c.sig && o.e === c.sig.e && o.dir === c.sig.dir) || (o.sig && o.sig.e === c.e && o.cruzado === undefined && o.s > o.e.len - 2);
+          const enCamino = (o.e === c.e && o.dir === c.dir) || (c.sig && o.e === c.sig.e && o.dir === c.sig.dir) || (o.sig && o.sig.e === c.e && o.cruzado === undefined && o.s > o.e.len - 2) || (peligro && lat < 2.2);
           if (!enCamino) {
             // de otra calle: solo si esta encima; quien circula por la rotonda no se para por el que espera fuera, y si
             // los dos se ven de frente pasa uno (el mas antiguo)
@@ -145,9 +149,9 @@ export function creaTrafico(M, red) {
             const mutuo = (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > 0;
             if (mutuo && c.id < o.id) continue;
           }
-          if (peligro) { if (c.esquiva > 0) continue; c.tapado = true; c.lento = { v: 0, largo: 5.5, quien: o.id }; }
+          if (peligro) { if (c.esquiva > 0) continue; c.tapado = true; c.lento = { v: 0, largo: 6.5, quien: o.id }; }
           else if (o.type === 'bici' || o.type === 'patin') { if (c.pasa === o.id) continue; if (enCamino && f < 22 && c.type !== 'bici') c.lento = { v: o.v, largo: 2, quien: o.id }; }
-          obstaculo(f - (mio + largo(o)) / 2, Math.max(0, o.v * giro), 'coche');
+          obstaculo(f - (mio + largo(o)) / 2, Math.max(0, o.v * giro), peligro ? 'accidente' : 'coche');
         }
       }
       // dentro de la rotonda la distancia se mide por el arco: en linea recta no se ve al de delante en una curva
@@ -186,6 +190,26 @@ export function creaTrafico(M, red) {
       for (const o of sim.obstaculos) if (Math.abs(o.x - c.x) < 45 && Math.abs(o.z - c.z) < 45) {
         if (o.bus && o.parado) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = dx * -fz + dz * fx; if (f > 0 && f < 30 && Math.abs(lat) < 2.3 && Math.cos(o.h - c.h) > .8) c.lento = { v: 0, largo: 12, quien: o.id ?? 'bus' }; if (c.esquiva > 0 && f > -8) continue; } const ox = Math.sin(o.h) * o.L, oz = Math.cos(o.h) * o.L; if (o.parado && Math.hypot(o.x - c.x, o.z - c.z) < 14 && c.v < .6) c.tapado = true; // bus en su parada: se le adelanta
         delante(o.x, o.z, 1.9, 0, 1); delante(o.x + ox, o.z + oz, 1.9, 0, 1); delante(o.x - ox, o.z - oz, 1.9, 0, 1); }
+      // accidentes activos y agentes dirigiendo el trafico: frenan con antelacion y obedecen las indicaciones
+      let precaucion = false;
+      if (partes?.length) for (const pt of partes) {
+        const ax = pt.x ?? pt.coches?.[0]?.x, az = pt.z ?? pt.coches?.[0]?.z;
+        if (ax === undefined) continue;
+        const dx = ax - c.x, dz = az - c.z, d2 = dx * dx + dz * dz;
+        if (d2 < 46 * 46) {
+          const f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+          if (f > -4 && f < 46 && lat < 9) precaucion = true;
+        }
+      }
+      let dirigidoPaso = false;
+      for (const a of sim.agentes || []) {
+        if (!a.dirige || a.down) continue;
+        const dx = a.x - c.x, dz = a.z - c.z, f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+        if (f > 1 && f < 24 && lat < 6.5) {
+          if (a.dirige === 'alto') obstaculo(f - mio / 2 - 2.8, 0, 'policia');
+          else { dirigidoPaso = true; precaucion = true; }
+        }
+      }
       const lluvia = CLIMA.lluvia > .25 ? CLIMA.lluvia : 0;
       // pasos de peatones con alguien cruzando o a punto (mas margen con lluvia o autobus)
       const margenPaso = c.e.hw + (lluvia ? 1.15 : .75);
@@ -202,20 +226,22 @@ export function creaTrafico(M, red) {
           if (red.color(c.e, n, T) === 2) sim.saltos++;
         } else if (!ok && d > -1.5) { obstaculo(d + 1, 0, 'cruce'); if (c.v < .3) { c.espera = (c.espera || 0) + dt; if (c.espera > (red.rotonda.has(c.e) ? 4 : 14) && red.color(c.e, n, T) === null) { c.cruce = n; c.espera = 0; } } }
       }
-      // ceder paso a policias/emergencias con sirena cerca por detras o de frente
+      // ceder paso a policias/emergencias con sirena cerca por detras, delante o atendiendo accidente
       let cedeSirena = false;
       const sirenas = sim._sirenas || sim.policia?.coches || []; // policia, bomberos y ambulancias
       for (const s of sirenas) {
-        if (s.modo !== 'persigue' && s.modo !== 'aviso' && s.modo !== 'corta') continue;
+        if (s.modo !== 'persigue' && s.modo !== 'aviso' && s.modo !== 'corta' && s.modo !== 'atiende') continue;
         const dx = c.x - s.x, dz = c.z - s.z, ds = dx * dx + dz * dz;
         if (ds < 32 * 32) {
+          if (s.modo === 'atiende') { precaucion = true; continue; }
           const alante = dx * Math.sin(s.h) + dz * Math.cos(s.h);
           if (alante > -2 && alante < 30 && Math.cos(c.h - s.h) > .35) { cedeSirena = true; break; }
         }
       }
       c.cede = Math.max(0, Math.min(1, (c.cede || 0) + (cedeSirena ? dt * 2.5 : -dt * 1.1)));
-      // IDM (adaptado a lluvia: menor velocidad punta y mayor distancia de seguridad)
+      // IDM (adaptado a lluvia, accidentes y agentes dirigiendo)
       let v0 = Math.min(topeVehiculo(c), red.limite(c.e) * con.v * con.f * (lluvia ? .82 : 1));
+      if (precaucion) v0 = Math.min(v0, dirigidoPaso ? 5.2 : 6.2);
       if (c.huyeDe > 0) v0 = Math.max(v0 * 1.5, 14); // se escapa de quien le queria quitar el coche
       c.hueco = hueco; if (cedeSirena) v0 = Math.min(v0, 2.2);
       if (rest < 28 && c.sig) { const g = Math.abs(angDiff(red.rumbo(c.sig.e, c.sig.dir, false), red.rumbo(c.e, c.dir, true))); if (g > .55) v0 = Math.min(v0, Math.max(3.2, 9.2 - g * 3.1 + Math.max(0, rest - stop) * .28)); }

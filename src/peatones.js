@@ -61,8 +61,16 @@ export function fueraDe(sim, c, x, z) {
   const e = c.e; if (!e || e.cls >= 9) return null; const q = sim.M.at(e, Math.max(0, Math.min(e.len, c.dir > 0 ? c.s : e.len - c.s))), sg = Math.sign(c.side || 1), l = ((x - q.x) * q.mx + (z - q.z) * q.mz) * sg, pk = sg > 0 ? sim.W?.parkW?.(e) || 0 : 0;
   return { x: q.mx * sg, z: q.mz * sg, falta: Math.max(0, e.hw + pk + .35 - l) };
 }
-// nadie que no este cruzando se queda en la calzada: se le lleva a su acera
-function aLaAcera(sim, c, guia, dt) { const f = fueraDe(sim, guia, c.x, c.z); if (!f || !f.falta || f.falta > 9) return; const k = Math.min(f.falta, 1.9 * dt), x = c.x + f.x * k, z = c.z + f.z * k; if (sim.M.inBuilding(x, z) < 0) { c.x = x; c.z = z; } }
+// nadie que no este cruzando se queda en la calzada ni en el carril bici: se le lleva a su acera
+function aLaAcera(sim, c, guia, dt) {
+  const f = fueraDe(sim, guia, c.x, c.z);
+  if (f && f.falta && f.falta <= 9) { const k = Math.min(f.falta, 1.9 * dt), x = c.x + f.x * k, z = c.z + f.z * k; if (sim.M.inBuilding(x, z) < 0) { c.x = x; c.z = z; } }
+  const b = sim.M.enCarrilBici?.(c.x, c.z, .32);
+  if (b && b.falta > 0) {
+    const k = Math.min(b.falta, 1.8 * dt), x = c.x + b.x * k, z = c.z + b.z * k;
+    if (sim.M.inBuilding(x, z) < 0 && !sim.M.insideRoad?.(x, z, null, .15)) { c.x = x; c.z = z; }
+  }
+}
 
 // ¿puede empezar a cruzar al llegar al final de su tramo?
 function puedeCruzar(sim, c, n, t, impaciente = false) {

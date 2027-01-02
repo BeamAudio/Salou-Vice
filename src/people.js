@@ -78,11 +78,16 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
           if(uUltra>0.05){ vec3 _pv=normalize(vViewPosition), _pl=directionalLights[0].direction, _ph=normalize(_pl+_pv);
-            float _pfr=pow(clamp(1.-max(dot(normal,_pv),0.),0.,1.),3.5);
+            float _ps=smoothstep(.35,.65,vPiel);
+            float _pfr=pow(clamp(1.-max(dot(normal,_pv),0.),0.,1.),3.4);
             float _pnd=max(dot(normal,_pl),0.);
-            float _psp=pow(max(dot(normal,_ph),0.), mix(18., 28., smoothstep(.35,.65,vPiel))) * mix(0.06, 0.09, smoothstep(.35,.65,vPiel)) * _pnd;
-            reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.06,0.78,0.62) * (0.12 * smoothstep(.35,.65,vPiel) * (1.-_pnd) * max(dot(normal,-_pl)*.5+.5,0.));
-            totalEmissiveRadiance += min(directionalLights[0].color * (_psp + _pfr * 0.055), vec3(1.2)); }
+            float _psp=pow(max(dot(normal,_ph),0.), mix(14., 26., _ps)) * mix(0.055, 0.11, _ps) * _pnd;
+            float _pwrap=max(dot(normal,-_pl)*.5+.5,0.);
+            reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.08,0.74,0.58) * (0.16 * _ps * (1.-_pnd) * _pwrap);
+            float _pao=mix(0.84, 1.0, smoothstep(0.02, 0.48, vBase.y));
+            reflectedLight.indirectDiffuse *= _pao;
+            reflectedLight.directDiffuse *= mix(0.92, 1.0, smoothstep(0.0, 0.25, vBase.y));
+            totalEmissiveRadiance += min(directionalLights[0].color * (_psp + _pfr * mix(0.045, 0.085, _ps)), vec3(1.2)); }
 #endif`);
       };
       mat.customProgramCacheKey = () => 'gente-v3-' + p.use;
@@ -143,10 +148,19 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     // cada parte del cuerpo se le pregunta a la fisica una vez, no una por hueso (hay 60 huesos y 15 partes)
     const leidas = this._leidas ||= new Map(); leidas.clear();
     const lee = n => { let v = leidas.get(n); if (v === undefined) { const c = parte(n); leidas.set(n, v = c ? { p: c.p || c.translation(), q: c.q || c.rotation() } : null); } return v; };
+    const _qa = this._qa ||= new THREE.Quaternion(), _qb = this._qb ||= new THREE.Quaternion();
     this.huesos_ ||= Object.entries(this.bi);
     for (const [nombre, b] of this.huesos_) {
       const h = this.hueso(K, nombre, b), { p, q } = (/Foot|Toe/.test(nombre) && lee('pie' + h.parte.slice(-1))) || lee(h.parte);
       _q.set(q.x, q.y, q.z, q.w); _v.set(h.art[0], h.art[1], h.art[2]).applyQuaternion(_q); _v.x += p.x - cx; _v.y += p.y - cy; _v.z += p.z - cz;
+      // curvatura organica de columna, cuello y claviculas (sin rigidez de maniqui, pivote anclado)
+      if (nombre === 'Spine' || nombre === 'Spine1') {
+        const pe = lee('pelvis'); if (pe) { _qa.set(pe.q.x, pe.q.y, pe.q.z, pe.q.w); _qb.copy(_q); _q.copy(_qa).slerp(_qb, nombre === 'Spine' ? .42 : .78); }
+      } else if (nombre === 'Neck') {
+        const ca = lee('cabeza'); if (ca) { _qa.set(ca.q.x, ca.q.y, ca.q.z, ca.q.w); _q.slerp(_qa, .52); }
+      } else if (nombre === 'L_Clavicle' || nombre === 'R_Clavicle') {
+        const br = lee(nombre[0] === 'L' ? 'brazoI' : 'brazoD'); if (br) { _qa.set(br.q.x, br.q.y, br.q.z, br.q.w); _q.slerp(_qa, .24); }
+      }
       _q.multiply(h.q);
       const j = K.joints[b]; _m.compose(_v, _q, _u).multiply(_t.makeTranslation(-j[0], -j[1], -j[2]));
       const e = _m.elements; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) D[o + b * 12 + r * 4 + k] = e[k * 4 + r];
@@ -170,12 +184,12 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const id = look * 2 + beach; let T = this.looks.get(id); if (T) return T;
     if (look >= UNIFORME) { // agentes: 1 Salou, 2 Mossos, 3 Cambrils, 4 Vila-seca, 5 Reus (por UNIFORME); el color fuera de rango avisa al material
       const n = Math.floor(look / UNIFORME), l = this.street.filter(k => k.cap), L = l.length ? l : this.street, K = L[look % L.length];
-      T = { K, tint: new THREE.Color(1 + n, 0, 0), h: .99 + rand(look, 3) * .08, cap: ['#0e1730', '#0e1730', '#0b1020', '#14284e', '#0e1730', '#0c0d12'][n], logo: false, bag: null, t: rand(look, 9) * 40, poli: 'poli' + n }; this.looks.set(id, T); return T;
+      T = { K, tint: new THREE.Color(1 + n, 0, 0), h: .99 + rand(look, 3) * .08, ancho: 1.01 + (rand(look, 5) - .5) * .05, cap: ['#0e1730', '#0e1730', '#0b1020', '#14284e', '#0e1730', '#0c0d12'][n], logo: false, bag: null, t: rand(look, 9) * 40, poli: 'poli' + n }; this.looks.set(id, T); return T;
     }
     const r = k => rand(look, k), l = beach ? this.beach : this.street, K = l[look % l.length];
     // la ropa, el pelo y lo que lleva encima dicen como es (src/caracter.js)
     const P = persona(look);
-    T = { K, tint: K.use ? pick(SWIM, r(2)) : P.ropa, h: P.talla, cap: K.cap && P.gorra ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && P.bolso ? pick(BAGS, r(8)) : null, pelo: P.peinado && look !== this.mio && !(K.cap && P.gorra) ? 'pelo_' + P.peinado : null, colorPelo: P.pelo, t: r(9) * 40 };
+    T = { K, tint: K.use ? pick(SWIM, r(2)) : P.ropa, h: P.talla, ancho: P.complexion || 1, cap: K.cap && P.gorra ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && P.bolso ? pick(BAGS, r(8)) : null, pelo: P.peinado && look !== this.mio && !(K.cap && P.gorra) ? 'pelo_' + P.peinado : null, colorPelo: P.pelo, t: r(9) * 40 };
     this.looks.set(id, T); return T;
   }
   place(k, b, T, inst, x, y, z, color) {
@@ -194,8 +208,15 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     // tropezar o caer los pies se quedaban clavados en el suelo)
     const pie = {}; if (m.guia) for (const s of ['I', 'D']) { const g = m.guia.cuerpos['pierna' + s], f = m.guia.cuerpos['pie' + s], b = m.cuerpos['pierna' + s]; if (!g || !f || !b) continue; const q = mulq(b.rotation(), conj(g.q)); pie['pie' + s] = { p: suma(b.translation(), rota(q, resta(f.p, g.p))), q: mulq(q, f.q) }; }
     this.viste(K, n => pie[n] || m.cuerpos[n], D, o, c0.x, c0.y, c0.z);
-    const far = Math.abs(c.x - this.ex) + Math.abs(c.z - this.ez) > this.loDist, mesh = far ? K.lo : K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m.makeTranslation(c.x, c.y, c.z)); mesh.setColorAt(i, _c.set(T.tint)); (far ? K.row2 : K.row).array[i] = row;
-    const bi = this.bi; _m.makeTranslation(c.x, c.y, c.z);
+    // estatura y complexion propias ancladas al suelo (pies apoyados sin flotar ni hundirse)
+    const sy = props?.sinCabeza ? 1 : (T.h || 1), sx = props?.sinCabeza ? 1 : (T.ancho || 1);
+    const baseY = this.suelo ? this.suelo(c0.x, c0.z) : c0.y - .94;
+    const footOff = Math.max(-1.08, Math.min(0, baseY - c0.y));
+    const shiftY = footOff * (1 - sy);
+    const _pos = this._pos ||= new THREE.Vector3(), _qid = this._qid ||= new THREE.Quaternion(), _sc = this._sc ||= new THREE.Vector3();
+    _m.compose(_pos.set(c.x, c.y + shiftY, c.z), _qid, _sc.set(sx, sy, sx));
+    const far = Math.abs(c.x - this.ex) + Math.abs(c.z - this.ez) > this.loDist, mesh = far ? K.lo : K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m); mesh.setColorAt(i, _c.set(T.tint)); (far ? K.row2 : K.row).array[i] = row;
+    const bi = this.bi;
     if (props?.sinCabeza) { const a = o + bi.Head * 12, q = (m.cuerpos.pecho.p || m.cuerpos.pecho.translation()); D.fill(0, a, a + 12); D[a + 3] = q.x - c.x; D[a + 7] = q.y - c.y + .12; D[a + 11] = q.z - c.z; return; } // visto desde dentro: sin cabeza, que taparia la camara
     if (props?.casco) this.place('helmet', bi.Head, T, _m, 0, .075, .012, CAPS[look % CAPS.length]);
     else if (T.cap) { this.place('cap', bi.Head, T, _m, 0, .115, .018, T.cap); if (T.logo) this.place('logo', bi.Head, T, _m, 0, .115, .018, '#ffffff'); }

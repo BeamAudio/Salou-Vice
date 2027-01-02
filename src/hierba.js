@@ -75,8 +75,9 @@ export class Hierba {
     else { while (this.ci !== ci) { const d = Math.sign(ci - this.ci); this.ci += d; const i = d > 0 ? this.ci + h - 1 : this.ci - h; for (let j = this.cj - h; j < this.cj + h; j++) this.q.push(i, j); } while (this.cj !== cj) { const d = Math.sign(cj - this.cj); this.cj += d; const j = d > 0 ? this.cj + h - 1 : this.cj - h; for (let i = this.ci - h; i < this.ci + h; i++) this.q.push(i, j); } }
     if (!this.q.length) { this.I.count = this.nOn; return; }
     if (this.q.length > N * N * 4) this.q.splice(0, this.q.length - N * N * 4);
-    let n = this.presupuesto || 600; while (n-- && this.q.length) { const j = this.q.pop(), i = this.q.pop(); if (Math.abs(i - ci) <= h && Math.abs(j - cj) <= h) this.celda(i, j); }
-    this.I.instanceMatrix.needsUpdate = true; this.I.instanceColor.needsUpdate = true;
+    let n = this.presupuesto || 600, dirty = false;
+    while (n-- && this.q.length) { const j = this.q.pop(), i = this.q.pop(); if (Math.abs(i - ci) <= h && Math.abs(j - cj) <= h) { this.celda(i, j); dirty = true; } }
+    if (dirty) { this.I.instanceMatrix.needsUpdate = true; this.I.instanceColor.needsUpdate = true; }
     this.I.count = this.nOn;
   }
 }
