@@ -29,6 +29,7 @@ const MATAS = new Set(['bush', 'adelfa', 'lentisco', 'romero', 'palmito']);
 const INCLINA = new THREE.Quaternion(), ARRIBA = new THREE.Vector3(0, 1, 0), NORMAL = new THREE.Vector3();
 const EN_CALZADA = new Set(['sumidero', 'jersey', 'hito', 'bollard', 'block', 'chorro', 'aro']);
 const CON_ALCORQUE = new Set(['palm', 'tree', 'ficus', 'platan', 'arbolon', 'pine', 'pinon', 'magnolia', 'olivo']);
+const ARBOLES = new Set([...CON_ALCORQUE, 'washi', 'canaria', 'carrasco', 'encina', 'algarrobo']);
 // la sombra de una copa se dibuja con algo menos de la mitad de sus hojas: en el suelo no se distingue y cuesta la mitad
 const mediaCopa = (r, o, c, sc, g) => { g.setDrawRange(0, Math.floor(g.attributes.position.count / 6 * .45) * 6); }, copaEntera = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
 export class World {
@@ -321,8 +322,12 @@ export class World {
     G.obra = new GB([['uv', 2]]); G.bord = new GB([['uv', 2], ['tipo', 1]]); G.talud = new GB([['uv', 2]]); // obra de puentes
     const inst = {}, parked = [], solids = [], lods = [];
     const put = (type, x, y, z, ry = 0, s = 1, sy = s, sz = s, tx = 0, tz = 0) => {
-      if (!EN_CALZADA.has(type) && (M.calzada(x, z, .22) || M.sinVia?.(x, z)) || M.ocupado?.(x, z) || this.enPista(x, z)) { this.quitados = (this.quitados || 0) + 1; return; }
-      if (CON_ALCORQUE.has(type)) { const via = this.pavimento(x, z); if (via) put('alcorque', x, M.H(x, z) + via.y, z, Math.atan2(via.dx, via.dz), .76, 1, .76); } (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz, tx, tz]); };
+      const esArbol = ARBOLES.has(type), mCal = esArbol ? .85 : .25, mBici = esArbol ? 1.25 : .35;
+      if ((!EN_CALZADA.has(type) && (M.calzada(x, z, mCal) || M.enCarrilBici?.(x, z, mBici) || M.sinVia?.(x, z))) || (type === 'aro' && (M.calzada(x, z, .25) || M.enCarrilBici?.(x, z, .6))) || M.ocupado?.(x, z) || this.enPista(x, z)) { this.quitados = (this.quitados || 0) + 1; return false; }
+      if (CON_ALCORQUE.has(type)) { const via = this.pavimento(x, z); if (via && !M.calzada(x, z, .55) && !M.enCarrilBici?.(x, z, .75)) put('alcorque', x, M.H(x, z) + via.y, z, Math.atan2(via.dx, via.dz), .76, 1, .76); }
+      (inst[type] || (inst[type] = [])).push([x, y, z, ry, s, sy, sz, tx, tz]);
+      return true;
+    };
     // ---- calles
     const signed = new Set(); G.sol = solids; G.cercas = put.cercas = new Cercas(); G.evita = near ? [...(M.cP.get(k) || []).filter(p => p.t >= 3).map(p => [p.x, p.z, p.t === 5 ? 5.5 : p.t === 3 ? 4 : 2.2]), ...(M.cD.get(k) || []).map(d => [d[1], d[2], 2.6])] : [];
     if (near && M.cV) { const V = M.cV, q = cz * M.NCX + cx; for (let i = V.off[q]; i < V.off[q + 1]; i++) if (V.k[i] >> 4 !== 3) G.evita.push([X + V.x[i] + hash(i * 1.37), Z + V.z[i] + hash(i * 2.91), .75]); }
@@ -334,13 +339,13 @@ export class World {
     // un bloque mide 256 m: sus edificios cercanos van en cuatro mallas, y la que queda fuera de la camara no se dibuja
     const cuartos = near ? Array.from({ length: 4 }, () => ({ ...G, fac: new GB([['fuv', 2], ['tint', 3], ['lay', 3]]), col: new GB([['color', 3]]), rail: new GB([['uv', 2]]) })) : null;
     for (const i of M.cB.get(k) || []) { casa(this, cuartos ? cuartos[(M.bc[2 * i] > X + 128 ? 1 : 0) + (M.bc[2 * i + 1] > Z + 128 ? 2 : 0)] : G, i, near, put); if (this.toca()) yield; }
-    for (const h of M.cH.get(k) || []) { const c = Math.cos(0), ob = new Obra(G, h.o[0], h.o[1], h.F[0], h.F[1], M.H(h.o[0] - h.F[0] * 2, h.o[1] - h.F[1] * 2) + .12, near); h.f(ob); for (const [a, b, s, tipo = 'palm', ancho = .95] of h.palmas || []) { const x = h.o[0] + h.F[1] * a + h.F[0] * b, z = h.o[1] - h.F[0] * a + h.F[1] * b; put(tipo, x, M.H(x, z), z, hash(a * 7 + b) * 6.28, ancho, s); if (near && ancho >= .9) solids.push([x, z, .3]); } for (const [a, b, c] of h.coches || []) { const x = h.o[0] + h.F[1] * a + h.F[0] * b, z = h.o[1] - h.F[0] * a + h.F[1] * b; parked.push({ x, z, y: M.H(x, z) + .06, h: Math.atan2(-h.F[0], -h.F[1]), type: CARTYPES[(a * 7 + 40) % 4 | 0], color: CARCOL[c % CARCOL.length] }); } }
+    for (const h of M.cH.get(k) || []) { const c = Math.cos(0), ob = new Obra(G, h.o[0], h.o[1], h.F[0], h.F[1], M.H(h.o[0] - h.F[0] * 2, h.o[1] - h.F[1] * 2) + .12, near); h.f(ob); for (const [a, b, s, tipo = 'palm', ancho = .95] of h.palmas || []) { const x = h.o[0] + h.F[1] * a + h.F[0] * b, z = h.o[1] - h.F[0] * a + h.F[1] * b; if (put(tipo, x, M.H(x, z), z, hash(a * 7 + b) * 6.28, ancho, s) && near && ancho >= .9) solids.push([x, z, .3]); } for (const [a, b, c] of h.coches || []) { const x = h.o[0] + h.F[1] * a + h.F[0] * b, z = h.o[1] - h.F[0] * a + h.F[1] * b; parked.push({ x, z, y: M.H(x, z) + .06, h: Math.atan2(-h.F[0], -h.F[1]), type: CARTYPES[(a * 7 + 40) % 4 | 0], color: CARCOL[c % CARCOL.length] }); } }
     if (this.toca()) yield;
     // ---- puntos del mapa
     for (const p of M.cP.get(k) || []) {
       if (this.toca()) yield;
       const y = M.H(p.x, p.z);
-      if (p.t <= 2) { if (!M.cV && M.inBuilding(p.x, p.z) < 0) { put(['tree', 'palm', 'pine'][p.t], p.x, y, p.z, hash(p.x) * 6, .8 + hash(p.z) * .45); solids.push([p.x, p.z, .3]); } }
+      if (p.t <= 2) { if (!M.cV && M.inBuilding(p.x, p.z) < 0 && put(['tree', 'palm', 'pine'][p.t], p.x, y, p.z, hash(p.x) * 6, .8 + hash(p.z) * .45)) solids.push([p.x, p.z, .3]); }
       else if (p.t === 3) {
         const r = M.nearRoad(p.x, p.z, 7, e => e.cls < 10); if (!r) continue; const q = (a, b) => [r.x + r.dx * a - r.dz * b, 0, r.z + r.dz * a + r.dx * b], hw = r.e.hw, pw = this.parkW(r.e);
         if (zona(p.x, p.z) === 'salou') { const c = [q(-1.75, -hw), q(-1.75, hw + pw), q(1.75, hw + pw), q(1.75, -hw)]; c.forEach(v => v[1] = M.H(v[0], v[2]) + .072); flat(G.pint, c, () => [ROJO]); }
@@ -357,7 +362,7 @@ export class World {
         let x = p.x, z = p.z;
         if (r && r.d < r.e.hw + .8 && (p.t === 4 || p.t === 5 || p.t === 7)) { const nx = -r.dz, nz = r.dx, s = (x - r.x) * nx + (z - r.z) * nz >= 0 ? 1 : -1, d = r.e.hw + 1.1; x = r.x + nx * s * d; z = r.z + nz * s * d; }
         const t = { 4: 'signal', 5: 'busstop', 6: 'bench', 7: farola(M, x, z, r ? r.e.cls : 11), 8: 'fountain', 9: 'art', 12: 'pylon' }[p.t];
-        if (t && M.inBuilding(x, z) < 0 && !this.enPista(x, z)) { put(t, x, this.groundY(x, z), z, p.t === 7 ? face - Math.PI / 2 : face); if (p.t !== 6) solids.push([x, z, p.t === 8 ? 2.5 : .25]); }
+        if (t && M.inBuilding(x, z) < 0 && !this.enPista(x, z) && put(t, x, this.groundY(x, z), z, p.t === 7 ? face - Math.PI / 2 : face) && p.t !== 6) solids.push([x, z, p.t === 8 ? 2.5 : .25]);
       }
     }
     // ---- vegetacion real: cada copa vista en la foto aerea, con su radio
@@ -366,29 +371,35 @@ export class World {
       for (let i = V.off[q]; i < V.off[q + 1]; i++) {
         if (this.toca()) yield;
         const r = hash(i * 1.37), r2 = hash(i * 2.91); let x = X + V.x[i] + r, z = Z + V.z[i] + r2, T = V.k[i] >> 4, R = ((V.k[i] & 15) + 1) / 2; if (!near && T === 3 || T !== 3 && this.paso(x, z)) continue;
-        const e = M.nearRoad(x, z, 12, e => e.cls < 10); const s = e && (x - e.x) * -e.dz + (z - e.z) * e.dx < 0 ? -1 : 1, pk = e && s > 0 ? this.parkW(e.e) : 0; if (e && e.d < e.e.hw + pk + .5) { if (T === 3) continue; const d = e.e.hw + pk + .9; if (d - e.d > 4.5) continue; x = e.x - e.dz * s * d; z = e.z + e.dx * s * d; if (M.insideRoad(x, z, e.e, .3)) continue; }
+        // apartar de la calzada y del carril bici antes de plantar (y descartar si no cabe fuera)
+        const e = M.nearRoad(x, z, 12, e => e.cls < 10); const s = e && (x - e.x) * -e.dz + (z - e.z) * e.dx < 0 ? -1 : 1, pk = e && s > 0 ? this.parkW(e.e) : 0;
+        if (e && e.d < e.e.hw + pk + (T === 3 ? .5 : .95)) { if (T === 3) continue; const d = e.e.hw + pk + 1.05; if (d - e.d > 4.5) continue; x = e.x - e.dz * s * d; z = e.z + e.dx * s * d; if (M.insideRoad(x, z, e.e, .6)) continue; }
+        const cb = M.enCarrilBici?.(x, z, T === 3 ? .5 : 1.3);
+        if (cb) { if (T === 3 || cb.falta > 3.6) continue; x += cb.x * (cb.falta + .15); z += cb.z * (cb.falta + .15); if (M.enCarrilBici?.(x, z, 1.2) || M.calzada(x, z, .85)) continue; }
+        if (T !== 3 && (M.calzada(x, z, .85) || M.sinVia?.(x, z) || this.enPista(x, z) || G.evita.some(v => v[2] >= 2 && Math.hypot(v[0] - x, v[1] - z) < v[2] + .4))) continue;
         if (M.libre.some(([a, b, d]) => Math.hypot(x - a, z - b) < d)) continue;
         if (M.inBuilding(x, z) >= 0 || pis && pis.some(p => { const u = (x - p.x) * Math.cos(p.a) + (z - p.z) * Math.sin(p.a), v = (z - p.z) * Math.cos(p.a) - (x - p.x) * Math.sin(p.a); return Math.abs(u) < p.w / 2 + .4 && Math.abs(v) < p.h / 2 + .4; })) continue; const y = M.H(x, z); const cc = M.C(x, z), duro = cc === 7 || cc === 14 || cc === 6 || cc === 16 || !!e && M.urban(x, z) && e.d < e.e.hw + pk + this.sidewalkW(e.e.cls); if (y < .3 || T !== 2 && M.C(x, z) === 11 && M.urban(x, z)) continue; const j = .92 + r * .16;
         const Hm = V.h.length ? V.h[i] / 4 : 0, alt = (h0, lo = .55, hi = 2.1) => Math.max(lo, Math.min(hi, Hm / h0)), pe = T !== 3 && T !== 1 && near ? M.nearRoad(x, z, 7, e => e.eje && e.eje.peatonal) : null; let aro = false;
         if (cc === 13 && T !== 3) continue; // en el recinto del aeropuerto lo alto son postes y aviones, no arboles
         if (T === 1 && near && e && e.e.eje && e.e.eje.linea) T = 0;
-        if (T === 1) { const c = Hm > 11 ? 'washi' : R > 2.9 && Hm < 9 ? 'canaria' : 'palm', s = c === 'canaria' ? R / 3.6 : c === 'washi' ? .95 + r * .2 : Math.max(.8, Math.min(1.3, R / 2.5)); put(c, x, y, z, r * 6.28, s * j, c === 'canaria' ? alt(7.2) : c === 'washi' ? alt(12) : alt(8.8, .4, 1.7)); }
-        else if (pe) { put('magnolia', x, y, z, r * 6.28, Math.max(.75, R / 1.9), alt(5.2, .7, 1.7)); aro = true; }
-        else if (T === 3 && duro) { if (r < .34 && e && e.d < e.e.hw + pk + 7 && !e.e.eje) { const a = Math.atan2(e.dx, e.dz) + Math.PI / 2, gy = this.groundY(x, z); if (gy - y < .5) { put('jardinera', x, gy, z, a); put(r2 < .5 ? 'adelfa' : 'bush', x, gy + .42, z, r * 6.28, .5, .55); if (near) solids.push([x, z, .6]); } } }
+        let puesto = false;
+        if (T === 1) { const c = Hm > 11 ? 'washi' : R > 2.9 && Hm < 9 ? 'canaria' : 'palm', s = c === 'canaria' ? R / 3.6 : c === 'washi' ? .95 + r * .2 : Math.max(.8, Math.min(1.3, R / 2.5)); puesto = put(c, x, y, z, r * 6.28, s * j, c === 'canaria' ? alt(7.2) : c === 'washi' ? alt(12) : alt(8.8, .4, 1.7)); }
+        else if (pe) { puesto = put('magnolia', x, y, z, r * 6.28, Math.max(.75, R / 1.9), alt(5.2, .7, 1.7)); aro = puesto; }
+        else if (T === 3 && duro) { if (r < .34 && e && e.d < e.e.hw + pk + 7 && !e.e.eje) { const a = Math.atan2(e.dx, e.dz) + Math.PI / 2, gy = this.groundY(x, z); if (gy - y < .5 && put('jardinera', x, gy, z, a)) { put(r2 < .5 ? 'adelfa' : 'bush', x, gy + .42, z, r * 6.28, .5, .55); if (near) solids.push([x, z, .6]); } } }
         else if (T === 3) { if (r2 < .2 && R > .9) put('adelfa', x, y, z, r * 6.28, R / 1.1, alt(1.7, .5, 1.6)); else put('bush', x, y, z, r * 6.28, R / .95, alt(1.05, .5, 1.9)); }
-        else if (T === 2 && R > 3.4 && Hm > 7) put('pinon', x, y, z, r * 6.28, R / 5.3, alt(10.4)); else if (T === 2) put('pine', x, y, z, r * 6.28, Math.max(.45, R / 3.1), alt(7.4));
-        else if (T === 4) put('olivo', x, y, z, r * 6.28, R / 1.95, alt(4, .6, 2));
-        else if (Hm && Hm < 1.7) put('bush', x, y, z, r * 6.28, R / .95, alt(1.05, .8, 1.7)); else if (Hm && Hm < 2.9) put('ficus', x, y, z, r * 6.28, Math.max(.5, R / 1.35), alt(4.5, .4));
-        else if (Hm > 4.6 && R < 4.2 && e && M.urban(x, z) && e.d < e.e.hw + pk + 4.6) put('platan', x, y, z, r * 6.28, Math.max(.72, R / 2.35), alt(8.2, .55, 1.9));
-        else if (R < 1.5) put('ficus', x, y, z, r * 6.28, Math.max(.7, R / 1.35), alt(4.5)); else if (R > 3.1 || Hm > 9) put('arbolon', x, y, z, r * 6.28, Math.max(.5, R / 4.3), alt(9.1)); else put('tree', x, y, z, r * 6.28, R / 2.2, alt(5.6));
+        else if (T === 2 && R > 3.4 && Hm > 7) puesto = put('pinon', x, y, z, r * 6.28, R / 5.3, alt(10.4)); else if (T === 2) puesto = put('pine', x, y, z, r * 6.28, Math.max(.45, R / 3.1), alt(7.4));
+        else if (T === 4) puesto = put('olivo', x, y, z, r * 6.28, R / 1.95, alt(4, .6, 2));
+        else if (Hm && Hm < 1.7) put('bush', x, y, z, r * 6.28, R / .95, alt(1.05, .8, 1.7)); else if (Hm && Hm < 2.9) puesto = put('ficus', x, y, z, r * 6.28, Math.max(.5, R / 1.35), alt(4.5, .4));
+        else if (Hm > 4.6 && R < 4.2 && e && M.urban(x, z) && e.d < e.e.hw + pk + 4.6) puesto = put('platan', x, y, z, r * 6.28, Math.max(.72, R / 2.35), alt(8.2, .55, 1.9));
+        else if (R < 1.5) puesto = put('ficus', x, y, z, r * 6.28, Math.max(.7, R / 1.35), alt(4.5)); else if (R > 3.1 || Hm > 9) puesto = put('arbolon', x, y, z, r * 6.28, Math.max(.5, R / 4.3), alt(9.1)); else puesto = put('tree', x, y, z, r * 6.28, R / 2.2, alt(5.6));
         if (aro) { put('aro', x, y + .05, z, r * 6.28); solids.push([x, z, .7]); }
-        else if (near && T !== 3) { solids.push([x, z, .3]); if (duro && T !== 2) { const gy = this.groundY(x, z), a = e ? Math.atan2(e.dx, e.dz) : 0, ca = Math.cos(a), sa = Math.sin(a), Q = (w, h) => [[-w, -w], [w, -w], [w, w], [-w, w]].map(([u, v]) => [x + u * ca + v * sa, gy + h, z - u * sa + v * ca]); if (gy - y < .3) { if (this.R <= 1) { flat(G.col, Q(.62, .012), () => [BORDA]); flat(G.sue, Q(.52, .02), () => [[0], TIERRA]); } else { const o = Q(.64, .062), b = Q(.64, 0), n = Q(.52, .062), d_ = Q(.52, .02), cT = BORDA, cS = BORDA.map(v => v * .8), V = (p, nx, ny, nz, c) => G.col.v(p[0], p[1], p[2], nx, ny, nz, c); for (let k = 0; k < 4; k++) { const k1 = (k + 1) & 3, u0 = o[k], u1 = o[k1], v0 = n[k], v1 = n[k1], w0 = b[k], w1 = b[k1], dx = u1[0] - u0[0], dz = u1[2] - u0[2], l = Math.hypot(dx, dz) || 1, snx = dz / l, snz = -dx / l; G.col.quad(V(u0, 0, 1, 0, cT), V(v0, 0, 1, 0, cT), V(v1, 0, 1, 0, cT), V(u1, 0, 1, 0, cT)); G.col.quad(V(w0, snx, .2, snz, cS), V(u0, snx, .2, snz, cS), V(u1, snx, .2, snz, cS), V(w1, snx, .2, snz, cS)); G.col.quad(V(v0, -snx, .2, -snz, cS), V(d_[k], -snx, .2, -snz, cS), V(d_[k1], -snx, .2, -snz, cS), V(v1, -snx, .2, -snz, cS)); } flat(G.sue, d_, () => [[0], TIERRA]); } } } }
+        else if (near && puesto && T !== 3) { solids.push([x, z, .3]); if (duro && T !== 2 && !M.calzada(x, z, .7) && !M.enCarrilBici?.(x, z, .95)) { const gy = this.groundY(x, z), a = e ? Math.atan2(e.dx, e.dz) : 0, ca = Math.cos(a), sa = Math.sin(a), Q = (w, h) => [[-w, -w], [w, -w], [w, w], [-w, w]].map(([u, v]) => [x + u * ca + v * sa, gy + h, z - u * sa + v * ca]); if (gy - y < .3) { if (this.R <= 1) { flat(G.col, Q(.62, .012), () => [BORDA]); flat(G.sue, Q(.52, .02), () => [[0], TIERRA]); } else { const o = Q(.64, .062), b = Q(.64, 0), n = Q(.52, .062), d_ = Q(.52, .02), cT = BORDA, cS = BORDA.map(v => v * .8), V = (p, nx, ny, nz, c) => G.col.v(p[0], p[1], p[2], nx, ny, nz, c); for (let k = 0; k < 4; k++) { const k1 = (k + 1) & 3, u0 = o[k], u1 = o[k1], v0 = n[k], v1 = n[k1], w0 = b[k], w1 = b[k1], dx = u1[0] - u0[0], dz = u1[2] - u0[2], l = Math.hypot(dx, dz) || 1, snx = dz / l, snz = -dx / l; G.col.quad(V(u0, 0, 1, 0, cT), V(v0, 0, 1, 0, cT), V(v1, 0, 1, 0, cT), V(u1, 0, 1, 0, cT)); G.col.quad(V(w0, snx, .2, snz, cS), V(u0, snx, .2, snz, cS), V(u1, snx, .2, snz, cS), V(w1, snx, .2, snz, cS)); G.col.quad(V(v0, -snx, .2, -snz, cS), V(d_[k], -snx, .2, -snz, cS), V(d_[k1], -snx, .2, -snz, cS), V(v1, -snx, .2, -snz, cS)); } flat(G.sue, d_, () => [[0], TIERRA]); } } } }
       }
     }
     // ---- calles vestidas: arboles, mobiliario y verde donde el mapa no pone nada
     {
       const ya = G.evita.slice(); for (const t in inst) for (const v of inst[t]) ya.push([v[0], v[2], .8]);
-      const sitios = creaSitios(ya), pon = (t, x, z, ry, s) => put(t, x, this.groundY(x, z), z, ry, s), solido = (x, z, r) => { if (!this.enPista(x, z)) solids.push([x, z, r]); };
+      const sitios = creaSitios(ya), pon = (t, x, z, ry, s) => put(t, x, this.groundY(x, z), z, ry, s), solido = (x, z, r) => { if (!this.enPista(x, z) && !M.calzada(x, z, .25) && !M.enCarrilBici?.(x, z, .45) && !M.sinVia?.(x, z)) solids.push([x, z, r]); };
       for (const pc of M.cE.get(k) || []) { adornaCalle(M, pc, near, e => this.parkW(e), c => this.sidewalkW(c), sitios, pon, solido); if (this.toca()) yield; }
       for (const A of M.cA.get(k) || []) { adornaZona(M, A, near, sitios, pon, solido, dentro); if (this.toca()) yield; }
     }

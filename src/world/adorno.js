@@ -50,13 +50,15 @@ export function adornaCalle(M, { e, s0, s1 }, near, parkW, sidewalkW, sitios, po
     const sitio = (s, d) => { const q = M.at(e, s), x = q.x - q.dz * sg * d, z = q.z + q.dx * sg * d; return [x, z, Math.atan2(q.x - x, q.z - z)]; };
     // los pasos van multiplos desde el principio de la calle: dos piezas seguidas no repiten ni dejan hueco
     const cada = (paso, desfase, f) => { for (let s = Math.ceil((s0 - desfase) / paso) * paso + desfase; s < s1; s += paso) if (s > 7 && s < e.len - 7 && s >= s0) f(s, hash(e.i * 13.7 + s * .731 + sg * 5.9)); };
-    // arboles junto al bordillo, una especie por calle
-    cada(9, 2, (s, h) => {
+    // arboles junto al bordillo, una especie por calle, bien apartados de carriles bici y esquinas
+    cada(10.5, 2.5, (s, h) => {
       if (h > (r0 < .2 ? .35 : .88)) return;
-      const [x, z] = sitio(s, borde + .5); if (!M.urban(x, z) || !cabe(x, z, .45) || !sitios.libre(x, z, 3)) return;
+      const off = sw > 2.2 ? .95 : .68;
+      const [x, z] = sitio(s, borde + off);
+      if (!M.urban(x, z) || !cabe(x, z, .75) || M.enCarrilBici?.(x, z, 1.3) || M.calzada?.(x, z, .85) || !sitios.libre(x, z, 3.8)) return;
       const playa = M.H(x, z) < 6, rawT = playa ? 'palm' : sw < 2 ? 'ficus' : listaArbol[r0 * listaArbol.length | 0];
       const t = rawT === 'almez' ? 'tree' : rawT;
-      pon(t, x, z, h * 40, (t === 'palm' ? .8 : t === 'ficus' ? .75 : .62) + hash(h * 91) * .25); sitios.mete(x, z, 1); if (near) solido(x, z, .25);
+      pon(t, x, z, h * 40, (t === 'palm' ? .8 : t === 'ficus' ? .75 : .62) + hash(h * 91) * .25); sitios.mete(x, z, 1.2); if (near) solido(x, z, .28);
     });
     if (!near) continue;
     // mobiliario entre arbol y arbol
@@ -89,7 +91,7 @@ export function adornaZona(M, A, near, sitios, pon, solido, dentro) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   for (let i = Math.ceil(x0 / paso); i * paso < x1; i++) for (let j = Math.ceil(z0 / paso); j * paso < z1; j++) {
     const h = hash(i * 7.77 + j * 3.33), x = i * paso + (hash(h * 31) - .5) * paso * .5, z = j * paso + (hash(h * 73) - .5) * paso * .5;
-    if (h > (dura ? .5 : .75) || !dentro(x, z, P) || M.inBuilding(x, z) >= 0 || M.inBuilding(x + 1, z) >= 0 || M.inBuilding(x - 1, z) >= 0 || M.inBuilding(x, z + 1) >= 0 || M.inBuilding(x, z - 1) >= 0 || M.insideRoad(x, z, null, .8) || M.enCarrilBici?.(x, z, .45) || !sitios.libre(x, z, 1.6)) continue;
+    if (h > (dura ? .5 : .75) || !dentro(x, z, P) || M.inBuilding(x, z) >= 0 || M.inBuilding(x + 1, z) >= 0 || M.inBuilding(x - 1, z) >= 0 || M.inBuilding(x, z + 1) >= 0 || M.inBuilding(x, z - 1) >= 0 || M.insideRoad(x, z, null, .8) || M.enCarrilBici?.(x, z, .6) || !sitios.libre(x, z, 1.6)) continue;
     const u = hash(h * 131);
     let t, r = 0, s = 1;
     if (dura) {
@@ -98,7 +100,8 @@ export function adornaZona(M, A, near, sitios, pon, solido, dentro) {
     } else if (u < .25) { t = u < .08 ? 'pine' : u < .17 ? 'tree' : M.H(x, z) < 6 ? 'palm' : 'olivo'; r = .3; s = .6 + u; }
     else { t = u < .55 ? 'bush' : u < .9 ? 'flor' : 'adelfa'; s = .6 + hash(u * 19) * .5; }
     const arbol = r && (t === 'palm' || t === 'pine' || t === 'tree' || t === 'olivo' || t === 'platan' || t === 'ficus');
+    if (arbol && (M.enCarrilBici?.(x, z, 1.35) || M.calzada?.(x, z, 1.05) || M.insideRoad(x, z, null, 1.35) || !sitios.libre(x, z, 2.8))) continue;
     if (!near && !arbol) continue;
-    pon(t, x, z, h * 40, s); sitios.mete(x, z, 1.4); if (near && r) solido(x, z, r);
+    pon(t, x, z, h * 40, s); sitios.mete(x, z, arbol ? 1.8 : 1.4); if (near && r) solido(x, z, r);
   }
 }
