@@ -1,6 +1,7 @@
 // Cielo atmosferico, nubes volumetricas rapidas, mar mediterraneo y ciclo dia/noche
 import * as THREE from 'three';
 import { CLIMA } from './tiempo.js';
+import { ahoraS } from './core/reloj.js';
 const K = [ // hora, cenit, horizonte, sol, intensidad, cielo, suelo, intensidad, noche
   [0, '#080e1d', '#1b2538', '#9ab0dc', .36, '#30426b', '#5c422c', .68, 1],
   [5.5, '#121c3a', '#443e5c', '#a2b4de', .42, '#3a4b72', '#6a4c32', .74, 1],
@@ -15,10 +16,11 @@ const K = [ // hora, cenit, horizonte, sol, intensidad, cielo, suelo, intensidad
 ].map(k => k.map(v => typeof v === 'string' ? new THREE.Color(v) : v));
 // reloj comun a todos los jugadores: 30 min reales = 1 dia, con la noche mas corta
 export function autoHour() {
-  const u = (Date.now() / 1000 / 1800 + .3) % 1, seg = [[0, 8], [.6, 18], [.77, 20.6], [.9, 29], [1, 32]];
+  const u = (ahoraS() / 1800 + .3) % 1, seg = [[0, 8], [.6, 18], [.77, 20.6], [.9, 29], [1, 32]];
   let i = 0; while (u > seg[i + 1][0]) i++;
   return (seg[i][1] + (seg[i + 1][1] - seg[i][1]) * (u - seg[i][0]) / (seg[i + 1][0] - seg[i][0])) % 24;
 }
+const TACTIL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 export function createSky(scene, renderer) {
   const sunDir = new THREE.Vector3(.4, .7, .5).normalize();
   const U = { zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sun: { value: sunDir }, night: { value: 0 }, t: { value: 0 } };
@@ -27,16 +29,20 @@ export function createSky(scene, renderer) {
   sun.shadow.bias = -.00025; sun.shadow.normalBias = .075; scene.add(sun, sun.target, hemi);
   scene.fog = new THREE.FogExp2(0xbedbf2, 0.0011);
   const uNubesA = { value: null }, uNubesB = { value: null }, uFunde = { value: 0 };
-  // ---- nubes volumetricas rapidas: 384x128 amortizadas en 32 franjas (~5x mas ligeras y bordes suaves)
-  const NW = 384, NH = 128, NF = 32, nubes = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(NW, NH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
-  const uCicloT = { value: 0 }, uDeriva = { value: new THREE.Vector2(13, 7) }; let tAntes = 0;
-  const deriva = t => { const dt = Math.max(0, Math.min(2, t - tAntes)), v = CLIMA.uViento.value, vel = .006 + Math.min(1, v.x) * .012; tAntes = t; uDeriva.value.x += v.y * vel * dt; uDeriva.value.y += v.z * vel * dt; };
-  const nubesMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { sun: U.sun, sunCol: U.sunCol, hor: U.hor, zen: U.zen, night: U.night, t: uCicloT, uDeriva, uNubes: CLIMA.uNubes },
+  // ---- nubes volumetricas: el cielo entero en una textura que se repinta poco a poco, en franjas, y se funde con la anterior.
+  // [ancho, alto, franjas, pasos del rayo, octavas]; a mas calidad, mas grande y mas fina. El borde se afila al dibujar el cielo
+  const TAMS = [[512, 192, 48, 12, 4], [1024, 384, 96, 14, 5], [1536, 512, 112, 18, 5], [2048, 768, 144, 22, 6]]; let [NW, NH, NF] = TAMS[1], tam = 1;
+  const nubes = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(NW, NH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }));
+  const uCicloT = { value: 0 }, uDeriva = { value: new THREE.Vector2(13, 7) }, uNubesPx = { value: new THREE.Vector2(NW, NH) }, uDerivaYa = { value: new THREE.Vector2(13, 7) }, uFinas = { value: 1 };
+  // las nubes salen del reloj comun: dos jugadores miran al cielo y ven la misma
+  const deriva = v => { const s = ahoraS() % 86400; v.set(13 + s * .0074, 7 + s * .0041); return s; };
+  function tamanoNubes(q) { const k = Math.max(0, Math.min(3, q)); if (k === tam) return; tam = k; let P, O; [NW, NH, NF, P, O] = TAMS[k]; for (const rt of nubes) rt.setSize(NW, NH); uNubesPx.value.set(NW, NH); nubesMat.defines.PASOS = P; nubesMat.defines.OCT = O; nubesMat.needsUpdate = true; uFinas.value = k ? 1 : .6; hechas = false; franja = 0; }
+  const nubesMat = new THREE.ShaderMaterial({ defines: { PASOS: 14, OCT: 5 }, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { sun: U.sun, sunCol: U.sunCol, hor: U.hor, zen: U.zen, night: U.night, t: uCicloT, uDeriva, uNubes: CLIMA.uNubes },
     vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `uniform vec3 sun,sunCol,hor,zen; uniform float night,t,uNubes; uniform vec2 uDeriva; varying vec2 u;
     float h(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
     float n(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-    float forma(vec3 p, int o){ float s=0., a=.56; for(int i=0;i<4;i++){ if(i>=o) break; float v=n(p); s+=a*(i>1?1.-abs(v*2.-1.):v); p=p*2.25+vec3(3.1,1.7,5.3); a*=.48; } return s; }
+    float forma(vec3 p, int o){ float s=0., a=.56; for(int i=0;i<6;i++){ if(i>=o) break; float v=n(p); s+=a*(i>1?1.-abs(v*2.-1.):v); p=p*2.25+vec3(3.1,1.7,5.3); a*=.48; } return s; }
     float dens(vec3 p, int o){ float alt=clamp((p.y-1.)/.62,0.,1.); vec2 xz=p.xz+uDeriva;
       float mapa=n(vec3(xz*.52,t*.004))*.70+n(vec3(xz*1.3+9.,t*.006))*.30; float hay=smoothstep(.80-.55*uNubes,.98-.5*uNubes,mapa);
       if(hay<=0.) return 0.;
@@ -45,13 +51,13 @@ export function createSky(scene, renderer) {
       return clamp((hay*perfil*1.75-(1.-bultos)*.82)*2.3,0.,1.); }
     void main(){
       float az=(u.x-.5)*6.2831853, y=max(u.y*u.y,.014); vec3 d=normalize(vec3(cos(az)*sqrt(1.-y*y), y, sin(az)*sqrt(1.-y*y)));
-      float t0=1./d.y, t1=min(1.62/d.y, t0+3.2), paso=(t1-t0)/12., ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+      float t0=1./d.y, t1=min(1.62/d.y, t0+3.2), paso=(t1-t0)/float(PASOS), ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
       float s=t0+paso*ign;
       vec3 luz=normalize(vec3(sun.x, max(sun.y,.12), sun.z)); float cara=pow(max(dot(d,sun),0.),5.);
       vec3 alta=sunCol*.65+vec3(.66,.68,.72), baja=mix(zen,hor,.58)*.62+vec3(.07,.08,.12);
       vec3 col=vec3(0.); float a=0.;
-      for(int i=0;i<12;i++){ vec3 p=d*s; float r=dens(p,4);
-        if(r>.015){ float tapa=dens(p+luz*.08,2)+dens(p+luz*.24,2); float L=exp(-tapa*1.65), alt=clamp((p.y-1.)/.62,0.,1.);
+      for(int i=0;i<PASOS;i++){ vec3 p=d*s; float r=dens(p,OCT);
+        if(r>.015){ float tapa=dens(p+luz*.05,3)*.8+dens(p+luz*.13,3)*.8+dens(p+luz*.30,2)*.7; float L=exp(-tapa*1.65), alt=clamp((p.y-1.)/.62,0.,1.);
           vec3 c=mix(baja*(.76+.48*alt), alta, L) + sunCol*cara*exp(-tapa*.55)*.95;
           c=mix(c, vec3(.28,.31,.38), smoothstep(.55,1.,uNubes)*.72)*(1.-night*.88);
           float q=1.-exp(-r*paso*10.5); col+=c*q*(1.-a); a+=q*(1.-a); if(a>.96) break; }
@@ -66,9 +72,9 @@ export function createSky(scene, renderer) {
   }
   function pintaNubes() {
     const antes = renderer.getRenderTarget(), tono = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
-    if (!hechas) { tAntes = U.t.value; for (const rt of nubes) { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); } hechas = true; }
+    if (!hechas) { for (const rt of nubes) { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); } hechas = true; }
     {
-      if (franja === 0) { uCicloT.value = U.t.value; deriva(U.t.value); }
+      if (franja === 0) uCicloT.value = deriva(uDeriva.value); deriva(uDerivaYa.value);
       franjaEn(nubes[(ciclo + 2) % 3], franja);
       if (++franja >= NF) { franja = 0; ciclo = (ciclo + 1) % 3; }
     }
@@ -76,10 +82,14 @@ export function createSky(scene, renderer) {
     renderer.setRenderTarget(antes); renderer.toneMapping = tono;
   }
   const sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 24, 12), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...U, uNubes: CLIMA.uNubes, uViento: CLIMA.uViento, uNubesTex: uNubesB, uNubesAnt: uNubesA, uFunde },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...U, uNubes: CLIMA.uNubes, uViento: CLIMA.uViento, uNubesTex: uNubesB, uNubesAnt: uNubesA, uFunde, uNubesPx, uDerivaYa, uFinas },
     vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform vec3 sun,hor,zen,sunCol; uniform float t,night,uNubes; uniform vec3 uViento; uniform sampler2D uNubesTex, uNubesAnt; uniform float uFunde; varying vec3 d;
+    fragmentShader: `uniform vec3 sun,hor,zen,sunCol; uniform float t,night,uNubes; uniform vec3 uViento; uniform sampler2D uNubesTex, uNubesAnt; uniform float uFunde, uFinas; uniform vec2 uNubesPx, uDerivaYa; varying vec3 d;
     float h(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+    float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y); }
+    // muestreo bicubico con cuatro lecturas: sin los cuadros ni los picos del bilineal
+    vec4 bic(sampler2D T, vec2 u){ vec2 p=u*uNubesPx-.5, f=fract(p); p=floor(p); vec2 w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), g=w1+w2, o=w2/g;
+      vec2 a=(p-.5)/uNubesPx, b=(p+.5+o)/uNubesPx, c=(p+2.5)/uNubesPx; vec4 r=texture2D(T,vec2(b.x,a.y))*g.x*w0.y+texture2D(T,vec2(a.x,b.y))*w0.x*g.y+texture2D(T,b)*g.x*g.y+texture2D(T,vec2(c.x,b.y))*w3.x*g.y+texture2D(T,vec2(b.x,c.y))*g.x*w3.y; return max(r/(g.x*w0.y+w0.x*g.y+g.x*g.y+w3.x*g.y+g.x*w3.y),0.); }
     void main(){ vec3 v=normalize(d); float y=max(v.y,0.); float s=max(dot(v,sun),0.), dia=1.-night;
       // dispersion atmosferica Rayleigh + Mie: horizonte calido hacia el sol, cenit mediterraneo profundo
       vec3 c=mix(hor, zen, pow(y,0.46));
@@ -87,7 +97,11 @@ export function createSky(scene, renderer) {
       c=mix(c, mix(hor*1.06+0.01, sunCol*.9+hor*.24, pow(s,2.5)*.78), mie*0.68);
       c+=sunCol*(pow(s,8.)*0.18+pow(s,48.)*0.36)*dia;
       float tapa=smoothstep(.45,1.,uNubes);
-      vec2 dir=normalize(v.xz+vec2(1e-5)); vec2 nu=vec2(atan(dir.y,dir.x)/6.2831853+.5, sqrt(y)); vec4 nb=mix(texture2D(uNubesAnt,nu), texture2D(uNubesTex,nu), uFunde);
+      vec2 dir=normalize(v.xz+vec2(1e-5)); vec2 nu=vec2(atan(dir.y,dir.x)/6.2831853+.5, sqrt(y)); vec4 nb=mix(bic(uNubesAnt,nu), bic(uNubesTex,nu), uFunde);
+      // detalle a la resolucion de la pantalla: jirones que muerden el borde y relieve en el cuerpo de la nube
+      if(nb.a>.004&&v.y>.03){ vec2 q=(v.xz/max(v.y,.05))*1.25+uDerivaYa; float cerca=smoothstep(.03,.22,v.y); vec2 tu=vec2(vn(q*3.1),vn(q*3.1+19.))-.5; q+=tu*.16;
+        float f1=vn(q*9.)*.5+vn(q*21.)*.3+vn(q*47.)*.2, f2=f1*.72+vn(q*103.)*.28; float borde=4.*nb.a*(1.-nb.a), a0=nb.a, a1=clamp(a0+(f2-.5)*borde*1.15*uFinas*cerca,0.,1.); a1=mix(a1,smoothstep(.10,.90,a1),.55*cerca);
+        nb.rgb*=a1/max(a0,.02)*(1.+(f1-.5)*.30*uFinas*cerca*a0); nb.a=a1; }
       float cl=nb.a*smoothstep(.0,.06,v.y);
       c=mix(c, vec3(.28,.32,.38)*(1.-night*.78), tapa*.52);
       c=c*(1.-cl)+nb.rgb*smoothstep(.0,.06,v.y);
@@ -173,6 +187,7 @@ export function createSky(scene, renderer) {
   };
   out.follow = (camera, T, q = 2, modesta = false) => {
     const step = !hechas || franja > 0 ? 1 : q === 0 ? 8 : (modesta && q <= 1 ? 2 : 1);
+    tamanoNubes(q <= 0 ? 0 : (TACTIL || modesta) ? 1 : Math.min(3, q));
     if (step === 1 || (++nubeTick % step) === 0) pintaNubes();
     sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * .85 / 4000)); sea.position.set(camera.position.x, 0, camera.position.z); U.t.value = T;
   };

@@ -1,6 +1,7 @@
 // Andar por reglas, sin clips: cada pie esta apoyado (clavado en el suelo) o dando un paso hacia donde va a hacer falta.
 // La pierna resuelve sola sus angulos para llegar al pie, la cadera baja lo que las piernas obligan y los brazos
 // contrapesan a los pies. Entrega las mismas partes que el muneco fisico, asi se dibuja igual.
+import { persona } from '../caracter.js';
 import { rota, mulq, qy, suma, resta, por, punto, largo } from './mat.js';
 
 export const MUSLO = .42, PIERNA = .40, TOBILLO = .10;
@@ -45,13 +46,14 @@ export function creaAndante(semilla = 0) {
   const cuerpos = {}, brazos = [0, 0], velBrazo = [0, 0], antes = [-.24, -.24], velAnte = [0, 0], apoyo = [1, 1];
   // rasgos unicos deterministas por persona (cadencia, postura, balanceo de caderas y brazos, apertura de pies)
   const var_ = semilla ? 1 : 0;
-  const pasoK = 1 + (hashS(semilla, 1) - .5) * .16 * var_;
-  const erguido = (hashS(semilla, 2) - .5) * .06 * var_;
-  const caderaK = 1 + (hashS(semilla, 3) - .5) * .55 * var_;
-  const brazoK = 1 + (hashS(semilla, 4) - .5) * .5 * var_;
-  const codoBase = -.22 - hashS(semilla, 5) * .1 * var_;
-  const puntaPie = (.02 + hashS(semilla, 6) * .08) * var_;
-  const pieLado = (.1 + (hashS(semilla, 7) - .5) * .025 * var_);
+  const AN = var_ ? persona(semilla).A : { paso: 1, cadera: 1, brazo: 1, bote: 1, encorva: 0, ancho: 1, punta: 0, codo: 0, cabeza: 0, hombros: 1 }; // su manera de andar
+  const pasoK = (1 + (hashS(semilla, 1) - .5) * .1 * var_) * AN.paso;
+  const erguido = (hashS(semilla, 2) - .5) * .03 * var_ + AN.encorva;
+  const caderaK = 1 + (hashS(semilla, 3) - .5) * .55 * var_ + (AN.cadera - 1);
+  const brazoK = 1 + (hashS(semilla, 4) - .5) * .3 * var_ + (AN.brazo - 1);
+  const codoBase = -.22 - hashS(semilla, 5) * .1 * var_ + AN.codo;
+  const puntaPie = (.02 + hashS(semilla, 6) * .05) * var_ + AN.punta;
+  const pieLado = (.1 + (hashS(semilla, 7) - .5) * .02 * var_) * AN.ancho;
   let reloj = var_ ? hashS(semilla, 8) * 40 : 0;
   let miraYaw = 0, miraPitch = 0, gestoS = 0, manosS = 0, agarraS = 0, movilS = 0, fumaS = 0, sustoS = 0, cojeaS = 0;
   function actualiza(dt, { x, z, h, v = 0, miraH = null, miraP = 0, gesto = 0, manos = false, agarra = false, agarraEn = null, movil = false, fuma = false, cojea = 0, susto = 0, enfado = 0 }, suelo) {
@@ -124,7 +126,7 @@ export function creaAndante(semilla = 0) {
     hAntes = h;
     giroSuave += (clamp(dh, -3.5, 3.5) - giroSuave) * Math.min(1, dtC * 5);
     const k = Math.min(1, dtC * 5.5);
-    const metaInc = clamp(vSuave * .022 + acel * .014 + erguido + sustoS * .12 + enfado * .04 + cojeaS * .09, -.05, .20) + corre * .13;
+    const metaInc = clamp(vSuave * .022 + acel * .014 + erguido + sustoS * .12 + enfado * .04 + cojeaS * .09, -.09, .26) + corre * .13;
     const cojeaLad = cojeaS * .11 * (pies[0].t >= 1 ? -1 : .45);
     const metaLad = clamp(-giroSuave * Math.min(vSuave, 4) * .009 + cojeaLad, -.12, .12);
     inclina += (metaInc - inclina) * k;
@@ -153,7 +155,7 @@ export function creaAndante(semilla = 0) {
     // absorbe peso al apoyar talon (baja ~2 cm) y se eleva suavemente en medio paso
     const carga = (i => { const u = apoyo[i] / .19; return u < 1 ? Math.sin(Math.PI * u) : 0; });
     const amort = (carga(0) * (1 + cojeaS * .75) + carga(1)) * .022 * anda;
-    const bote = (Math.max(vuelo(0), vuelo(1)) * .018 * anda - amort) * (1 - corre);
+    const bote = (Math.max(vuelo(0), vuelo(1)) * .018 * AN.bote * anda - amort) * (1 - corre);
     // donde queda cada tobillo: el de andar, mezclado con el del ciclo de carrera
     const tobillos = LADOS.map((_, i) => {
       const p = pies[i], A = { x: p.x, y: p.y + TOBILLO + talon(i), z: p.z };
@@ -165,7 +167,7 @@ export function creaAndante(semilla = 0) {
     const torsion = clamp((zan[0] - zan[1]) * .14 * caderaK, -.14, .14);
     const yaw = qy(h);
     const cintura = mulq(qy(h - torsion * .9), mulq(ang('x', inclina * .35), ang('z', -pesoS * .95)));
-    const tronco = mulq(qy(h + torsion * .95 + miraYaw * .16), mulq(ang('x', inclina * .75), ang('z', ladeo + pesoS * .55)));
+    const tronco = mulq(qy(h + torsion * .95 + miraYaw * .16), mulq(ang('x', inclina * .75), ang('z', ladeo + pesoS * .55 * AN.hombros)));
     const pelvis = { x: x + lado.x * pesoS, y: cadera + .06 + bote, z: z + lado.z * pesoS };
     const sobre = (o, q, p) => suma(o, rota(q, { x: p[0], y: p[1], z: p[2] }));
     const pon = (n, p, q) => { const c = cuerpos[n] || (cuerpos[n] = { p, q, translation() { return this.p; }, rotation() { return this.q; } }); c.p = p; c.q = q; };
@@ -175,7 +177,7 @@ export function creaAndante(semilla = 0) {
     // cabeza estabilizada respecto al horizonte y orientada hacia el objetivo de atencion (miraH, miraP)
     const cabIdle = miraH === null ? Math.sin(reloj * .23) * .20 * quieto : 0;
     const cabYaw = h + torsion * .15 + miraYaw * .84 + cabIdle;
-    const cabPitch = inclina * .18 + miraPitch + Math.sin(reloj * 1.9) * .025 * gestoS;
+    const cabPitch = inclina * .18 + AN.cabeza * (1 - corre * .7) + miraPitch + Math.sin(reloj * 1.9) * .025 * gestoS;
     pon('cabeza', sobre(pecho, tronco, [0, .37, 0]), mulq(qy(cabYaw), mulq(ang('x', cabPitch), ang('z', -ladeo * .35 + Math.sin(reloj * .9) * .03 * gestoS))));
 
     LADOS.forEach(([n, l], i) => {

@@ -1,4 +1,5 @@
 import { lee } from './protocolo.js';
+import { sincroniza } from './core/reloj.js';
 // Multijugador: sala de claude.ai, servidor propio (server.js) o rele MQTT publico
 export function createNet(onStatus) {
   const peers = new Map();
@@ -23,7 +24,7 @@ export function createNet(onStatus) {
     try { so = new WebSocket(url + '?sala=' + sala); } catch { return mqtt(); }
     const to = setTimeout(() => { if (!opened) so.close(); }, 4000);
     so.onopen = () => { opened = true; clearTimeout(to); set('servidor'); send = s => so.readyState === 1 && so.send(JSON.stringify(s)); };
-    so.onmessage = e => { try { const m = JSON.parse(e.data); if (m.you) net.myId = m.you; else if (m.bye) peers.delete(m.id); else put(m.id, m.s); } catch {} };
+    so.onmessage = e => { try { const m = JSON.parse(e.data); if (m.you) { net.myId = m.you; sincroniza(m.hora); } else if (m.bye) peers.delete(m.id); else put(m.id, m.s); } catch {} };
     so.onclose = () => { send = () => {}; if (!opened) mqtt(); else { set('solo'); setTimeout(ws, 3000); } };
   }
   function mqtt() {

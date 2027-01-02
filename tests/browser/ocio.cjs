@@ -2,7 +2,7 @@
 const { abre, cierra, comprueba } = require('./lib.cjs');
 (async () => {
   const h = await abre({ ventana: { width: 640, height: 360 } }), { pg, errores } = h;
-  await pg.evaluate(() => { document.getElementById('name').value = 'p'; __sv.play(); __sv.setTod(1); __sv.juego.E.dinero = 500; });
+  await pg.evaluate(() => { document.getElementById('name').value = 'p'; __sv.play(); __sv.juego.E.dinero = 500; });
   await pg.waitForFunction(() => __sv.sim.fis, null, { timeout: 60000 });
   const boton = t => pg.locator('#pl button', { hasText: t }).first().click();
   const ve = async (x, z) => { await pg.evaluate(([x, z]) => { const s = __sv; s.p.x = x; s.p.z = z; s.p.y = s.W.groundY(x, z); s.W.update(x, z, 999); }, [x, z]); await pg.waitForTimeout(1500); };

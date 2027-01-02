@@ -6,7 +6,7 @@ import { creaMuneco } from './muneco.js';
 import { key } from '../map.js';
 import { rota } from './mat.js';
 
-const CERCA = 45, MAX_COCHES = 12, MAX_MUNECOS = 18;
+const CERCA = 45, MAX_COCHES = 16, MAX_MUNECOS = 20;
 const FIJO = 0x0001ffff; // muros, postes y aparcados: no estorban a quien anda (ver GRUPO_ANDA en muneco.js)
 
 // cerca(x, z) devuelve los bloques cargados alrededor, con sus objetos fijos (arboles, farolas) y coches aparcados
@@ -71,7 +71,7 @@ export function creaMotor(R, M, cerca = () => [], altura = null) {
     coche(tipo, x, z, h, v = 0, ya) {
       const bajo = suelo(x, z, ya ?? M.H(x, z)), y = AVIONES[tipo] && ya > bajo + .5 ? ya : bajo; // un avion puede empezar en el aire
       const crea = MOTOS[tipo] ? creaMoto : BARCOS[tipo] ? creaBarco : AVIONES[tipo] ? creaAvion : creaCoche;
-      const c = crea(R, world, { tipo, x, z, h, v, y });
+      const c = crea(R, world, { tipo, x, z, h, v, y, suelo });
       coches.add(c); alza(x, z); obstaculos([...coches].map(q => q.cuerpo.translation())); return c;
     },
     quitaCoche(c) { if (coches.delete(c)) c.quita(); },

@@ -27,6 +27,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
   const destroz = creaDestroz({ scene, M, W, sim, sonido, delito, toast });
   const dano = creaDano({ scene, M, sim, sonido, toast, delito, herir: (x, z, r) => { for (const c of [...sim.peds, ...sim.agentes]) if (!c.down) { const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz); if (d < r) { const f = (1 - d / r) * 14 + 4, u = Math.max(d, .25); c.down = true; c.gone = 0; c.golpe = { x: dx / u * f, z: dz / u * f, up: 45 + (1 - d / r) * 90, fuerte: true }; } } herir(x, z, r); } });
   const servicios = creaServicios({ scene, M, W, sim, gps, dano, toast });
+  sim.servicios = servicios;
   const compartido = creaCompartido({ scene, sim, p, destroz, dano });
   let vAntes = 0, vehAntes = null, revisa = 0, calma = 0;
 
@@ -74,9 +75,9 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
       if ((revisa -= dt) < 0) {
         revisa = 1.5;
         for (const v of dano.conDano) { const q = v.mesh.position; if (v.dano >= .95 && Math.hypot(q.x - p.x, q.z - p.z) < 200) servicios.llama('bomberos', v, q.x, q.z); }
-        for (const c of sim.peds) if (c.down && c.gone > 1 && Math.hypot(c.x - p.x, c.z - p.z) < 100) { c.herido = true; servicios.llama('ambulancia', c, c.x, c.z); break; }
+        for (const c of [...sim.peds, ...(sim.agentes || [])]) if (c.down && !c.salvado && (c.muerto || (c.espera || 0) > 3.5) && Math.hypot(c.x - p.x, c.z - p.z) < 100) { c.herido = true; c.herida ??= Math.min(1, (c.muneco?.ultimoImpacto || 4) / 14); servicios.llama('ambulancia', c, c.x, c.z); break; }
       }
-      for (const c of sim.peds) if (c.herido && c.gone < 90) c.gone = Math.min(c.gone, 4); // esperan a la ambulancia
+      for (const c of sim.peds) if (c.herido && !c.salvado && c.gone < 90) c.gone = Math.min(c.gone, 4); // esperan a la ambulancia
       servicios.paso(dt, t);
     },
   };

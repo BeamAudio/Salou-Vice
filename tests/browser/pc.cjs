@@ -8,7 +8,7 @@ const FOTOS = process.env.SV_FOTOS;
   const { pg, errores } = h;
   const foto = async n => { if (FOTOS) await pg.screenshot({ path: path.join(FOTOS, n + '.png') }); };
   const juego = async s => { const t = await pg.evaluate(() => __sv.cronometro.tiempo); await pg.waitForFunction(x => __sv.cronometro.tiempo > x, t + s, { timeout: 400000 }); };
-  await pg.evaluate(() => { document.getElementById('name').value = 'prueba'; __sv.play(); __sv.setTod(1); const { sim: s, M, p } = __sv, r = M.nearRoad(333, -200, 200, e => e.cls <= 5 && e.len > 60); s.teleport(r.x, r.z); p.h = Math.atan2(r.dx, r.dz); s.maxCars = 0; s.traffic.forEach(c => c.dead = true); __sv.cam(p.h, .25, 1); });
+  await pg.evaluate(() => { document.getElementById('name').value = 'prueba'; __sv.play(); const { sim: s, M, p } = __sv, r = M.nearRoad(333, -200, 200, e => e.cls <= 5 && e.len > 60); s.teleport(r.x, r.z); p.h = Math.atan2(r.dx, r.dz); s.maxCars = 0; s.traffic.forEach(c => c.dead = true); __sv.cam(p.h, .25, 1); });
   await pg.waitForFunction(() => __sv.sim.fis, null, { timeout: 60000 });
   await juego(1);
   const ui = await pg.evaluate(() => ({ pc: document.body.classList.contains('pc'), botones: [...document.querySelectorAll('#pad button:not(#bAct)')].filter(b => b.offsetParent).length, teclas: document.getElementById('teclas').textContent }));

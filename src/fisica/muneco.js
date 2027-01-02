@@ -28,6 +28,9 @@ export const aVector = q => {
   return [s.x * a, 2 * Math.atan2(ty * (tw < 0 ? -1 : 1), Math.abs(tw)), s.z * a];
 };
 const deVector = ([x, y, z]) => { const a = Math.hypot(x, z), k = a < 1e-6 ? .5 : Math.sin(a / 2) / a; return mulq({ x: x * k, y: 0, z: z * k, w: Math.cos(a / 2) }, { x: 0, y: Math.sin(y / 2), z: 0, w: Math.cos(y / 2) }); };
+const CERO = { x: 0, y: 0, z: 0 };
+// velocidad de giro que lleva de una orientacion a otra en h segundos
+const giroEntre = (a, b, h) => { const e = mulq(b, conj(a)), s = e.w < 0 ? -1 : 1, m = Math.hypot(e.x, e.y, e.z), k = m < 1e-6 ? 0 : 2 * Math.atan2(m, e.w * s) / m * s / h; return { x: e.x * k, y: e.y * k, z: e.z * k }; };
 const enX = a => ({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }), enZ = a => ({ x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) });
 // giro que lleva un miembro colgando (0,-1,0) a apuntar hacia d
 const haciaD = (x, y, z) => { const l = Math.hypot(x, y, z) || 1, w = 1 - y / l, qx = -z / l, qz = x / l, n = Math.hypot(qx, qz, w); return n < 1e-6 ? { x: 1, y: 0, z: 0, w: 0 } : { x: qx / n, y: 0, z: qz / n, w: w / n }; };
@@ -88,43 +91,138 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
 
   // ---- andando: el cuerpo fisico persigue a su guia (el andar por reglas de paso.js). Cada parte tiene su tono: con 1 la
   // sigue al milimetro; tras un golpe baja en esa zona, cede a la fisica y se recupera. Un golpe fuerte corta la guia y cae
-  let sigue = null; const tonos = {}, orden = {}, previa = {}, ff = {};
+  let sigue = null, manso = false; const tonos = {}, orden = {}, previa = {}, ff = {};
   function encarna(g, desdeCero = false) {
-    sigue = g; intentosSube = 0; sube = -1; enPie = 0; tropiezo = 0;
+    sigue = g; nado = null; brazada = null; manos.I = manos.D = null; pierde = 0; edad = 0; intentosSube = 0; sube = -1; enPie = 0; tropiezo = 0;
     for (const n in cuerpos) { tonos[n] = desdeCero ? .12 : 1; orden[n] = null; previa[n] = null; ff[n] = { x: 0, y: 0, z: 0 }; const b = cuerpos[n]; b.setGravityScale(0, true); b.collider(0).setCollisionGroups(GRUPO_ANDA); }
   }
   function cae() {
-    if (!sigue) return; sigue = null; tono = .3; t = 0; enPie = 0; quieto = 0; sube = -1;
+    if (!sigue && !nado) return; sigue = nado = null; golpeo = mira = null; manos.I = manos.D = null; tono = .3; t = 0; enPie = 0; quieto = 0; sube = -1;
     for (const n in cuerpos) { const b = cuerpos[n]; b.setGravityScale(1, true); b.collider(0).setCollisionGroups(GRUPO); }
     vPrev = { ...pelvis.linvel() };
   }
-  let edad = 0, bocaAbajo = false;
+  let edad = 0, bocaAbajo = false, nado = null, pierde = 0, ritmoG = 1 / 60;
+  // ---- manos con intencion (pegar, apuntar, agarrarse, bracear): una fuerza limitada tira de la mano hacia un punto y el
+  // tronco se lleva la reaccion. El camino del brazo, el giro del hombro y el retroceso salen de la fisica
+  const manos = { I: null, D: null }; let golpeo = null, mira = null;
+  const punta = l => { const b = cuerpos['ante' + l]; return suma(b.translation(), rota(b.rotation(), { x: 0, y: -.17, z: 0 })); };
+  const hombro = l => suma(cuerpos.pecho.translation(), rota(cuerpos.pecho.rotation(), { x: l === 'I' ? .23 : -.23, y: .14, z: 0 }));
+  function tiraMano(l, dt) {
+    const o = manos[l]; if (!o) return; const b = cuerpos['ante' + l], P = punta(l), v = suma(b.linvel(), cruz(b.angvel(), resta(P, b.translation())));
+    const k = o.rigidez ?? 420, c = o.freno ?? 26, f = { x: (o.p.x - P.x) * k - (v.x - (o.v?.x || 0)) * c, y: (o.p.y - P.y) * k - (v.y - (o.v?.y || 0)) * c + 22, z: (o.p.z - P.z) * k - (v.z - (o.v?.z || 0)) * c };
+    const m = Math.hypot(f.x, f.y, f.z), g = Math.min(1, o.fuerza / (m || 1)) * dt, J = por(f, g);
+    b.applyImpulseAtPoint(J, P, true); cuerpos.pecho.applyImpulseAtPoint(por(J, -.55), hombro(l), true);
+  }
+  function pasoManos(dt) {
+    if (mira) { // apuntar: las dos manos al frente, a la altura de los ojos; el arma pesa y el pulso tiembla
+      mira.t -= dt; if (mira.t <= 0) { mira = null; if (!golpeo) manos.I = manos.D = null; }
+      else { const d = { x: Math.sin(mira.h) * Math.cos(mira.alza), y: Math.sin(mira.alza), z: Math.cos(mira.h) * Math.cos(mira.alza) }, lx = Math.cos(mira.h), lz = -Math.sin(mira.h), c = cuerpos.pecho.translation(), y = c.y + .19, a = mira.largo;
+        manos.D = { p: { x: c.x + d.x * a - lx * .05, y: y + d.y * a, z: c.z + d.z * a - lz * .05 }, v: sigue?.vel, fuerza: 190, rigidez: 900, freno: 34 };
+        manos.I = { p: { x: c.x + d.x * (a + mira.delante) + lx * .02, y: y - .03 + d.y * a, z: c.z + d.z * (a + mira.delante) + lz * .02 }, v: sigue?.vel, fuerza: 170, rigidez: 800, freno: 32 }; } }
+    if (golpeo) {
+      const g = golpeo, l = g.lado, o = l === 'D' ? 'I' : 'D', q = g.meta(), c = cuerpos.pecho.translation(), dx = q.x - c.x, dz = q.z - c.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, lx = uz * (l === 'I' ? 1 : -1), lz = -ux * (l === 'I' ? 1 : -1); g.t += dt;
+      const guardia = (L, s, atras) => ({ p: { x: c.x + ux * (.26 - atras) + lx * s, y: c.y + .2, z: c.z + uz * (.26 - atras) + lz * s }, fuerza: 120, rigidez: 500, freno: 24 });
+      manos[o] = guardia(o, -.14, 0);
+      const par_ = k => { const s = (l === 'D' ? 1 : -1) * k * dt; cuerpos.pecho.applyTorqueImpulse({ x: 0, y: s, z: 0 }, true); cuerpos.pelvis.applyTorqueImpulse({ x: 0, y: s * .4, z: 0 }, true); };
+      if (g.fase === 'carga') { manos[l] = guardia(l, .2, .34); par_(-16); if (g.t > .11) { g.fase = 'suelta'; g.t = 0; } }
+      else if (g.fase === 'suelta') {
+        manos[l] = { p: { x: q.x + ux * .22, y: q.y, z: q.z + uz * .22 }, fuerza: g.fuerza, rigidez: 2600, freno: 5 }; par_(34);
+        cuerpos.pecho.applyImpulse({ x: ux * 60 * dt, y: 0, z: uz * 60 * dt }, true);
+        const P = punta(l), b = cuerpos['ante' + l], v = suma(b.linvel(), cruz(b.angvel(), resta(P, b.translation()))), rap = v.x * ux + v.z * uz; g.rap = Math.max(g.rap, rap);
+        if (Math.hypot(P.x - q.x, P.y - q.y, P.z - q.z) < .24) { // ha llegado: lo que hace depende de lo rapido que iba el puño
+          const V = Math.max(0, g.rap); b.applyImpulseAtPoint({ x: -ux * V * 2.4, y: 0, z: -uz * V * 2.4 }, P, true); cuerpos.pecho.applyImpulse({ x: -ux * V * 1.3, y: 0, z: -uz * V * 1.3 }, true); g.fase = 'vuelve'; g.t = 0; g.alDar?.(V, ux, uz);
+        } else if (g.t > .34) { g.fase = 'vuelve'; g.t = 0; g.falla?.(); }
+      } else { manos[l] = guardia(l, .14, .02); if (g.t > .3) { golpeo = null; manos.I = manos.D = null; } }
+    }
+    tiraMano('I', dt); tiraMano('D', dt);
+  }
+  // ---- andando con fuerza limitada: cada parte acelera hacia donde la guia quiere que este, pero solo lo que dan sus
+  // musculos. La gravedad, la inercia, los tirones de los brazos y los choques son de verdad; si el peso se va demasiado, cae
+  // [rapidez del musculo (rad/s), amortiguamiento, aceleracion maxima, giro maximo]
+  const MUSC = { pelvis: [34, 1, 140, 300], pecho: [30, .95, 130, 280], cabeza: [28, .85, 130, 330], brazo: [24, .6, 200, 600], ante: [24, .55, 260, 800], muslo: [60, 1, 700, 2400], pierna: [70, 1, 1100, 3200] };
+  const musc = Object.fromEntries(Object.keys(PARTES).map(n => [n, MUSC[n.replace(/[ID]$/, '')] || MUSC[n]]));
   function pasoGuiado(dt) {
     const M = sigue.cuerpos; if (!M.pelvis) return; edad += dt;
     // ¿le han dado? lo que se ha desviado el cuerpo de lo que se le pidio en el paso anterior
     for (const n of ['pelvis', 'pecho', 'piernaI', 'piernaD']) {
-      const o = orden[n]; if (!o) continue; const v = cuerpos[n].linvel(), d = Math.hypot(v.x - o.x, v.y - o.y, v.z - o.z);
-      if (d > TUMBA && tonos[n] > .5) { ultimoImpacto = d; cae(); return; }
-      if (d > DESEQUILIBRA && tonos[n] > .8) { afloja(n, .3); ultimoImpacto = Math.max(ultimoImpacto, d); }
+      const o = orden[n]; if (!o) continue; const v = cuerpos[n].linvel(), d = Math.hypot(v.x - o.x, v.y - o.y, v.z - o.z), pierna = n.startsWith('pierna');
+      if (d > TUMBA * (pierna ? 1.5 : 1) && tonos[n] > .5) { ultimoImpacto = d; cae(); return; }
+      if (d > DESEQUILIBRA * (pierna ? 2 : 1) && tonos[n] > .8) { afloja(n, .3); ultimoImpacto = Math.max(ultimoImpacto, d); }
     }
-    const P = M.pelvis.p, A = pelvis.translation(), salto = Math.hypot(P.x - A.x, P.z - A.z) > 1.1;
-    const nueva = previa.pelvis !== P, hace = edad; if (nueva) edad = 0;
+    const P = M.pelvis.p, A = pelvis.translation(), aparte = Math.hypot(P.x - A.x, P.z - A.z), salto = aparte > 1.6;
+    // el equilibrio: con la cadera fuera de los pies mas de un momento, ya no hay quien lo sujete
+    pierde = !salto && (aparte > .52 || rota(cuerpos.pecho.rotation(), { x: 0, y: 1, z: 0 }).y < .45) ? pierde + dt : Math.max(0, pierde - dt * 2);
+    if (pierde > .22 && !manso) { pierde = 0; cae(); return; }
+    const nueva = previa.pelvis !== P, hace = edad; if (nueva) { ritmoG = Math.min(.06, hace); edad = 0; }
+    const reaccion = { x: 0, y: 0, z: 0 };
     for (const n in cuerpos) {
       const b = cuerpos[n], g = M[n]; if (!g) continue;
       const k = tonos[n] = Math.min(1, tonos[n] + dt);
       if (salto) { b.setTranslation(g.p, true); b.setRotation(g.q, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); orden[n] = null; previa[n] = g.p; continue; }
-      const T = g.p, f = ff[n]; if (previa[n] !== T) { const a = previa[n], h = Math.max(dt, hace); if (a) { f.x = (T.x - a.x) / h; f.y = (T.y - a.y) / h; f.z = (T.z - a.z) / h; } previa[n] = T; }
-      const p = b.translation(), v = b.linvel(), w = b.angvel(), K = .5 / dt, c = { x: (T.x - p.x) * K + f.x * .5, y: (T.y - p.y) * K + f.y * .5, z: (T.z - p.z) * K + f.z * .5 }, l = Math.hypot(c.x, c.y, c.z); if (l > 9) { c.x *= 9 / l; c.y *= 9 / l; c.z *= 9 / l; }
-      const q = b.rotation(), e = mulq(g.q, conj(q)), sg = e.w < 0 ? -1 : 1, s = Math.hypot(e.x, e.y, e.z), a = s < 1e-6 ? 0 : 2 * Math.atan2(s, e.w * sg) / s * sg * .5 / dt, W = { x: e.x * a, y: e.y * a, z: e.z * a }, lw = Math.hypot(W.x, W.y, W.z); if (lw > 22) { W.x *= 22 / lw; W.y *= 22 / lw; W.z *= 22 / lw; }
-      const u = k * k * (k < 1 ? .55 : 1), caeG = (1 - u) * 9.81 * dt * .6;
-      const o = { x: v.x + (c.x - v.x) * u, y: v.y + (c.y - v.y) * u - caeG, z: v.z + (c.z - v.z) * u };
-      b.setLinvel(o, true); b.setAngvel({ x: w.x + (W.x - w.x) * u, y: w.y + (W.y - w.y) * u, z: w.z + (W.z - w.z) * u }, true); orden[n] = o;
+      const T = g.p, f = ff[n]; if (previa[n] !== T) { const a = previa[n], h = Math.max(dt, hace); if (a) { f.x = (T.x - a.x) / h; f.y = (T.y - a.y) / h; f.z = (T.z - a.z) / h; f.q = g.q; f.w = giroEntre(f.qa || g.q, g.q, h); } f.qa = { ...g.q }; previa[n] = T; }
+      const [w0, z, amax, gmax] = musc[n], brazo = n.startsWith('brazo') || n.startsWith('ante'), ocupada = brazo && manos[n.slice(-1)], u = k * k * (k < 1 ? .55 : 1) * (ocupada ? .05 : 1), w = w0 * Math.sqrt(u), den = 1 + 2 * z * w * dt + w * w * dt * dt;
+      // el hueco entre dos fotogramas de la guia se rellena con su propia velocidad
+      const p = b.translation(), v = b.linvel(), av = Math.max(-.05, Math.min(.02, edad + dt - ritmoG)), e = { x: T.x + f.x * av - p.x - v.x * dt, y: T.y + f.y * av - p.y - v.y * dt, z: T.z + f.z * av - p.z - v.z * dt };
+      const ac = { x: (w * w * e.x + 2 * z * w * (f.x - v.x)) / den, y: (w * w * e.y + 2 * z * w * (f.y - v.y)) / den, z: (w * w * e.z + 2 * z * w * (f.z - v.z)) / den };
+      const l = Math.hypot(ac.x, ac.y, ac.z), tope = amax * Math.max(.06, u), r = l > tope ? tope / l : 1; ac.x *= r; ac.y *= r; ac.z *= r;
+      if (brazo || n === 'cabeza') { const m = b.mass(); reaccion.x -= ac.x * m; reaccion.y -= ac.y * m; reaccion.z -= ac.z * m; }
+      const pesa = (1 - Math.min(1, u * 1.6)) * 9.81; // los musculos flojos no aguantan el peso de esa parte
+      const o = { x: v.x + ac.x * dt, y: v.y + (ac.y - pesa) * dt, z: v.z + ac.z * dt }; b.setLinvel(o, true); orden[n] = o;
+      const q = b.rotation(), dq = mulq(g.q, conj(q)), sg = dq.w < 0 ? -1 : 1, s = Math.hypot(dq.x, dq.y, dq.z), a = s < 1e-6 ? 0 : 2 * Math.atan2(s, dq.w * sg) / s * sg, W = b.angvel(), fw = f.w || CERO;
+      const al = { x: (w * w * (dq.x * a - W.x * dt) + 2 * z * w * (fw.x - W.x)) / den, y: (w * w * (dq.y * a - W.y * dt) + 2 * z * w * (fw.y - W.y)) / den, z: (w * w * (dq.z * a - W.z * dt) + 2 * z * w * (fw.z - W.z)) / den }, la = Math.hypot(al.x, al.y, al.z), ra = la > gmax * u ? gmax * u / la : 1;
+      b.setAngvel({ x: W.x + al.x * ra * dt, y: W.y + al.y * ra * dt, z: W.z + al.z * ra * dt }, true);
     }
+    // el braceo empuja el tronco al reves: por eso balancea y se retuerce al correr
+    if (!salto) { const h = por(reaccion, dt * .6); cuerpos.pecho.applyImpulse(h, true); if (orden.pecho) { const m = cuerpos.pecho.mass(); orden.pecho = { x: orden.pecho.x + h.x / m, y: orden.pecho.y + h.y / m, z: orden.pecho.z + h.z / m }; } }
+    if (golpeo || mira || manos.I || manos.D) { pasoManos(dt); orden.pecho = null; }
+  }
+  // ---- nadar: flota lo que pesa menos que el agua, cada parte arrastra agua al moverse y lo que empuja son las manos y los
+  // pies. Cada brazo decide cuando tirar y cuando volver segun donde tiene la mano y lo que hace el otro
+  const FLOTA = { pelvis: 1.03, pecho: 1.22, cabeza: 1.03, brazo: .98, ante: .96, muslo: .99, pierna: .97 };
+  const PALA = { ante: 62, pierna: 34, pecho: 30, pelvis: 24, cabeza: 9, brazo: 16, muslo: 22 }; // cuanta agua mueve cada parte
+  let brazada = null, respira = 0, patada = 0;
+  function pasoNado(dt, suelo) {
+    const N = nado, f = { x: Math.sin(N.h), z: Math.cos(N.h) }, lx = f.z, lz = -f.x, av = Math.min(1, N.v / 1.1); t += dt;
+    const pc = cuerpos.pecho.translation(), vp = cuerpos.pecho.linvel(), sup = (x, z) => N.sup(x, z), y0 = sup(pc.x, pc.z);
+    for (const n in cuerpos) { const b = cuerpos[n], clase = n.replace(/[ID]$/, '') in FLOTA ? n.replace(/[ID]$/, '') : n, c = b.translation(), v = b.linvel(), w = b.angvel(), m = b.mass(), r = PARTES[n][3], e = Math.max(0, Math.min(1, (sup(c.x, c.z) - c.y + r) / (2 * r))); if (!e) continue;
+      const rap = Math.hypot(v.x, v.y, v.z), D = Math.min(m * .6 / dt, PALA[clase] * (.35 + rap)) * e; // cuadratica: a mas prisa, mucha mas agua
+      const L = rota(b.rotation(), { x: 0, y: 1, z: 0 }), largo_ = v.x * L.x + v.y * L.y + v.z * L.z, K = largo_ * .8; // a lo largo el cuerpo corta el agua; de traves la empuja: por eso una mano de canto no hace nada y una palma si
+      b.applyImpulse({ x: -(v.x - L.x * K) * D * dt, y: (9.81 * m * FLOTA[clase] * e - (v.y - L.y * K) * D) * dt, z: -(v.z - L.z * K) * D * dt }, true); const k = Math.max(0, 1 - 3.2 * e * dt); b.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true); }
+    // postura: avanzando se tumba y rueda con cada brazada; parado, casi de pie
+    brazada ||= { I: { f: 'tira', t: 0 }, D: { f: 'vuelve', t: .3 } };
+    const rueda = av * .5 * ((brazada.I.f === 'tira' ? 1 : 0) - (brazada.D.f === 'tira' ? 1 : 0)), tumba = .18 + av * 1.22, base = qy(N.h), torso = mulq(base, mulq(enX(tumba), { x: 0, y: Math.sin(rueda / 2), z: 0, w: Math.cos(rueda / 2) }));
+    respira = Math.max(0, respira - dt); const gira = av > .4 && respira > 0 ? .95 : 0;
+    par(cuerpos.pecho, torso, 46, 62, dt); par(cuerpos.pelvis, mulq(base, enX(tumba * .97)), 46, 62, dt); musculo('cabeza', mulq(torso, mulq({ x: 0, y: Math.sin(-gira / 2), z: 0, w: Math.cos(gira / 2) }, enX(-tumba * .55))), 170, 14, dt, cuerpos.pecho);
+    for (const [l, s] of [['I', 1], ['D', -1]]) {
+      const B = brazada[l], O = brazada[l === 'I' ? 'D' : 'I'], M = punta(l), S = hombro(l), ade = (M.x - S.x) * f.x + (M.z - S.z) * f.z; B.t += dt; let p;
+      if (av > .25) {
+        // tira por debajo hasta la cadera; cuando ya no empuja, sale del agua y vuelve por el aire. No empieza a tirar hasta que el otro casi ha acabado
+        if (B.f === 'tira' && (ade < -.34 || B.t > 1.3)) { B.f = 'vuelve'; B.t = 0; if (l === 'D' && ++B.n % 2 !== 1 || !B.n) { B.n ||= 1; respira = .55; } }
+        else if (B.f === 'vuelve' && (ade > .44 || B.t > .9)) { B.f = 'espera'; B.t = 0; }
+        if (B.f === 'espera' && (O.f !== 'tira' || B.t > .5)) { B.f = 'tira'; B.t = 0; }
+        const tira = B.f === 'tira', k = tira ? -.62 : .62, alto = tira ? -.38 * Math.max(0, 1 - Math.abs(ade) * 1.3) - .12 : .26 * Math.max(0, 1 - Math.abs(ade) * 1.5) + .04;
+        p = { x: S.x + f.x * k + lx * s * .06, y: (tira ? S.y : Math.max(S.y, y0)) + alto, z: S.z + f.z * k + lz * s * .06 };
+        manos[l] = { p, v: vp, fuerza: tira ? 90 + 70 * av : 70, rigidez: 320, freno: 9 };
+      } else { const a = N.ph * 2.3 + (s > 0 ? 0 : .5); p = { x: S.x + lx * s * (.28 + .2 * Math.sin(a)) + f.x * (.3 + .1 * Math.cos(a)), y: y0 - .24 + .05 * Math.cos(a), z: S.z + lz * s * (.28 + .2 * Math.sin(a)) + f.z * (.3 + .1 * Math.cos(a)) }; manos[l] = { p, v: vp, fuerza: 42, rigidez: 190, freno: 9 }; }
+      tiraMano(l, dt);
+      // piernas: batido desde la cadera; la rodilla cede sola con el agua. Parado, pedalea
+      const c = patada + (s > 0 ? 0 : Math.PI), muslo = av > .25 ? .05 + .3 * Math.sin(c) : -.55 + .35 * Math.sin(c * .5), rod = av > .25 ? .16 + .22 * Math.max(0, -Math.cos(c)) : .8 + .45 * Math.cos(c * .5);
+      musculo('muslo' + l, mulq(cuerpos.pelvis.rotation(), enX(muslo)), 260, 13, dt, cuerpos.pelvis); musculo('pierna' + l, mulq(cuerpos['muslo' + l].rotation(), enX(rod)), 190, 10, dt, cuerpos['muslo' + l]);
+    }
+    N.ph += dt; patada += dt * (av > .25 ? 9 + 5 * av : 6.5);
+    // quien manda es el jugador: la corriente de su avance arrastra la cadera hacia donde esta nadando, sin clavarla
+    const q = pelvis.translation(), v = pelvis.linvel(), dx = N.x - f.x * .55 * av - q.x, dz = N.z - f.z * .55 * av - q.z, lejos = Math.hypot(dx, dz), F = 1 / Math.max(1, Math.hypot(dx * 640, dz * 640) / 980);
+    if (lejos > 3) { const T = { x: dx, y: 0, z: dz }; for (const b of Object.values(cuerpos)) b.setTranslation(suma(b.translation(), T), true); }
+    else pelvis.applyImpulse({ x: (dx * 640 * F + (Math.sin(N.h) * N.v - v.x) * 55) * dt, y: 0, z: (dz * 640 * F + (Math.cos(N.h) * N.v - v.z) * 55) * dt }, true);
+    // la cabeza busca aire
+    const cab = cuerpos.cabeza.translation(), falta = y0 + (av > .4 ? .02 : .16) - cab.y; if (falta > 0) cuerpos.pecho.applyImpulse({ x: 0, y: Math.min(260, falta * 900) * dt, z: 0 }, true);
+    for (const b of Object.values(cuerpos)) { const c = b.translation(), h = suelo(c.x, c.z, c.y) + .08 - c.y; if (h > 0) { const u = b.linvel(); b.setLinvel({ x: u.x * .9, y: Math.max(u.y, h * 6), z: u.z * .9 }, true); } }
   }
   const afloja = (n, a) => { if (tonos[n] === undefined) return; tonos[n] = Math.min(tonos[n], a); for (const o of VECINAS[n] || []) tonos[o] = Math.min(tonos[o], a + .3); };
   if (guia) encarna(guia);
 
   function paso(dt, suelo) {
+    if (nado) return pasoNado(dt, suelo);
     if (sigue) return pasoGuiado(dt);
     t += dt;
     const c = pelvis.translation(), v = pelvis.linvel(), rap = Math.hypot(v.x, v.y, v.z), piso = suelo(c.x, c.z, c.y);
@@ -227,7 +325,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
   }
   return {
     cuerpos, paso, encarna, cae,
-    get guia() { return sigue; }, get guiado() { return !!sigue; }, // anda con su cuerpo fisico
+    get guia() { return sigue; }, get guiado() { return !!sigue || !!nado; }, get nadando() { return !!nado; }, get ocupado() { return !!golpeo; }, get apuntando() { return !!mira; }, punta, // anda con su cuerpo fisico
     get recuperado() { return enPie > .5; },
     get tono() { return tono; },
     get fase() { return fase; },
@@ -270,6 +368,16 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
       quieto = 0;
       ultimoImpacto = Math.max(ultimoImpacto, mag / 35);
     },
+    // un puñetazo a un punto que se mueve: meta() -> {x, y, z}; alDar(velocidad del puño, ux, uz) si llega
+    pega({ meta, alDar, falla, fuerza = 420 }) { if (!sigue || golpeo) return false; mira = null; const c = punta('D'), d = punta('I'), q = meta(), cd = Math.hypot(c.x - q.x, c.z - q.z), ci = Math.hypot(d.x - q.x, d.z - q.z); golpeo = { lado: this.ultimoPuno === 'D' ? 'I' : this.ultimoPuno === 'I' ? 'D' : cd <= ci ? 'D' : 'I', fase: 'carga', t: 0, rap: 0, meta, alDar, falla, fuerza }; this.ultimoPuno = golpeo.lado; return true; },
+    apunta(h, { alza = 0, t = .12, largo = false } = {}) { if (!sigue || golpeo) return; if (!mira) mira = {}; mira.h = h; mira.alza = alza; mira.t = Math.max(mira.t || 0, t); mira.largo = largo ? .3 : .5; mira.delante = largo ? .26 : -.02; },
+    // el arma empuja hacia atras y hacia arriba: las manos saltan y vuelven solas a la mira
+    retroceso(h, J) { if (!sigue) return; for (const [l, k] of [['D', 1], ['I', .6]]) cuerpos['ante' + l].applyImpulseAtPoint({ x: -Math.sin(h) * J * k, y: J * .9 * k, z: -Math.cos(h) * J * k }, punta(l), true); cuerpos.pecho.applyImpulse({ x: -Math.sin(h) * J * 1.6, y: 0, z: -Math.cos(h) * J * 1.6 }, true); orden.pecho = null; },
+    agarra(p, fuerza = 200) { manos.I = p && { p: p.I || p, fuerza, rigidez: 700, freno: 26 }; manos.D = p && { p: p.D || p, fuerza, rigidez: 700, freno: 26 }; },
+    // al agua: { x, z, h, v, sup(x, z) }; null para salir
+    nada(o) { if (!o) { nado = null; manos.I = manos.D = null; brazada = null; return; } if (!nado) { sigue = null; golpeo = mira = null; for (const n in cuerpos) { const b = cuerpos[n]; b.setGravityScale(1, true); b.collider(0).setCollisionGroups(GRUPO_ANDA); } nado = { ph: 0 }; } Object.assign(nado, o); },
+    // dentro de un coche (al bajar) no choca con el
+    choca(si) { manso = !si; for (const n in cuerpos) cuerpos[n].collider(0).setCollisionGroups(si ? (sigue ? GRUPO_ANDA : GRUPO) : 0); },
     posicion() { return pelvis.translation(); },
     quita() { for (const b of Object.values(cuerpos)) world.removeRigidBody(b); },
   };

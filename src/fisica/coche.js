@@ -1,19 +1,25 @@
 // Vehiculo como cuerpo rigido: cuatro ruedas con muelle, amortiguador y neumatico con agarre limitado.
 // El giro, el balanceo, el cabeceo y el derrape salen de las fuerzas; aqui no hay movimientos escritos.
-import { rota, suma, resta, por, punto, cruz, qy } from './mat.js';
+import { rota, suma, resta, por, punto, cruz, qy, mulq } from './mat.js';
 
 // masa (kg), media anchura, media altura, medio largo, motor (m/s2), punta (m/s), frenada (m/s2), agarre
 export const VEHICULOS = { // el kart no esta en la calle: solo sale en el karting
   sedan: [1400, .9, .55, 2.25, 6.5, 50, 10, 1.15], hatch: [1150, .88, .55, 1.95, 6, 44, 10, 1.1], suv: [1900, .98, .7, 2.3, 5.8, 44, 9.5, 1.05],
   van: [2400, 1, .95, 2.6, 4.2, 34, 8, .95], sport: [1350, .95, .48, 2.2, 9, 64, 12, 1.4], kart: [165, .6, .3, .8, 6.2, 19.5, 11, 1.95], bus: [11000, 1.25, 1.35, 6, 2.6, 27, 6, .85],
+  // servicios: una ambulancia cargada pasa de las tres toneladas y media; un camion de bomberos, de las doce
+  ambulancia: [3600, 1.02, 1.05, 2.75, 4, 38, 7.5, .95], bomberos: [12500, 1.22, 1.35, 3.25, 2.5, 28, 5.6, .85], grua: [5200, 1.08, 1.05, 2.85, 3.1, 30, 6.2, .88],
 };
 const RUEDA = .33, REPOSO = .32, G = 9.81;
 
-export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
+export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0, suelo = null }) {
   const [masa, ax, ay, az, motor, punta, freno, agarre] = VEHICULOS[tipo] || VEHICULOS.sedan;
   const alturaCentro = RUEDA + REPOSO * .5; // centro sobre el suelo con los muelles ya en equilibrio: al aparecer ni cae ni bota
-  const cuerpo = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + alturaCentro, z).setRotation(qy(h))
-    .setLinvel(Math.sin(h) * v, 0, Math.cos(h) * v).setAngularDamping(.6).setCanSleep(false).setCcdEnabled(true));
+  // inclinado como la calle y con los muelles en su sitio desde el primer instante: si naciera plano en una cuesta, botaria
+  let giro = qy(h), vy = 0;
+  if (suelo) { const s = Math.sin(h), c = Math.cos(h), L = az * .68, A = ax * .85, en = (l, d) => suelo(x + c * l * A + s * d * L, z - s * l * A + c * d * L, y + 1), d1 = (en(-1, 1) + en(1, 1)) / 2, d2 = (en(-1, -1) + en(1, -1)) / 2, l1 = (en(1, 1) + en(1, -1)) / 2, l2 = (en(-1, 1) + en(-1, -1)) / 2, lim = (a, m) => Math.max(-m, Math.min(m, a));
+    const cab = -lim(Math.atan2(d1 - d2, 2 * L), .4), lad = lim(Math.atan2(l1 - l2, 2 * A), .3); giro = mulq(giro, mulq({ x: Math.sin(cab / 2), y: 0, z: 0, w: Math.cos(cab / 2) }, { x: 0, y: 0, z: Math.sin(lad / 2), w: Math.cos(lad / 2) })); y = (d1 + d2) / 2; vy = -Math.tan(cab) * v; }
+  const cuerpo = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, y + alturaCentro, z).setRotation(giro)
+    .setLinvel(Math.sin(h) * v, vy, Math.cos(h) * v).setAngularDamping(.6).setCanSleep(false).setCcdEnabled(true));
   // caja de la carroceria por encima de las ruedas; la masa se pone baja, como en un coche de verdad
   const colision = R.ColliderDesc.cuboid(ax, ay * .75, az).setTranslation(0, ay * .45, 0).setFriction(.4).setRestitution(.05)
     .setMassProperties(masa, { x: 0, y: -ay * .55, z: 0 },
@@ -34,10 +40,12 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0 }) {
       const eje = suma(c, rota(q, r.local)), piso = suelo(eje.x, eje.z, eje.y);
       const comp = piso + RUEDA + REPOSO - eje.y;
       r.suelo = comp > 0 && arriba.y > .3; r.alto = eje.y - Math.max(0, REPOSO - Math.max(0, comp));
-      if (!r.suelo) continue;
+      if (!r.suelo) { r.antes = null; continue; }
       const contacto = { x: eje.x, y: Math.min(eje.y, piso), z: eje.z };
       const brazo = resta(contacto, com), vp = suma(lin, cruz(ang, brazo));
-      const fn = Math.max(0, k * Math.min(comp, REPOSO * 1.6) - amort * vp.y);
+      // el amortiguador frena lo que se encoge el muelle, no lo que sube el coche: en una cuesta ir hacia arriba no lo hunde
+      const encoge = r.antes == null ? 0 : Math.max(-3, Math.min(3, (comp - r.antes) / dt)); r.antes = comp;
+      const fn = Math.max(0, k * Math.min(comp, REPOSO * 1.6) + amort * encoge);
       cuerpo.applyImpulseAtPoint({ x: 0, y: fn * dt, z: 0 }, eje, true);
       const a = r.delantera ? volante : 0;
       let fx = delante.x, fz = delante.z; const n = Math.hypot(fx, fz) || 1; fx /= n; fz /= n;

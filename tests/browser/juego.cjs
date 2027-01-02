@@ -2,7 +2,7 @@
 const { abre, cierra, comprueba } = require('./lib.cjs');
 (async () => {
   const h = await abre({ ventana: { width: 800, height: 450 } }), { pg, errores } = h;
-  await pg.evaluate(() => { document.getElementById('name').value = 'p'; __sv.play(); __sv.setTod(1); });
+  await pg.evaluate(() => { document.getElementById('name').value = 'p'; __sv.play(); });
   await pg.waitForTimeout(8000);
   const filas = () => pg.$$eval('#pl button', l => l.map(b => b.textContent));
   await pg.click('#bMenu'); await pg.click('#bJobs');

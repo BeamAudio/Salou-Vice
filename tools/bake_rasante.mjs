@@ -11,6 +11,10 @@ import { creaPuentes } from '../src/world/puentes.js';
 import { borde } from '../src/puerto.js';
 import { previo, excluidos } from './rasante_previo.mjs';
 
+// El terreno manda: W0 es cuanto tira cada nodo hacia su cota medida, HOLG los metros que se puede apartar sin que le cueste
+// mucho mas, TOPEP lo que llega a pesar un quiebro y WV lo que cuesta que dos nodos vecinos se corrijan distinto (un escalon).
+// Con un arraigo flojo salia mas barato levantar el paseo de Salou 12 m que quebrar la calle al pie de una cuesta.
+const W0 = .15, TOPEP = 30, HOLG = 1.5, WV = .25;
 const M = await cargaMapa(), { tram, puentes } = await previo(M), { X0, Z0, G, gw, gh } = M, base = M.hg.slice();
 const { cercaVia, puente } = excluidos(tram, puentes), esPuente = (x, z) => puente.has(Math.round(x / 16) + ',' + Math.round(z / 16));
 aplanaCalles(M, (x, z) => cercaVia(x, z, 17) || esPuente(x, z)); // buen punto de partida: perfil suave por la red de calles
@@ -37,7 +41,12 @@ for (const e of vias) for (let s = 0; s <= e.len; s += PASO) {
   const L = [], t = .12 * LARGO / e.hw; pesos(q.x + q.mx * e.hw, q.z + q.mz * e.hw, t, L); pesos(q.x - q.mx * e.hw, q.z - q.mz * e.hw, -t, L); fila(L);
 }
 // arraigo al terreno: muy flojo en la calle y fuerte al borde del talud, para no dejar escalones en las fincas
-nodos.forEach((k, v) => { const d = Math.max(0, lejos[k]), w = .05 + .9 * Math.min(1, d / TALUD) ** 2; col.push(v); val.push(w); ini.push(col.length); rhs.push(w * y0[v]); });
+const llano = k => { const a = k % gw, b = k / gw | 0; let mn = 1e9; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const q = (b + j) * gw + a + i; if (a + i >= 0 && a + i < gw && b + j >= 0 && b + j < gh) mn = Math.min(mn, base[q]); } return mn; };
+const ancla = new Float64Array(n);
+nodos.forEach((k, v) => { const d = Math.max(0, lejos[k]), mn = llano(k), costa = mn < 3 ? 1 : mn < 8 ? (8 - mn) / 5 : 0, w = ancla[v] = W0 + .9 * Math.min(1, d / TALUD) ** 2 + .5 * costa; col.push(v); val.push(w); ini.push(col.length); rhs.push(w * base[k]); });
+// y la correccion tiene que morir poco a poco: dos nodos vecinos no pueden corregirse muy distinto, o sale un escalon
+const nAncla = rhs.length;
+nodos.forEach((k, v) => { const a = k % gw; for (const j of [a > 0 ? k - 1 : -1, a < gw - 1 ? k + 1 : -1, k - gw, k + gw]) { if (j < 0 || j >= gw * gh || base[j] < .6) continue; const u = idx[j]; if (u >= 0 && j < k) continue; col.push(v); val.push(WV); let b = WV * (base[k] - base[j]); if (u >= 0) { col.push(u); val.push(-WV); } else b += WV * M.hg[j]; ini.push(col.length); rhs.push(b); } });
 const m = rhs.length, I = Int32Array.from(ini), C = Int32Array.from(col), V = Float64Array.from(val), r0 = Float64Array.from(rhs); console.log('ecuaciones', m);
 const peso = new Float64Array(m).fill(1);
 const At = (r, out) => { out.fill(0); for (let i = 0; i < m; i++) { const f = r[i] * peso[i]; if (f) for (let k = I[i]; k < I[i + 1]; k++) out[C[k]] += V[k] * f; } }, A = (x, out) => { for (let i = 0; i < m; i++) { let s = 0; for (let k = I[i]; k < I[i + 1]; k++) s += V[k] * x[C[k]]; out[i] = s; } };
@@ -45,12 +54,14 @@ const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] 
 const x = y0.slice(), Ax = new Float64Array(m), g = new Float64Array(n), Ap = new Float64Array(m), diag = new Float64Array(n);
 // los quiebros grandes cuentan mas en cada vuelta: se reparte el error hasta que no queda ninguno que se note
 for (let v = 0; v < 5; v++) {
-  A(x, Ax); if (v) for (let i = 0; i < m - n; i++) { const e = Math.abs(Ax[i] - r0[i]); peso[i] = Math.min(150, peso[i] * (1 + (e / .06) ** 2)); }
+  A(x, Ax); if (v) { for (let i = 0; i < nAncla - n; i++) { const e = Math.abs(Ax[i] - r0[i]); peso[i] = Math.min(TOPEP, peso[i] * (1 + (e / .06) ** 2)); }
+    for (let q = 0; q < n; q++) { const e = Math.abs(x[q] - base[nodos[q]]); peso[nAncla - n + q] = (1 + (e / HOLG) ** 2) ** 2; }
+    for (let i = nAncla; i < m; i++) { const e = Math.abs(Ax[i] - r0[i]) / WV; peso[i] = (1 + (e / 1.2) ** 2) ** 1.5; } }
   diag.fill(0); for (let i = 0; i < m; i++) for (let k = I[i]; k < I[i + 1]; k++) diag[C[k]] += V[k] * V[k] * peso[i];
   const r = new Float64Array(m); for (let i = 0; i < m; i++) r[i] = r0[i] - Ax[i]; At(r, g); const z = g.map((q, i) => q / diag[i]), p = z.slice(); let gz = dot(g, z); const ini0 = gz;
   for (let it = 0; it < 170 && gz > ini0 * 1e-9; it++) { A(p, Ap); let d = 0; for (let i = 0; i < m; i++) d += Ap[i] * Ap[i] * peso[i]; const a = gz / d; for (let i = 0; i < n; i++) x[i] += a * p[i]; for (let i = 0; i < m; i++) r[i] -= a * Ap[i]; At(r, g); for (let i = 0; i < n; i++) z[i] = g[i] / diag[i]; const g2 = dot(g, z), b = g2 / gz; gz = g2; for (let i = 0; i < n; i++) p[i] = z[i] + b * p[i]; }
 }
-nodos.forEach((k, v) => { M.hg[k] = Math.max(.6, base[k] - 14, Math.min(base[k] + 14, x[v])); });
+nodos.forEach((k, v) => { M.hg[k] = Math.max(.6, base[k] - 8, Math.min(base[k] + 8, x[v])); });
 // se guarda la diferencia con el terreno de partida, en centimetros: bytes bajos y altos por separado, en zigzag y por diferencias
 const out = new Uint8Array(gw * gh * 2); let prev = 0, mayor = 0; for (let k = 0; k < gw * gh; k++) { const q = Math.round((M.hg[k] - base[k]) * 100); mayor = Math.max(mayor, Math.abs(q)); const d = q - prev; prev = q; const u = (d < 0 ? -2 * d - 1 : 2 * d) & 65535; out[k] = u & 255; out[gw * gh + k] = u >> 8; }
 const gz = gzipSync(out, { level: 9 }); fs.writeFileSync(ruta('data/rasante.bin.gz'), gz); console.log('data/rasante.bin.gz', (gz.length / 1024).toFixed(0), 'KB; mayor cambio', mayor / 100, 'm');

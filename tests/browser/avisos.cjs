@@ -6,7 +6,7 @@ const FOTOS = process.env.SV_FOTOS;
 (async () => {
   const h = await abre({ ventana: { width: 800, height: 450 } });
   const { pg, errores } = h;
-  await pg.evaluate(() => { document.getElementById('name').value = 'prueba'; __sv.play(); __sv.setTod(1); });
+  await pg.evaluate(() => { document.getElementById('name').value = 'prueba'; __sv.play(); });
   await pg.evaluate(() => { const a = __sv.transito.andenes[6]; __sv.sim.teleport(a.x, a.z); __sv.p.x = a.x + Math.cos(a.h) * 4.6; __sv.p.z = a.z - Math.sin(a.h) * 4.6; });
   await pg.waitForFunction(() => /TramCamp|andén|tranv/i.test(document.getElementById('bAct').textContent), null, { timeout: 120000 });
   await pg.click('#bAct');

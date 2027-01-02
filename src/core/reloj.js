@@ -22,5 +22,9 @@ export function creaReloj(paso = PASO, maxPasos = PASOS_MAX) {
 export const cronometro = creaReloj();
 export const tiempoSim = () => cronometro.tiempo;
 // reloj real compartido (horarios, turnos de control, marcas de tiempo): solo aqui se lee la hora
-export const ahoraMs = () => Date.now();
-export const ahoraS = () => Date.now() / 1000;
+// Hora, nubes, lluvia y viento salen de aqui y de nada mas: todos los jugadores viven el mismo momento. Con servidor propio,
+// su reloj manda sobre el del aparato.
+let desfase = 0;
+export const sincroniza = ms => { if (Number.isFinite(ms)) desfase = ms - Date.now(); };
+export const ahoraMs = () => Date.now() + desfase;
+export const ahoraS = () => ahoraMs() / 1000;

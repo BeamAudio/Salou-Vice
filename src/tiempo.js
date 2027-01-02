@@ -1,12 +1,16 @@
 // El tiempo: nubes, lluvia y viento que evolucionan solos. Salen del reloj real, asi que todos los jugadores ven el mismo.
 import * as THREE from 'three';
+import { ahoraS } from './core/reloj.js';
 const SIN = (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })();
 
 export const CLIMA = { uViento: { value: new THREE.Vector3(.3, .8, .6) }, uRel: { value: 0 }, uMojado: { value: 0 }, uNubes: { value: .2 }, uCharco: { value: SIN }, uCharcoO: { value: new THREE.Vector4(0, 0, 1, 0) }, uFarolas: { value: SIN }, uFarolasO: { value: new THREE.Vector4(0, 0, 1, 0) }, uFarolasB: { value: 0 }, sol: 1, lluvia: 0 };
 const h = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 const ruido = x => { const i = Math.floor(x), f = x - i; return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f); };
 const paso = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export const MODOS = [['automático', null], ['despejado', [.08, 0, .2]], ['nublado', [.75, 0, .5]], ['lluvia', [1, 1, .8]]];
+// el tiempo que hace en el segundo s: [nubes, lluvia, viento]. Es funcion solo del reloj comun
+export const climaEn = s => { const n = ruido(s / 420) * .75 + ruido(s / 97 + 31) * .25; return [paso(.32, .72, n), paso(.66, .82, n), .12 + .75 * ruido(s / 260 + 7)]; };
+// rayos: uno de cada pocos turnos de 9 s, el mismo para todos; el trueno tarda lo que dice la distancia
+export const rayoEn = s => { const k = Math.floor(s / 9), u = h(k + .37); return u < .34 ? { k, en: k * 9 + h(k + .71) * 7, lejos: .6 + h(k + .13) * 2.6 } : null; };
 
 export function creaTiempo(scene, M) {
   // gotas: cada una es la estela que deja en lo que dura una foto (velocidad respecto a la camara), con la cabeza brillante y
@@ -58,14 +62,13 @@ export function creaTiempo(scene, M) {
     }
     aSitio.needsUpdate = true;
   }
-  let flash = 0, proximo = 8;
+  let flash = 0, ultimoRayo = -1;
   let nubes = null, lluvia = 0, viento = .3, mojado = 0, rumor = null;
-  const gris = new THREE.Color(), _rayo = new THREE.Color('#cfd8ff'), _rayoS = new THREE.Color('#6a6e80'), t = { modo: 0, nubes: 0, lluvia: 0,
+  const gris = new THREE.Color(), _rayo = new THREE.Color('#cfd8ff'), _rayoS = new THREE.Color('#6a6e80'), t = { nubes: 0, lluvia: 0,
     // despues de fijar la hora: atenua el sol, agrisa el cielo y acerca la niebla
     paso(env, dt, ac, cam) {
-      const s = Date.now() / 1000, m = MODOS[t.modo][1], n = ruido(s / 420) * .75 + ruido(s / 97 + 31) * .25;
-      const obj = m || [paso(.32, .72, n), paso(.66, .82, n), .12 + .75 * ruido(s / 260 + 7)];
-      const k = nubes === null ? 1 : 1 - Math.exp(-dt / 6);
+      const s = ahoraS(), obj = climaEn(s), k = nubes === null ? 1 : 1 - Math.exp(-dt / 2); // cambia despacio por si solo; el filtro es solo por si salta el reloj
+      if (nubes === null) mojado = climaEn(s - 30)[1] > .1 || obj[1] > .1 ? 1 : 0; // quien entra a media lluvia ya encuentra el suelo mojado
       nubes = (nubes ?? obj[0]) + (obj[0] - (nubes ?? obj[0])) * k; lluvia += (obj[1] - lluvia) * k; viento += (obj[2] - viento) * k;
       mojado += ((lluvia > .1 ? 1 : 0) - mojado) * (1 - Math.exp(-dt / (lluvia > .1 ? 12 : 90)));
       const d = ruido(s / 900 + 3) * 6.283, racha = .75 + .5 * ruido(s * .7);
@@ -80,7 +83,7 @@ export function creaTiempo(scene, M) {
       if (salpica.visible && cam) siembra(cam);
       env.sun.shadow.intensity = 1 - .75 * paso(.25, .95, nubes);
       // tormenta: relampagos de vez en cuando, y el trueno llega despues (reutiliza env.hemi sin alterar NUM_HEMI_LIGHTS)
-      if (lluvia > .6 && (proximo -= dt) < 0) { proximo = 12 + Math.random() * 30; flash = 1; if (ac) truena(ac, .8 + Math.random() * 2.5); }
+      if (lluvia > .6) { const r = rayoEn(s); if (r && r.k !== ultimoRayo && s >= r.en) { ultimoRayo = r.k; if (s - r.en < 1) { flash = 1; if (ac) truena(ac, r.lejos); } } }
       flash = Math.max(0, flash - dt * 3.5);
       if (flash > .005) {
         const fI = flash * flash * 7 * (.6 + .4 * Math.sin(flash * 40));

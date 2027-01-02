@@ -3,7 +3,7 @@ const { abre, cierra, comprueba } = require('./lib.cjs');
 (async () => {
   const h = await abre(), { pg, errores } = h;
   const juego = async s => { const t = await pg.evaluate(() => __sv.cronometro.tiempo); await pg.waitForFunction(x => __sv.cronometro.tiempo > x, t + s, { timeout: 400000 }); };
-  await pg.evaluate(() => { document.getElementById('name').value = 'p'; __sv.play(); __sv.setTod(1); });
+  await pg.evaluate(() => { document.getElementById('name').value = 'p'; __sv.play(); });
   await pg.waitForFunction(() => __sv.sim.fis, null, { timeout: 60000 });
   for (const [clase, tipo, donde] of [['car', 'moto', 'calle'], ['boat', 'lancha', 'mar'], ['plane', 'small', 'pista']]) {
     const hay = await pg.evaluate(([clase, tipo, donde]) => {

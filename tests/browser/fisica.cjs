@@ -8,7 +8,7 @@ const FOTOS = process.env.SV_FOTOS;
   const { pg, errores } = h;
   const foto = async n => { if (FOTOS) await pg.screenshot({ path: path.join(FOTOS, n + '.png') }); };
   const juego = async s => { const t = await pg.evaluate(() => __sv.cronometro.tiempo); await pg.waitForFunction(x => __sv.cronometro.tiempo > x, t + s, { timeout: 400000 }); };
-  await pg.evaluate(() => { document.getElementById('name').value = 'prueba'; __sv.play(); __sv.setTod(1); });
+  await pg.evaluate(() => { document.getElementById('name').value = 'prueba'; __sv.play(); });
   await pg.waitForFunction(() => __sv.sim.fis, null, { timeout: 60000 });
   comprueba('el motor de fisica arranca', true);
 

@@ -238,7 +238,7 @@ export function creaJuego(x) {
     }
     return best;
   }
-  function duerme(hora) { funde(() => { E.energia = 100; p.hp = 100; x.ponHora(hora); guarda(); toast('Has descansado. Partida guardada'); }); }
+  function duerme() { funde(() => { E.energia = 100; p.hp = 100; guarda(); toast('Has descansado. Partida guardada'); }); } // la hora es la misma para todos: dormir no la mueve
   function armario() {
     const est = normalizaEstilo(E.perso);
     panel('Armario', 'Personaliza tu ropa y aspecto (cambiar de ropa despista a la policía)', [
@@ -324,7 +324,7 @@ export function creaJuego(x) {
     else if (id.startsWith('tienda:')) usaTienda(id.slice(7));
     else if (id.startsWith('ocio:')) ocio.usa(id.slice(5));
     else if (id.startsWith('sala:')) cambiaSala(id.slice(5));
-    else if (id === 'cama') panel('Cama', 'Dormir recupera salud y energía y guarda la partida', [['Dormir hasta la mañana', () => duerme(1)], ['Dormir hasta la noche', () => duerme(3)]]);
+    else if (id === 'cama') panel('Cama', 'Dormir recupera salud y energía y guarda la partida', [['Dormir', () => duerme()]]);
     else if (id === 'armario') armario();
     else if (id === 'nevera') panel('Nevera', '', [['Bocadillo · 4 €', () => toma(['Bocadillo', 4, 25, 35])], ['Vaso de agua · gratis', () => toma(['Agua', 0, 0, 8])]]);
     else if (id === 'sofa') { E.energia = Math.min(100, E.energia + 8); toast('Un rato de tele en el sofá'); }
@@ -398,7 +398,7 @@ export function creaJuego(x) {
   }
   function discoFuera(d) {
     const nota = d.v ? 'Aparece en guías de ocio de 2026' : 'Solo consta en datos abiertos: puede que ya no exista';
-    if (!abierta()) return panel(d.n, nota + '. En el juego abre de 21:00 a 6:30.', [['Esperar a la noche', () => funde(() => { x.ponHora(3); setTimeout(() => discoFuera(d), 150); })]]);
+    if (!abierta()) return panel(d.n, nota + '. En el juego abre de 21:00 a 6:30: vuelve cuando se haga de noche.', []);
     panel(d.n, nota, [['Entrar · 10 €', () => { if (paga(10)) entra(d, 'disco'); }], ['Trabajar de relaciones: repartir pases', () => encargo('Relaciones: lleva los pases', Math.round(20 * eco.temporada()), { x: d.x, z: d.z, n: d.n }, () => {}, 60, 250), !!curro]]);
   }
   // robar el tranvia: lo llevas tu, sin sueldo, y es un delito grave a la vista de todos
@@ -638,7 +638,7 @@ export function creaJuego(x) {
       if (m > .09) for (const d of discos) punto(d, '#8a2fc0', 5, m > .7 ? d.n : '');
       if (m > .7) for (const a of transito.andenes) { const [i, j] = at(a.x, a.z); texto(a.n, i, j - 11 * px, 11, '#0d6a53'); }
       for (const h of hogares) punto(h, '#e0762a', 8, 'Tu casa');
-      for (const c of polis) if (Math.hypot(c.x - p.x, c.z - p.z) < 250) punto(c, c.modo === 'patrulla' || c.modo === 'control' ? '#2f7bff' : Date.now() % 500 < 250 ? '#2f7bff' : '#ff3040', 4.5, '');
+      for (const c of polis) if (Math.hypot(c.x - p.x, c.z - p.z) < 250) punto(c, ['patrulla', 'control', 'base'].includes(c.modo) ? '#2f7bff' : Date.now() % 500 < 250 ? '#2f7bff' : '#ff3040', 4.5, '');
       ocio.mapa(punto, m);
       vida.mapa(punto, m); aventura.mapa(punto);
       for (const q of puestos) punto(q, q.tipo === 'policia' ? '#1d4fd0' : '#d8323c', 7, m > .5 ? q.n : '');

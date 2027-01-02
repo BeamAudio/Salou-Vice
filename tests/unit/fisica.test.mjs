@@ -83,3 +83,8 @@ test('un arbol detiene el coche: los objetos del bloque son solidos', () => {
   for (let i = 0; i < 240; i++) { c.mandos.gas = 1; F.paso(DT); }
   assert.ok(c.estado().z < 13.5, `el coche llego a z=${c.estado().z}`);
 });
+test('un coche que nace en cuesta no bota', () => {
+  const F = creaMotor(R, { H: (x, z) => z * .14 + x * .05, X0: 0, Z0: 0, bld: { N: 0, off: [0], xy: [] }, cB: new Map() }); let peor = 0;
+  for (const [tipo, v] of [['sedan', 9], ['ambulancia', 9], ['van', 0]]) { const c = F.coche(tipo, 0, 0, .4, v); for (let i = 0; i < 60; i++) { F.conduce(c, { x: c.estado().x + Math.sin(.4) * 10, z: c.estado().z + Math.cos(.4) * 10 }, v); F.paso(1 / 60, []); const e = c.estado(), alto = e.y - F.suelo(e.x, e.z); peor = Math.max(peor, Math.abs(alto)); } F.quitaCoche(c); }
+  console.log('# bote', (peor * 100).toFixed(1), 'cm'); assert.ok(peor < .09, `${peor}`);
+});

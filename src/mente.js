@@ -1,28 +1,12 @@
 // La cabeza de cada peaton. Ve y oye lo que pasa cerca (los edificios tapan la vista), reacciona segun su caracter,
 // se acuerda de quien le ha asustado y contagia el miedo. No es mas que reglas, pero cada persona aplica las suyas.
 import { azar } from './core/semilla.js';
+import { caracter, rolDe, persona } from './caracter.js';
 
 const rnd = () => azar.flujo('mente')();
-const fijo = (look, k) => { const s = Math.sin((look || 1) * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
 const TURNOS = 8; // cada persona piensa una vez cada 8 pasos: 130 cabezas cuestan lo que 16
 
-// caracter, de 0 a 1, siempre el mismo para la misma persona
-export const caracter = look => ({
-  valor: fijo(look, 1),
-  curioso: fijo(look, 2),
-  civico: fijo(look, 3),
-  sociable: fijo(look, 4),
-  paciencia: fijo(look, 5),
-});
-
-export function rolDe(look) {
-  const r = fijo(look, 9);
-  if (r < .11) return 'deportista';
-  if (r < .36) return 'turista';
-  if (r < .58) return 'trabajador';
-  if (r < .72) return 'nocturno';
-  return 'residente';
-}
+export { caracter, rolDe };
 
 // lo que puede pasar: a cuantos metros se ve y se oye, y cuanto asusta
 export const SUCESOS = {
@@ -44,6 +28,10 @@ const DICE = {
   empuja: ['¡Oye, perdona!', '¡Vigila por dónde vas, tío!', '¡Me has empujado!', '¡Tranquilo, eh!', '¡Ep, ves amb compte!'],
   recuerda: ['Otra vez ese… vámonos.', 'Es él. Cruza, cruza.', 'Ese es el de antes.'],
   aturdido: ['¡Ay… qué golpe!', '¿Pero qué me ha pasado?', '¡Uf, casi no lo cuento!'],
+  pega: ['¡Toma!', '¡Te vas a enterar!', '¡A mí no me toques!', '¿Quieres más?'],
+  canta: ['♪ la-la-laaa… ♪', '♪ Tarará, tarará… ♪', '♪ Mmm-mmm… ♪'],
+  rumor: ['¿Has visto al que va pegando a la gente?', 'Dicen que anda por aquí uno muy peligroso.', 'Cuidado con ese, que ya la ha liado antes.', 'Me han contado lo de ahí abajo… qué fuerte.'],
+  aparta: ['Dejad paso, dejad paso.', 'Que trabajen los sanitarios.', 'Atrás, que necesita aire.'],
   gracias: ['¡Muchas gracias, qué susto!', 'Uf, menos mal… gracias por ayudar.', '¡Gràcies! Me he dado un buen golpe.', 'Gracias, ya puedo seguir.'],
   claxon: ['¡Eh, que ya cruzo!', '¡Tranquilo con el pito!', '¡Vaya prisas llevan hoy!'],
   saludo_turista: ['Excuse me, is Llevant beach this way?', '¡Qué calor hace hoy en Salou!', '¿Por dónde se va hacia PortAventura?', 'Me encanta el Passeig Jaume I.', 'We love it here, bon dia!'],
@@ -188,6 +176,11 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
         habla(c, 'empuja');
       }
     },
+    // le han dado y sigue en pie: cada cual responde segun es
+    encaja(c, V) {
+      const q = c.mente ||= creaEstado(c.look); q.miedo = Math.min(1, q.miedo + .1 + V * .05 * (1.3 - q.t.valor)); q.enfado = Math.min(1, q.enfado + .35 + V * .05); q.recuerda = Math.min(1, q.recuerda + .5);
+      if (q.t.valor > .5 && q.enfado > q.miedo) { suelta(c); q.confronta = { x: c.x, z: c.z, t: 12 }; q.pelea = 12; } else escapa(c, sim.p.x, sim.p.z, 6 + q.miedo * 6);
+    },
     // tras levantarse de una caida ragdoll: queda aturdido, cojea y recuerda al culpable
     trasCaida(c, fueJugador = false) {
       const q = c.mente ||= creaEstado(c.look);
@@ -225,6 +218,11 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
           else if (q.confronta && !(q.aturdido > 0)) {
             const A = sim.agarre, [mx, mz] = A ? A.meta() : [p.x, p.z]; q.confronta.x = mx; q.confronta.z = mz;
             if (Math.hypot(mx - c.x, mz - c.z) > (c.dueno ? 26 : 15) || (q.confronta.t -= dt) < 0) q.confronta = null;
+            else if (q.pelea > 0 && p.mode === 'foot' && !p.sujeto && !p.down) { // a puñetazos: se acerca, guarda la distancia y busca el hueco
+              q.pelea -= dt; const d = Math.hypot(p.x - c.x, p.z - c.z); mirando(c, p.x, p.z); q.pausa = (q.pausa ?? .4) - dt; if (d > .95) acerca(c, q.confronta, .85, 2.7, dt); else if (d < .6) { c.x -= Math.sin(c.miraA) * dt * 1.2; c.z -= Math.cos(c.miraA) * dt * 1.2; c.quieto = .3; } else { c.quieto = .3; c.av = 0; }
+              if (d < 1.15 && q.pausa < 0 && sim.pega?.(c, p, { h: c.miraA, alDar: (V, ux, uz) => sim.meDan?.(c, V, ux, uz) })) { q.pausa = .55 + rnd() * 1.1 * (1.4 - q.t.valor); habla(c, 'pega'); }
+              if (q.miedo > q.enfado + .25) { q.pelea = 0; escapa(c, p.x, p.z, 6); }
+            }
             else if (A && p.mode === 'foot' && !p.sujeto && (c.ansia = (c.ansia ?? .25) - dt) < 0 && (c.ansia = .7) && rnd() < (c.dueno ? .6 : .4) && sim.forcejeo?.lanza(c, 'vecino')) habla(c, 'agarra'); // se te tira encima
             else if (acerca(c, q.confronta, .7, c.dueno ? 3.6 : 2.6, dt) && A?.intenta(c, 'vecino')) habla(c, 'agarra');
           } else if (q.ayuda) {
@@ -235,7 +233,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
             }
             if ((q.ayuda.t -= dt) < 0) q.ayuda = null;
           }
-          else if (q.curiosea) { acerca(c, q.curiosea, 6 + (c.look % 5), 1.3, dt); if ((q.curiosea.t -= dt) < 0) q.curiosea = null; }
+          else if (q.curiosea) { const san = sim.sanitarios?.find(o => Math.hypot(o.x - c.x, o.z - c.z) < 4.2); if (san) { const a = Math.atan2(c.x - san.x, c.z - san.z), x = c.x + Math.sin(a) * dt * 1.5, z = c.z + Math.cos(a) * dt * 1.5; if (M.inBuilding(x, z) < 0) { c.x = x; c.z = z; } mirando(c, san.x, san.z); c.quieto = .3; if (!q.dejaPaso) { q.dejaPaso = true; if (q.t.civico > .6) habla(c, 'aparta'); } } else acerca(c, q.curiosea, 6 + (c.look % 5), 1.3, dt); if ((q.curiosea.t -= dt) < 0) q.curiosea = null; }
         } else q.ayuda = q.curiosea = q.confronta = null;
         if (q.manos > 0) q.manos -= dt;
         if (i % TURNOS !== turno) return;
@@ -260,6 +258,9 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
           const ang = Math.atan2(p.x - c.x, p.z - c.z);
           if (Math.cos(ang - c.h) > .25) c.miraA = ang;
         }
+        // sus manias: cada uno tiene la suya, o ninguna
+        const mania = c.hojea > 0 || c.susto > 0 || q.confronta || q.ayuda ? null : (q.P ||= persona(c.look)).mania; if (c.hojea > 0) c.hojea -= paso;
+        if (mania && dj < 45 && rnd() < .012) { if (mania === 'movil') c.hojea = 5 + rnd() * 9; else if (mania === 'canta') habla(c, 'canta'); else if (mania === 'reloj') { c.quieto = Math.max(c.quieto || 0, 1.1); c.gesto = .3; c.miraA = c.h; } else if (mania === 'estira' && !c.v) c.gesto = .5; else if (mania === 'mira' && !(c.quieto > 0)) { c.quieto = 1.5 + rnd() * 2.5; c.miraA = c.h + (rnd() < .5 ? 1 : -1) * 1.1; } }
         // saludos espontaneos entre conocidos que se cruzan en la acera
         if (!(c.susto > 0) && !(c.quieto > 0) && !c.tension && !c.delito && !q.confronta && !q.ayuda && !(q.saludoNpcCd > 0) && q.t.sociable > .58 && lluvia() < .2 && dj < 36 && rnd() < .022) {
           const G = sim.andando;
@@ -275,6 +276,8 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
                 c.quieto = 2.6 + rnd() * 2; o.quieto = c.quieto;
                 c.gesto = .55; o.gesto = .55;
                 q.saludoNpcCd = 38;
+                // se cuentan lo que saben: quien no te ha visto hacer nada puede llegar a tenerte miedo de oidas
+                const qo = o.mente ||= creaEstado(o.look), sabe = Math.max(q.recuerda, qo.recuerda); if (sabe > .2) { const menos = q.recuerda < qo.recuerda ? q : qo, cree = .35 + .4 * menos.t.sociable; menos.recuerda = Math.max(menos.recuerda, sabe * cree); menos.deOidas = true; habla(c, 'rumor'); break; }
                 habla(c, q.rol === 'turista' ? 'saludo_turista' : 'saludo_residente');
                 break;
               }

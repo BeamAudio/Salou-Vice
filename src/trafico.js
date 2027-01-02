@@ -196,7 +196,7 @@ export function creaTrafico(M, red) {
       }
       // ceder paso a policias/emergencias con sirena cerca por detras o de frente
       let cedeSirena = false;
-      const sirenas = sim.policia?.coches || [];
+      const sirenas = sim._sirenas || sim.policia?.coches || []; // policia, bomberos y ambulancias
       for (const s of sirenas) {
         if (s.modo !== 'persigue' && s.modo !== 'aviso' && s.modo !== 'corta') continue;
         const dx = c.x - s.x, dz = c.z - s.z, ds = dx * dx + dz * dz;

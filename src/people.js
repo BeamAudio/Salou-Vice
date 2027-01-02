@@ -1,3 +1,4 @@
+import { persona } from './caracter.js';
 import { posturas } from './fisica/posturas.js';
 import { PARTES } from './fisica/muneco.js';
 import { rota, mulq, conj, suma, resta } from './fisica/mat.js';
@@ -10,7 +11,6 @@ import { part } from './models.js';
 const TAU = Math.PI * 2, _c = new THREE.Color();
 const rand = (look, k) => { const s = Math.sin(look * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
 const pick = (l, r) => l[r * l.length | 0];
-const CLOTH = ['#ffffff', '#ffffff', '#c9d4ea', '#b9a99a', '#8f9bb5', '#e6d2b8', '#9fb3a6', '#6f7686'];
 const SWIM = ['#d8364a', '#1f6fc2', '#f0b429', '#1c8f6a', '#1d2330', '#e8e6df', '#8a3fae', '#ef6a32'];
 const CAPS = ['#16181d', '#b3202c', '#e9e6de', '#1f3d75', '#6a5138', '#2f5a3c'];
 const BAGS = ['#17181b', '#5f4126', '#26354f', '#7d1f26', '#c9c2b0'];
@@ -208,8 +208,9 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       T = { K, tint: new THREE.Color(1 + n, 0, 0), h: .99 + rand(look, 3) * .08, cap: ['#0e1730', '#0e1730', '#0b1020', '#14284e', '#0e1730', '#0c0d12'][n], logo: false, bag: null, t: rand(look, 9) * 40, poli: 'poli' + n }; this.looks.set(id, T); return T;
     }
     const r = k => rand(look, k), l = beach ? this.beach : this.street, K = l[look % l.length];
-    // accesorios al azar entre todos, sin relacion con el aspecto
-    T = { K, tint: pick(K.use ? SWIM : CLOTH, r(2)), h: .95 + r(3) * .1, cap: K.cap && r(4) < .4 ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && r(7) < .3 ? pick(BAGS, r(8)) : null, t: r(9) * 40 };
+    // la ropa, el pelo y lo que lleva encima dicen como es (src/caracter.js)
+    const P = persona(look);
+    T = { K, tint: K.use ? pick(SWIM, r(2)) : P.ropa, h: P.talla, cap: K.cap && P.gorra ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && P.bolso ? pick(BAGS, r(8)) : null, pelo: P.peinado && !(K.cap && P.gorra) ? 'pelo_' + P.peinado : null, colorPelo: P.pelo, t: r(9) * 40 };
     this.looks.set(id, T); return T;
   }
   mix(out, o, A, f, w, first) { // suma ponderada de dos fotogramas contiguos
