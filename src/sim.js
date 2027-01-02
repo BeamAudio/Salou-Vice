@@ -138,7 +138,7 @@ export class Sim {
   // embestir a un motorista o a un ciclista: el sale despedido con su cuerpo y la moto se queda tumbada
   tiraMoto(c, vx, vz) {
     this.scene.remove(c.mesh); const i = this.traffic.indexOf(c); if (i >= 0) this.traffic.splice(i, 1);
-    if (c.fis) { this.fis?.quitaCoche(c.fis); c.fis = null; } const r = Math.hypot(vx, vz), v = this.vehicle('car', c.type, c.color, c.x + vx * .05, c.z + vz * .05, c.h); this.lanzaMoto(v, { x: vx * .95, y: Math.min(5.5, .8 + r * .2), z: vz * .95 }, (Math.cos(c.h) * vx - Math.sin(c.h) * vz) / (r || 1));
+    if (c.fis) { this.fis?.quitaCoche(c.fis); c.fis = null; } const r = Math.hypot(vx, vz), v = this.vehicle('car', c.type, c.color, c.x + vx * .05, c.z + vz * .05, c.h); v.mesh.position.x += vx / (r || 1) * .9; v.mesh.position.z += vz / (r || 1) * .9; this.lanzaMoto(v, { x: vx * 1.12, y: Math.min(6.5, 2 + r * .24), z: vz * 1.12 }, (Math.cos(c.h) * vx - Math.sin(c.h) * vz) / (r || 1));
     this.peds.push({ x: c.x, z: c.z, h: c.h, look: c.look, phase: 0, v: 1.3, gone: 0, down: true, fueJugador: true, dueno: v, golpe: { x: vx * .8, z: vz * .8, up: Math.min(5, 1 + r * .2), parte: 'pecho', fuerte: true } });
     this.bump = true; this.atropellos = (this.atropellos || 0) + 1; this.mente.pasa('atropello', c.x, c.z, true);
   }
@@ -146,7 +146,7 @@ export class Sim {
   lanzaMoto(v, vel, lado = 0) {
     const F = this.fis; if (v.fis) { F?.quitaCoche(v.fis); v.fis = null; } v.golpeable = v.suelto = false; v.calma = null; v.salto = 0; v.tumbada = true;
     if (!F?.pieza) { v.mesh.rotation.z = 1.35; v.mesh.position.y += .22; return; } const m = v.mesh.position, q = v.mesh.quaternion, r = Math.hypot(vel.x, vel.z), ax = vel.z / (r || 1), az = -vel.x / (r || 1), w = Math.min(9, 1.5 + r * .42);
-    const c = F.pieza({ x: m.x, y: m.y + .55, z: m.z, q: { x: q.x, y: q.y, z: q.z, w: q.w }, medio: [.2, .42, v.type === 'moto' ? .95 : .8], masa: { moto: 190, vespa: 115, bici: 16, patin: 14 }[v.type] || 120, vel, giro: { x: ax * w, y: (lado || .4) * 2.6, z: az * w } }); v.vuela = { c, t: 0 }; (this.volando ||= []).push(v);
+    const c = F.pieza({ x: m.x, y: m.y + .8, z: m.z, q: { x: q.x, y: q.y, z: q.z, w: q.w }, medio: [.2, .42, v.type === 'moto' ? .95 : .8], masa: { moto: 190, vespa: 115, bici: 16, patin: 14 }[v.type] || 120, vel, giro: { x: ax * w, y: (lado || .4) * 2.6, z: az * w } }); v.vuela = { c, t: 0 }; (this.volando ||= []).push(v);
   }
   pasoVolando(dt) {
     const L = this.volando; if (!L?.length) return; for (let i = L.length - 1; i >= 0; i--) { const v = L[i], o = v.vuela, c = o.c, q = c.rotation(), t = c.translation(), l = c.linvel(); o.t += dt; const quieto = Math.hypot(l.x, l.y, l.z) < .12; o.q = quieto ? (o.q || 0) + dt : 0;

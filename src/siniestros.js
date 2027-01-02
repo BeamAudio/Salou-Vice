@@ -64,7 +64,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
             if (dado) dano.golpe(dado, f, -dx, -dz);
           }
           if (dos && perdida > 4.2) { // en dos ruedas se sale volando
-            const v = p.veh; sim.exit(true); p.v = p.vx = p.vz = 0; p.derribado = 1.4; const V = Math.abs(vAntes); p.derribado = 1.9; p.golpe = { x: dx * V * .85, z: dz * V * .85, up: Math.min(5.5, 1.6 + V * .22), salto: 1 }; sim.lanzaMoto(v, { x: dx * V * .45, y: Math.min(5, 1.2 + V * .2), z: dz * V * .45 }, azar.flujo('efectos')() - .5); calma = 1.2; herir(p.x, p.z, 0, Math.round(10 + f * 35));
+            const v = p.veh; sim.exit(true); p.v = p.vx = p.vz = 0; p.derribado = 1.4; const V = Math.abs(vAntes); p.derribado = 1.9; p.golpe = { x: dx * V * .85, z: dz * V * .85, up: Math.min(5.5, 1.6 + V * .22), salto: 1 }; v.mesh.position.x -= dx * .35; v.mesh.position.z -= dz * .35; sim.lanzaMoto(v, { x: dx * V * .5, y: Math.min(6, 2.2 + V * .22), z: dz * V * .5 }, azar.flujo('efectos')() - .5); calma = 1.2; herir(p.x, p.z, 0, Math.round(10 + f * 35));
           } else if (f > .9 && p.veh.type !== 'bus') { // choque brutal: sales despedido y el coche se queda donde esta
             sim.exit(true); p.derribado = 1.6; p.golpe = { x: dx * Math.abs(vAntes) * .55, z: dz * Math.abs(vAntes) * .55, salto: 1 }; toast('Has salido despedido'); herir(p.x, p.z, 0, Math.round(f * 45));
           } else if (f > .55) herir(p.x, p.z, 0, Math.round(f * 40));

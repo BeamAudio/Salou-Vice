@@ -113,7 +113,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     }
     if (c.modo === 'control') {
       const k = c.control;
-      if (!k.montado && llego(c, k.x, k.z, 9)) { if (Math.hypot(k.x - p.x, k.z - p.z) > CERCA_C || c.v < 1.2 || (k.frena = (k.frena || 0) + dt) > 4) montaControl(k); else { const o = k.q.e.hw * .55; return [k.q.x - k.q.dz * o + k.q.dx * 3, k.q.z + k.q.dx * o + k.q.dz * 3, llego(c, k.x, k.z, 4.5) ? 0 : 3]; } }
+      if (!k.montado && llego(c, k.x, k.z, 9)) { if (Math.hypot(k.x - p.x, k.z - p.z) > CERCA_C || c.v < 1.2 || (k.frena = (k.frena || 0) + dt) > 4) montaControl(k); else { const o = arcen(k.q.e); return [k.q.x - k.q.dz * o + k.q.dx * 3, k.q.z + k.q.dx * o + k.q.dz * 3, llego(c, k.x, k.z, 4.5) ? 0 : 3]; } }
       if (k.montado) return [null, null, 0];
       if (!c.ruta || (c.t -= dt) < 0) { c.t = 20; if (!rutaA(c, k.x, k.z, false)) quitaControl(k); }
       return [null, null, 12];
@@ -229,7 +229,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       else if (a.ronda) { const r = a.ronda; if (agentes.find(o => o.ronda === r) === a) { r.s += r.dir * 1.1 * dt; if (r.s > r.e.len || r.s < 0) { r.dir = -r.dir; r.s = Math.max(0, Math.min(r.e.len, r.s)); } } const q = M.at(r.e, r.s); tx = q.x + q.mx * r.e.hw * .5; tz = q.z + q.mz * r.e.hw * .5; v = Math.min(1.5, Math.hypot(tx - a.x, tz - a.z)); }
       if (a.coche && d > 120) { a.coche.bajados--; agentes.splice(i, 1); continue; }
       { const de = a.v || 0; if (tx !== null) { const L = coches.filter(c => c.mesh && Math.abs(c.x - a.x) < 9 && Math.abs(c.z - a.z) < 9); if (p.mode === 'car') L.push({ x: p.x, z: p.z, h: p.h }); for (const c of sim.traffic) if (Math.abs(c.x - a.x) < 7 && Math.abs(c.z - a.z) < 7) L.push(c); a.rumbo = rodea(M, a, tx, tz, L, dt); } const err = tx !== null ? angDiff(a.rumbo, a.h) : 0, pide = tx === null ? 0 : v * Math.max(.25, Math.cos(err)); v = Math.max(0, de + Math.max(-8 * dt, Math.min(5.2 * dt, pide - de))); // arranca, gira y frena con su peso
-        if (tx !== null && v > .12) { a.h += Math.max(-7 * dt, Math.min(7 * dt, err * Math.min(1, dt * 9))); const x0 = a.x, z0 = a.z; a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = a.av = v; if (v > 2 && Math.hypot(a.x - x0, a.z - z0) < v * dt * .3) { a.v *= .5; a.h += (a.look % 2 ? 1 : -1) * 2.5 * dt; } } else a.v = a.av = 0; }
+        if (tx !== null && v > .004) { a.h += Math.max(-7 * dt, Math.min(7 * dt, err * Math.min(1, dt * 9))); const x0 = a.x, z0 = a.z; a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = a.av = v; if (v > 2 && Math.hypot(a.x - x0, a.z - z0) < v * dt * .3) { a.v *= .5; a.h += (a.look % 2 ? 1 : -1) * 2.5 * dt; } } else a.v = a.av = 0; }
       // si le das con el coche sale despedido de verdad (cuerpo de muneco), y eso es muy grave
       if (p.mode === 'car' && Math.abs(p.v) > 4 && d < 2.6 && sim.toca_?.(a, p)) {
         a.down = true; a.gone = 0; a.fueJugador = true; a.golpe = { x: Math.sin(p.h) * p.v, z: Math.cos(p.h) * p.v, fuerte: true };
@@ -243,11 +243,14 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
 
   // un control: la patrulla llega, aparcan a un lado, bajan los dos; uno va poniendo los conos y el otro da el alto
   const CERCA_C = 175, cono = (x, z) => { const m = new THREE.Mesh(CONO, NARANJA); m.position.set(x, W.groundY(x, z) + .3, z); scene.add(m); return m; };
+  const arcen = e => Math.max(e.hw * .55, e.hw - .9); // pegado al bordillo, para dejar sitio a los conos
   function montaControl(k) {
-    const c = k.coche, q = k.q, lado = Math.atan2(q.dx, q.dz), o = q.e.hw * .55, cerca = Math.hypot(k.x - p.x, k.z - p.z) < CERCA_C; k.montado = true; c.v = 0; c.ruta = null;
-    k.sitios = []; for (let i = -2; i <= 2; i++) k.sitios.push([q.x + q.dx * i * 2.4 - q.dz * (o - 1.6), q.z + q.dz * i * 2.4 + q.dx * (o - 1.6)]);
-    k.puesto = [q.x - q.dx * 6 - q.dz * (o - .9), q.z - q.dz * 6 + q.dx * (o - .9)]; k.puesto2 = [q.x + q.dx * 4 - q.dz * (o - .7), q.z + q.dz * 4 + q.dx * (o - .7)];
-    if (!cerca) { c.x = q.x - q.dz * o; c.z = q.z + q.dx * o; c.h = lado + .3; for (const s of k.sitios) k.conos.push(cono(...s)); k.porPoner = []; } else k.porPoner = [...k.sitios]; // lejos de la vista ya lo encuentras hecho
+    const c = k.coche, q = k.q, lado = Math.atan2(q.dx, q.dz), o = arcen(q.e), cerca = Math.hypot(k.x - p.x, k.z - p.z) < CERCA_C; k.montado = true; c.v = 0; c.ruta = null;
+    if (!cerca) { c.x = q.x - q.dz * o; c.z = q.z + q.dx * o; c.h = lado + .3; }
+    // todo se coloca respecto a donde ha quedado de verdad el coche: conos por el lado de la calzada, el del alto detras y el otro delante
+    const l = (c.x - q.x) * -q.dz + (c.z - q.z) * q.dx >= 0 ? -1 : 1, en = (a, b) => [c.x + q.dx * a - q.dz * l * b, c.z + q.dz * a + q.dx * l * b];
+    k.sitios = []; for (let i = 0; i < 5; i++) k.sitios.push(en(i * 2.5 - 6, 1.95 - Math.max(0, 1 - i) * .7)); k.puesto = en(-7.6, .9); k.puesto2 = en(5.2, .6);
+    if (!cerca) { for (const s of k.sitios) k.conos.push(cono(...s)); k.porPoner = []; } else k.porPoner = [...k.sitios]; // lejos de la vista ya lo encuentras hecho
     for (const plaza of [0, 1]) { let a; if (cerca && c.mesh) a = bajaAgente(c, plaza); else { nuevoAgente(...(plaza ? k.puesto2 : k.puesto), lado + Math.PI, null, null); a = agentes[agentes.length - 1]; } a.control = k; a.papel = plaza ? 'conos' : 'alto'; a.plaza = plaza; }
   }
   function quitaControl(k) {
