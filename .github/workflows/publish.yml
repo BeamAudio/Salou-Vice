@@ -2,6 +2,8 @@
 # 1) todas las pruebas de unidad (npm test), 2) build, 3) presupuesto de tamano y 4) carga en Chromium (carga.cjs).
 name: publish
 on:
+  push:
+    branches: [source]
   workflow_dispatch:
     inputs:
       message:
@@ -12,6 +14,7 @@ permissions:
   contents: write
 jobs:
   publish:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish]')
     runs-on: ubuntu-latest
     steps:
       - name: Clone source branch (SHA-256 safe)
@@ -37,7 +40,7 @@ jobs:
       - name: Publish dist/index.html to main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COMMIT_MSG: ${{ github.event.inputs.message }}
+          COMMIT_MSG: ${{ github.event.inputs.message || 'Publish verified build from source' }}
         run: |
           git clone --depth 1 --branch main "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" /tmp/pages
           cp dist/index.html /tmp/pages/index.html
