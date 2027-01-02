@@ -1,5 +1,6 @@
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { b91 } from './tools/b91.mjs';
 const json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -28,7 +29,15 @@ const html = monta(r, 'mosaico.jpg'), htmlLigero = monta(rl, 'mosaico_peq.jpg');
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
 fs.writeFileSync('dist/ligero.html', htmlLigero); // base de la version compacta (tools/compacto.mjs)
-console.log('dist/index.html', (html.length / 1e6).toFixed(2), 'MB');
+// archivos PWA (manifiesto, iconos y service worker sellado con la huella del build)
+const pwaVer = createHash('sha256').update(html).digest('hex').slice(0, 12);
+if (fs.existsSync('src/pwa/manifest.webmanifest')) fs.copyFileSync('src/pwa/manifest.webmanifest', 'dist/manifest.webmanifest');
+if (fs.existsSync('src/pwa/sw.js')) fs.writeFileSync('dist/sw.js', fs.readFileSync('src/pwa/sw.js', 'utf8').replace('/*PWA_VER*/', pwaVer));
+if (fs.existsSync('data/pwa')) {
+  fs.mkdirSync('dist/icons', { recursive: true });
+  for (const f of fs.readdirSync('data/pwa')) if (f.endsWith('.png')) fs.copyFileSync('data/pwa/' + f, 'dist/icons/' + f);
+}
+console.log('dist/index.html', (html.length / 1e6).toFixed(2), 'MB', 'pwa:' + pwaVer);
 // variante para sitios que bloquean descargas externas: fotos aereas de las zonas urbanas dentro del archivo
 if (fs.existsSync('data/tiles.json')) {
   // las teselas vienen ordenadas de mas a menos edificios: entran las que caben en 16 MiB

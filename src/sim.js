@@ -30,6 +30,7 @@ import { creaLuces } from './luces.js';
 import { creaDeporte } from './deporte.js';
 import { creaPlaya } from './playa.js';
 import { pasoPeatones, acompanantes } from './peatones.js';
+import { dentroLimite } from './world/limites.js';
 const rnd = () => azar.flujo('sim')(), TAU = Math.PI * 2;
 // reparto del trafico: sobre todo turismos, y muchas motos como en cualquier pueblo de costa
 const REPARTO = [['sedan', .21], ['hatch', .48], ['suv', .68], ['van', .77], ['sport', .81], ['moto', .86], ['vespa', .94], ['patin', 1]];
@@ -49,6 +50,10 @@ export class Sim {
     this.p = { mode: 'foot', x: 0, y: 2, z: 0, h: 0, v: 0, vx: 0, vz: 0, vy: 0, phase: 0, hp: 100, veh: null, pitch: 0, roll: 0, thr: 0, look: (rnd() * 9999) | 0, swim: false };
     this.maxCars = 30; this.maxPeds = 55; this.obstaculos = [];
     this.red = creaRed(M); this.agentes = []; this.agarre = creaAgarre(this); this.forcejeo = creaForcejeo(this); this.cuerpoDe = creaFigurantes(this); this.subida = creaSubida(this); this.zonas = creaAfluencia(M); this.accidentes = creaAccidentes(this); this.piezas = creaSueltas(this, scene); this.mente = creaMente(this, { dice: (c, t) => this.dice?.(c, t), lluvia: () => CLIMA.lluvia }); this.agenda = creaAgenda(this); this.trafico = creaTrafico(M, this.red); this.saltos = 0; this.luces = creaLuces(scene, M, this.red); this.deporte = creaDeporte(scene, M, this); this.playa = creaPlaya(scene, M, this, this.deporte); this.porTramo = new Map(); this.andando = new Map();
+    // intermitentes y luces de emergencia ambar en un solo draw call (InstancedMesh)
+    this.intermitentes = new THREE.InstancedMesh(new THREE.BoxGeometry(.16, .10, .20), new THREE.MeshBasicMaterial({ color: 0xff9b18, toneMapped: false }), 128);
+    this.intermitentes.count = 0; this.intermitentes.frustumCulled = false; scene.add(this.intermitentes);
+    this._indObj = new THREE.Object3D();
     this.parkedBoats(); this.airport();
     this.loose.forEach((v, i) => { v.rid = 'i' + i; v.k = 0; }); // los de salida son los mismos en todos los equipos
   }
@@ -358,7 +363,8 @@ export class Sim {
         }
       }
       if (c.muerto) { c.muneco.mata(); if (c.enSuelo > 40) c.gone = 99; continue; } // no se levanta; al rato se lo llevan
-      if (c.muneco.recuperado) {
+      if (c.enSuelo > 6.5 && c.enSuelo < 14 && (c.enSuelo % 3) < dt) c.muneco.ayudaLevantar?.();
+      if (c.muneco.recuperado || c.enSuelo > 14.5) {
         const imp = c.muneco.ultimoImpacto || 0;
         c.h = c.muneco.rumbo();
         { const q = c.muneco.posicion(); c.andante = creaAndante(c.look || 1); c.andante.actualiza(1 / 60, { x: q.x, z: q.z, h: c.h, v: 0 }, (x, z) => c.beach ? this.M.H(x, z) : this.W.groundY(x, z)); c.muneco.encarna(c.andante, true); c.cuerpo = c.muneco; this.cuerpos_.push(c); } // se pone a andar con el mismo cuerpo
@@ -464,9 +470,17 @@ export class Sim {
     for (let i = 0; i < gente.length; i++) {
       const c = gente[i]; if (c.down || c.sit || c.muneco || c.subiendo || c.sale > 0 || c.sube !== undefined) continue; const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z), cada = c.cuerpo ? 1 : this.fueraVista?.(c.x, c.z) ? 8 : d < 38 * K ? 1 : d < 75 * K ? 2 : d < 120 ? 4 : 6; si.add(c);
       const g = c.andante ||= creaAndante(c.look || 1); if (g._lig?.m.suelto) g._lig.m.levanta(); c.dtA = (c.dtA || 0) + dt;
-      if (g.cuerpos.pelvis && cada > 1 && (n + i) % cada) { g.corre = { x: c.x - c.gx, z: c.z - c.gz }; continue; } // entre un calculo y otro, el cuerpo sigue avanzando
-      const lejos = d > 60 * K, yl = lejos ? (c.beach ? this.M.H(c.x, c.z) : this.W.groundY(c.x, c.z)) : 0, sueloPie = lejos ? () => yl : c.beach ? (x, z) => this.M.H(x, z) : (x, z) => this.W.groundY(x, z);
-      g.corre = null; c.gx = c.x; c.gz = c.z; g.actualiza(Math.min(.12, c.dtA), { x: c.x, z: c.z, h: c.h, v: c.av || 0, miraH: c.miraA ?? null, gesto: c.gesto || 0, manos: (c.mente?.manos || 0) > 0, agarra: !!c.sujeta || c.tiraDe > 0, agarraEn: c.sujeta ? [p.x, (p.y || 0) + 1.27, p.z] : null, movil: c.llama > 0 || c.hojea > 0, miraP: c.hojea > 0 ? .34 : 0, fuma: !!c.fuma, cojea: c.cojea || 0, susto: c.susto || 0, enfado: c.mente?.enfado || 0 }, sueloPie); c.dtA = 0;
+      if (g.cuerpos.pelvis && cada > 1 && (n + i) % cada) {
+        const gyNow = c.beach ? this.M.H(c.x, c.z) : this.W.groundY(c.x, c.z);
+        g.corre = { x: c.x - c.gx, y: c.gyA !== undefined ? gyNow - c.gyA : 0, z: c.z - c.gz };
+        continue;
+      } // entre un calculo y otro, el cuerpo sigue avanzando sin clavarse en cuestas
+      const lejos = d > 60 * K, yl = c.beach ? this.M.H(c.x, c.z) : this.W.groundY(c.x, c.z), sueloPie = lejos ? () => yl : c.beach ? (x, z) => this.M.H(x, z) : (x, z) => this.W.groundY(x, z);
+      const dtPaso = Math.min(.12, c.dtA);
+      // si el peaton esta bloqueado contra una pared o multitud, su paso sigue el avance real en vez de patinar en el sitio
+      const vReal = (c.gx !== undefined && dtPaso > .005) ? Math.hypot(c.x - c.gx, c.z - c.gz) / dtPaso : (c.av || 0);
+      const vPaso = c.gx !== undefined && dtPaso > .005 ? Math.min(c.av || 0, vReal * 1.18 + .15) : (c.av || 0);
+      g.corre = null; c.gx = c.x; c.gz = c.z; c.gyA = yl; g.actualiza(dtPaso, { x: c.x, z: c.z, h: c.h, v: vPaso, miraH: c.miraA ?? null, gesto: c.gesto || 0, manos: (c.mente?.manos || 0) > 0, agarra: !!c.sujeta || c.tiraDe > 0, agarraEn: c.sujeta ? [p.x, (p.y || 0) + 1.27, p.z] : null, movil: c.llama > 0 || c.hojea > 0, miraP: c.hojea > 0 ? .34 : 0, fuma: !!c.fuma, cojea: c.cojea || 0, susto: c.susto || 0, enfado: c.mente?.enfado || 0 }, sueloPie); c.dtA = 0;
     }
     return si;
   }
@@ -507,14 +521,14 @@ export class Sim {
     const sobra = (L, max, fuera) => { if (L.length <= max) return; let j = -1, bd = 70; L.forEach((c, i) => { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d > bd && !c.cola && !c.fijo && !c.de && !this.observado?.(c, 70)) { bd = d; j = i; } }); if (j >= 0) { fuera?.(L[j]); L.splice(j, 1); } };
     sobra(this.traffic, maxC, c => { if (c.fis) { this.fis?.quitaCoche(c.fis); c.fis = null; } this.scene.remove(c.mesh); });
     sobra(this.peds, maxP, c => this.liberaPeaton(c));
-    for (let i = this.traffic.length - 1; i >= 0; i--) { const c = this.traffic[i]; if (c.de) continue; if (Math.hypot(c.x - p.x, c.z - p.z) > 380 && !this.observado?.(c, 300) || c.dead) { if (c.fis) { this.fis?.quitaCoche(c.fis); c.fis = null; } this.scene.remove(c.mesh); this.traffic.splice(i, 1); } }
+    for (let i = this.traffic.length - 1; i >= 0; i--) { const c = this.traffic[i]; if (c.de) continue; if (Math.hypot(c.x - p.x, c.z - p.z) > 380 && !this.observado?.(c, 300) || c.dead || !dentroLimite(c.x, c.z)) { if (c.fis) { this.fis?.quitaCoche(c.fis); c.fis = null; } this.scene.remove(c.mesh); this.traffic.splice(i, 1); } }
     for (let i = this.peds.length - 1; i >= 0; i--) { const c = this.peds[i]; if (c.de) continue; if (Math.hypot(c.x - p.x, c.z - p.z) > 190 && !this.observado?.(c, 160) || c.gone > 5) { this.liberaPeaton(c); this.peds.splice(i, 1); } }
     const first = !this.started; this.started = true;
     // cuantos hay alrededor de ti, sean de quien sean: lo lejano que llevas por otro no cuenta
     const hay = (L, r) => { let n = 0; for (const c of L) if (Math.abs(c.x - p.x) < r && Math.abs(c.z - p.z) < r) n++; return n; };
     for (let k = 0; (first || turno === 0) && k < (first ? 30 : 2) && hay(this.traffic, 380) < maxC; k++) {
       const enBici = rnd() < (af.biciProb ?? .14), cerca = first ? 20 : 110;
-      const r = enBici && this.spawnOnRoad(p.x, p.z, cerca, 300, e => e.cls === 10 && e.len > 20) || this.spawnOnRoad(p.x, p.z, cerca, 300, e => enBici ? e.cls >= 4 && e.cls < 8 : e.cls < 8); if (!r) continue;
+      const r = enBici && this.spawnOnRoad(p.x, p.z, cerca, 300, e => e.cls === 10 && e.len > 20) || this.spawnOnRoad(p.x, p.z, cerca, 300, e => enBici ? e.cls >= 4 && e.cls < 8 : e.cls < 8); if (!r || !dentroLimite(r.x, r.z, undefined, 25)) continue;
       const dir = r.e.one || rnd() < .5 ? 1 : -1;
       let type = enBici ? 'bici' : (af.vehiculos ? eligePonderado(af.vehiculos, rnd()) : tipoCalle());
       if ((type === 'patin' || type === 'bici') && r.e.cls < 3) type = 'hatch';
@@ -579,6 +593,7 @@ export class Sim {
       const h0 = c.h;
       this.gobierna(c, g, dt);
       const dh = angDiff(c.h, h0) / Math.max(dt, .001);
+      c.giroInd = (c.giroInd || 0) * .82 + dh * .18;
       if (esMoto(c.type)) c.mesh.rotation.z += (Math.max(-.4, Math.min(.4, -dh * c.v * .06)) - c.mesh.rotation.z) * Math.min(1, dt * 5);
       const y = Math.max(M.H(c.x, c.z), M.puente?.eje(c.e, c.dir > 0 ? c.s : c.e.len - c.s) ?? -1e9) + .06;
       c.mesh.position.set(c.x, y, c.z); c.mesh.rotation.y = c.h;
@@ -930,7 +945,7 @@ export class Sim {
     // lo que queda a la espalda de la camara ni se calcula ni se manda a la grafica (salvo lo que esta al lado)
     this.fueraVista = null;
     if (camara) { const e = camara.matrixWorld.elements, n = Math.hypot(e[8], e[10]); if (n > .5) { const ux = -e[8] / n, uz = -e[10] / n, ox = e[12], oz = e[14]; this.fueraVista = (x, z) => { const dx = x - ox, dz = z - oz, d2 = dx * dx + dz * dz; return d2 > 196 && dx * ux + dz * uz < .2 * Math.sqrt(d2); }; } }
-    const C = this.crowd, p = this.p; C.mio = p.look; C.begin(p.x, p.z); const andando = this.conPaso = this.andares(); this.radares?.gente(C); this.canis?.gente(C);
+    const C = this.crowd, p = this.p; C.mio = p.look; C.suelo = this._sueloC ||= (x, z) => this.W.groundY(x, z); C.begin(p.x, p.z); const andando = this.conPaso = this.andares(); this.radares?.gente(C); this.canis?.gente(C);
     const heroD = (this.W.modesta && this.W.R <= 2 ? 10 : 15) * (this.lodK || 1);
     for (const c of this.traffic) {
       const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z);
@@ -977,6 +992,39 @@ export class Sim {
       else if (c.down) this.caidoLejos(C, c, c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), c.look, c.beach);
     }
     C.manos = false; C.end();
+    // intermitentes al girar y 4 intermitentes de emergencia en coches detenidos/averiados o controles
+    if (this.intermitentes) {
+      const parp = ((this.reloj || 0) * 1.8) % 1 < .5;
+      let ni = 0; const O = this._indObj;
+      const pon = (x, y, z, h, lx, lz) => {
+        if (ni >= 128) return;
+        const fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
+        O.position.set(x + rx * lx + fx * lz, y + .62, z + rz * lx + fz * lz);
+        O.rotation.set(0, h, 0); O.updateMatrix();
+        this.intermitentes.setMatrixAt(ni++, O.matrix);
+      };
+      if (parp) {
+        for (const c of this.traffic) {
+          if (esDos(c.type) || Math.abs(c.x - p.x) > 85 || Math.abs(c.z - p.z) > 85) continue;
+          const aver = (c.averiado || 0) > .2 || c.orilla > .3, giro = c.giroInd || 0;
+          if (!aver && Math.abs(giro) < .24) continue;
+          const y = c.mesh.position.y, lados = aver ? [-.86, .86] : [giro > 0 ? .86 : -.86];
+          for (const s of lados) { pon(c.x, y, c.z, c.h, s, 2.02); pon(c.x, y, c.z, c.h, s, -2.02); }
+        }
+        // patrullas paradas en control: 4 intermitentes de emergencia visibles de lejos
+        for (const c of this.patrullas?.() || []) {
+          if (c.modo !== 'control' || c.v > .6 || !c.mesh || Math.abs(c.x - p.x) > 110 || Math.abs(c.z - p.z) > 110) continue;
+          for (const s of [-.88, .88]) { pon(c.x, c.mesh.position.y, c.z, c.h, s, 2.08); pon(c.x, c.mesh.position.y, c.z, c.h, s, -2.08); }
+        }
+        // coche del jugador al girar en ciudad
+        if (p.mode === 'car' && p.veh && !esDos(p.veh.type) && p.veh.type !== 'tramc' && p.veh.type !== 'kart' && Math.abs(this.giroV || 0) > .42 && Math.abs(p.v) < 16) {
+          const s = (this.giroV || 0) < 0 ? .86 : -.86;
+          pon(p.x, p.y, p.z, p.h, s, 2.02); pon(p.x, p.y, p.z, p.h, s, -2.02);
+        }
+      }
+      this.intermitentes.count = ni;
+      if (ni) this.intermitentes.instanceMatrix.needsUpdate = true;
+    }
   }
 }Object.assign(Sim.prototype, CARRIL);
 function inside(x, z, p) {

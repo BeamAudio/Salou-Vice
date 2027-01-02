@@ -188,7 +188,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     if (this.n >= this.max || !m?.cuerpos.pelvis) return;
     // quien no tiene cuerpo rigido (lejos, sentado, en moto, bailando) lo lleva ligero: la guia manda y la inercia responde
     const off = m.corre, lejos_ = m.cuerpos.pelvis.p ? Math.abs(m.cuerpos.pelvis.p.x - this.ex) + Math.abs(m.cuerpos.pelvis.p.z - this.ez) : 0;
-    if (m.cuerpos.pelvis.p && !m.ligero) m = encarnado(m, this.dt, { cada: lejos_ < 26 ? 1 : lejos_ < 55 ? 2 : lejos_ < 95 ? 3 : 5, turno: look });
+    if (m.cuerpos.pelvis.p && !m.ligero) m = encarnado(m, this.dt, { cada: lejos_ < 26 ? 1 : lejos_ < 55 ? 2 : lejos_ < 95 ? 3 : 5, turno: look, suelo: this.suelo || null });
     const T = this.traits(look, beach ? 1 : 0, estilo), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, c0 = m.posicion(), c = off ? { x: c0.x + off.x, y: c0.y + (off.y || 0), z: c0.z + off.z } : c0;
     // el cuerpo fisico no tiene pies: se toma el tobillo de quien lo guia, pero colgado de la pierna de verdad (si no, al
     // tropezar o caer los pies se quedaban clavados en el suelo)
@@ -227,7 +227,12 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     // tronco y cabeza: cada articulacion en su sitio relativo al centro; extremidades: en la articulacion fisica
     let en = [art[0] - centro[0], art[1] - centro[1], art[2] - centro[2]];
     if (base) en = [j[0] - centro[0], j[1] - centro[1], j[2] - centro[2]];
-    else if (/Hand|Finger|Foot|Toe/.test(n)) { const largo = /Hand|Finger/.test(n) ? -.14 : -.2; en = [0, largo, /Toe/.test(n) ? .12 : 0]; }
+    else if (/Hand|Finger/.test(n)) en = [0, -.14, 0];
+    else if (/Foot/.test(n)) en = [0, -.2, 0];
+    else if (/Toe/.test(n)) {
+      const fb = this.bi[nombre.replace(/Toe\d*/, 'Foot')], fj = fb != null ? K.joints[fb] : null;
+      en = fj ? [j[0] - fj[0], -.2 + (j[1] - fj[1]), j[2] - fj[2]] : [0, -.3, .13];
+    }
     return (tabla[nombre] = { parte, art: en, q });
   }
   end() {

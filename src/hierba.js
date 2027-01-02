@@ -68,54 +68,87 @@ export class Hierba {
   }
   update(x, y, z, t, on, fino) {
     this.I.geometry.setDrawRange(fino ? 24 : 0, fino ? 99 : 24);
-    this.I.visible = on && y - this.M.H(x, z) < 25 && this.nOn >= 0; if (!this.I.visible) return;
+    const maxAlt = this.maxAlt || 28;
+    this.I.visible = on && y - this.M.H(x, z) < maxAlt && this.nOn >= 0; if (!this.I.visible) return;
     const N = this.N, h = N >> 1, ci = Math.floor(x / this.s), cj = Math.floor(z / this.s); this.U.uP.value.set(x, y, z); this.U.uT.value = t % 1000;
     if (this.ci === null || Math.abs(ci - this.ci) >= N || Math.abs(cj - this.cj) >= N) { this.q.length = 0; for (let i = ci - h; i < ci + h; i++) for (let j = cj - h; j < cj + h; j++) this.q.push(i, j); this.ci = ci; this.cj = cj; }
     else { while (this.ci !== ci) { const d = Math.sign(ci - this.ci); this.ci += d; const i = d > 0 ? this.ci + h - 1 : this.ci - h; for (let j = this.cj - h; j < this.cj + h; j++) this.q.push(i, j); } while (this.cj !== cj) { const d = Math.sign(cj - this.cj); this.cj += d; const j = d > 0 ? this.cj + h - 1 : this.cj - h; for (let i = this.ci - h; i < this.ci + h; i++) this.q.push(i, j); } }
     if (!this.q.length) { this.I.count = this.nOn; return; }
     if (this.q.length > N * N * 4) this.q.splice(0, this.q.length - N * N * 4);
-    let n = 600; while (n-- && this.q.length) { const j = this.q.pop(), i = this.q.pop(); if (Math.abs(i - ci) <= h && Math.abs(j - cj) <= h) this.celda(i, j); }
+    let n = this.presupuesto || 600; while (n-- && this.q.length) { const j = this.q.pop(), i = this.q.pop(); if (Math.abs(i - ci) <= h && Math.abs(j - cj) <= h) this.celda(i, j); }
     this.I.instanceMatrix.needsUpdate = true; this.I.instanceColor.needsUpdate = true;
     this.I.count = this.nOn;
   }
 }
 
-// ---- hierba lejana: cada mata es un impostor (dos planos cruzados con una textura recortada).
+// ---- hierba lejana: matas impostoras de alta densidad (3 planos cruzados en estrella, textura 256px con espigas y oclusion)
+let _texImpostor = null;
 function textura() {
-  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  if (_texImpostor) return _texImpostor;
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
-  for (let i = 0; i < 110; i++) {
-    const x = 10 + hash(i * 1.7) * 108, alto = 34 + hash(i * 3.1) * 90, caida = (hash(i * 5.3) - .5) * 38, ancho = 1.6 + hash(i * 7.9) * 2.4, v = 130 + hash(i * 9.1) * 100 | 0;
-    const gr = g.createLinearGradient(0, S, 0, S - alto); gr.addColorStop(0, `rgb(${v * .55 | 0},${v * .55 | 0},${v * .55 | 0})`); gr.addColorStop(1, `rgb(${Math.min(255, v * 1.25 | 0)},${Math.min(255, v * 1.2 | 0)},${v})`); g.fillStyle = gr;
-    g.beginPath(); g.moveTo(x - ancho, S); g.quadraticCurveTo(x - ancho * .3 + caida * .3, S - alto * .65, x + caida, S - alto); g.quadraticCurveTo(x + ancho * .5 + caida * .3, S - alto * .6, x + ancho, S); g.fill();
+  // base tupida oscura para fundirse suavemente con el terreno sin bordes flotantes
+  const baseG = g.createLinearGradient(0, S, 0, S * .66);
+  baseG.addColorStop(0, 'rgba(64,68,52,0.88)'); baseG.addColorStop(1, 'rgba(92,98,74,0)');
+  g.fillStyle = baseG; g.fillRect(18, S * .68, S - 36, S * .32);
+  for (let i = 0; i < 190; i++) {
+    const x = 14 + hash(i * 1.73) * (S - 28), alto = 62 + hash(i * 3.17) * 182, caida = (hash(i * 5.31) - .5) * 76, ancho = 2.6 + hash(i * 7.93) * 4.2, v = 132 + hash(i * 9.13) * 106 | 0;
+    const seca = hash(i * 13.7) > .82;
+    const gr = g.createLinearGradient(0, S, 0, S - alto);
+    gr.addColorStop(0, `rgb(${v * .42 | 0},${v * .44 | 0},${v * .38 | 0})`);
+    gr.addColorStop(.55, seca ? `rgb(${Math.min(255, v * 1.15 | 0)},${v * .98 | 0},${v * .68 | 0})` : `rgb(${v * .96 | 0},${Math.min(255, v * 1.06 | 0)},${v * .88 | 0})`);
+    gr.addColorStop(1, seca ? `rgb(${Math.min(255, v * 1.32 | 0)},${Math.min(255, v * 1.18 | 0)},${v * .82 | 0})` : `rgb(${Math.min(255, v * 1.24 | 0)},${Math.min(255, v * 1.22 | 0)},${v})`);
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(x - ancho, S);
+    g.quadraticCurveTo(x - ancho * .35 + caida * .32, S - alto * .62, x + caida, S - alto);
+    g.quadraticCurveTo(x + ancho * .45 + caida * .32, S - alto * .58, x + ancho, S);
+    g.fill();
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = (typeof window !== 'undefined' && window.SV_Q === 0) ? 1 : 4;
+  return (_texImpostor = t);
 }
+
+function geoImpostor(angulos) {
+  const g = new THREE.BufferGeometry(), p = [], uv = [], idx = [];
+  for (const a of angulos) {
+    const k = p.length / 3, x = Math.cos(a) * .5, z = Math.sin(a) * .5;
+    p.push(-x, 0, -z, x, 0, z, x, 1, z, -x, 1, -z); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(idx);
+  return g;
+}
+
 export class HierbaLejos extends Hierba {
-  constructor(scene, M, W, N = 84, paso = 1.45) {
+  constructor(scene, M, W, N = 96, paso = 1.9, { planos = [0, Math.PI / 3, Math.PI * 2 / 3], dIn0 = 7.5, dIn1 = 13.5, ew = 1.95, eh = 1.38, maxAlt = 52, presupuesto = 480, clave = 'hierba-lejos-v2' } = {}) {
     super(scene, M, W, N, paso);
-    this.ew = 1.55; this.eh = 1.3;
-    const g = new THREE.BufferGeometry(), p = [], uv = [], idx = [];
-    for (const a of [0, Math.PI / 2]) {
-      const k = p.length / 3, x = Math.cos(a) * .5, z = Math.sin(a) * .5;
-      p.push(-x, 0, -z, x, 0, z, x, 1, z, -x, 1, -z); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
-    }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(idx);
-    const m = new THREE.MeshLambertMaterial({ map: textura(), alphaTest: .26, side: THREE.DoubleSide }), U = this.U;
+    this.ew = ew; this.eh = eh; this.maxAlt = maxAlt; this.presupuesto = presupuesto;
+    const g = geoImpostor(planos);
+    const m = new THREE.MeshLambertMaterial({ map: textura(), alphaTest: .24, side: THREE.DoubleSide }), U = this.U;
+    U.uIn = { value: new THREE.Vector2(dIn0, dIn1) };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
-      s.vertexShader = 'uniform vec3 uP; uniform float uT, uR;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      s.vertexShader = 'uniform vec3 uP; uniform vec2 uIn; uniform float uT, uR;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 iP=instanceMatrix[3].xyz; float d=distance(iP.xz,uP.xz);
-        transformed.y*=smoothstep(7.0,12.0,d)*(1.0-smoothstep(uR*0.68,uR*0.97,d));
-        transformed.x+=sin(uT*1.7+iP.x*0.6+iP.z*0.4)*0.09*position.y;`);
+        float k=smoothstep(uIn.x,uIn.y,d)*(1.0-smoothstep(uR*0.72,uR*0.98,d));
+        transformed.y*=k; transformed.xz*=mix(0.65,1.0,k);
+        float vi=sin(uT*1.65+iP.x*0.55+iP.z*0.38)*0.095*position.y*k;
+        transformed.x+=vi; transformed.z+=vi*0.45;`);
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);');
     };
-    m.customProgramCacheKey = () => 'hierba-lejos';
+    m.customProgramCacheKey = () => clave;
     this.I.geometry.dispose(); this.I.geometry = g; this.I.material = m; this.I.receiveShadow = false;
   }
   update(x, y, z, t, on) {
     super.update(x, y, z, t, on, true);
     this.I.geometry.setDrawRange(0, Infinity);
+  }
+}
+
+// anillo de pradera lejano (~197 m de radio): impostores anchos de bajo coste para que parques y taludes no se queden calvos a lo lejos
+export class HierbaHorizonte extends HierbaLejos {
+  constructor(scene, M, W) {
+    super(scene, M, W, 76, 5.2, { planos: [0, Math.PI / 2], dIn0: 66, dIn1: 90, ew: 3.85, eh: 1.72, maxAlt: 78, presupuesto: 280, clave: 'hierba-horizonte-v1' });
   }
 }

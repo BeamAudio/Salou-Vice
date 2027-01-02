@@ -14,13 +14,13 @@ const DESGASTE = n => `
 export const MATERIALES = {
   // foto repetida + manchas a gran escala + mapa de normales real y relieve analitico
   photoMat(n, k) {
-    const map = n === 'dirt' ? TX.photo('asph') : TX.photo(n, 12);
-    const nMap = n === 'dirt' ? TX.photoNormal('asph', 2.4, 8) : TX.photoNormal(n, n === 'asph' ? 3.2 : 2.6, 12);
-    const nStr = n === 'asph' ? 1.25 : n === 'prom' ? 1.15 : n === 'pave' ? 1.10 : .90;
+    const map = n === 'dirt' ? TX.tierra(12) : TX.photo(n, 12);
+    const nMap = n === 'dirt' ? TX.tierraNormal(3.6, 12) : TX.photoNormal(n, n === 'asph' ? 3.2 : 2.6, 12);
+    const nStr = n === 'asph' ? 1.25 : n === 'dirt' ? 1.38 : n === 'prom' ? 1.15 : n === 'pave' ? 1.10 : .90;
     const m = new THREE.MeshLambertMaterial({ map, normalMap: nMap, normalScale: new THREE.Vector2(nStr, nStr) }), nt = this.nt || (this.nt = TX.noiseTex());
-    const spec = n === 'asph' ? .20 : n === 'prom' ? .26 : n === 'pave' ? .14 : .0;
-    const shin = n === 'asph' ? 24. : n === 'prom' ? 38. : 22.;
-    const U = this.uUltra; m.defines = { RUGO: { asph: 'clamp(.93-.20*_specK,.34,.95)', pave: 'clamp(.84-.16*_specK,.3,.95)', prom: 'clamp(.72-.18*_specK,.25,.95)' }[n] || '.92' };
+    const spec = n === 'asph' ? .20 : n === 'prom' ? .26 : n === 'pave' ? .14 : n === 'dirt' ? .07 : .0;
+    const shin = n === 'asph' ? 24. : n === 'prom' ? 38. : n === 'dirt' ? 14. : 22.;
+    const U = this.uUltra; m.defines = { RUGO: { asph: 'clamp(.93-.20*_specK,.34,.95)', pave: 'clamp(.84-.16*_specK,.3,.95)', prom: 'clamp(.72-.18*_specK,.25,.95)', dirt: 'clamp(.96-.14*_specK,.58,.98)' }[n] || '.92' };
     m.onBeforeCompile = s => {
       s.uniforms.oN = { value: nt }; s.uniforms.uUltra = U;
       s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -31,7 +31,7 @@ export const MATERIALES = {
         if(_pd<24.){
           float _gf=1.-smoothstep(9.,24.,_pd);
           float _g1=texture2D(oN,vW.xz*1.9).r-0.74, _g2=texture2D(oN,vW.zx*0.52).r-0.74;
-          diffuseColor.rgb *= 1.0 + (_g1*${n === 'asph' ? '0.32' : '0.24'} + _g2*0.16)*_gf;
+          diffuseColor.rgb *= 1.0 + (_g1*${n === 'asph' ? '0.32' : n === 'dirt' ? '0.34' : '0.24'} + _g2*0.18)*_gf;
         }
         ${n === 'asph' || n === 'pave' || n === 'prom' ? DESGASTE(n) : ''}
         #ifdef USE_MAP
@@ -39,7 +39,7 @@ export const MATERIALES = {
           float _df=1.-smoothstep(5.,16.,_pd); vec2 _u=vMapUv; vec3 _L=vec3(.3,.6,.1); float _m0=max(dot(textureLod(map,_u*5.3,6.).rgb,_L),.02), _e1=dot(texture2D(map,_u*5.3+.37).rgb,_L)/_m0, _e2=dot(texture2D(map,_u*13.7+.11).rgb,_L)/_m0;
           diffuseColor.rgb*=mix(1.,clamp(_e1*.62+_e2*.38,.35,1.9),_df*.72); float _ex=.0016; float _dx=dot(texture2D(map,(_u+vec2(_ex,0.))*5.3+.37).rgb,_L)/_m0-_e1, _dy=dot(texture2D(map,(_u+vec2(0.,_ex))*5.3+.37).rgb,_L)/_m0-_e1; _wN+=vec3(-_dx,0.,-_dy)*.85*_df; _specK*=mix(1.,clamp(_e1,.5,1.6),_df); }
         #endif
-        ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.14,1.11,1.06);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.75,1.42,0.98);' : ''} if(uUltra>0.05){ ${PATRON[n] || ''} }`)
+        ${n === 'asph' ? ASF : n === 'pave' ? 'diffuseColor.rgb*=vec3(1.14,1.11,1.06);' : ''} ${n === 'dirt' ? 'diffuseColor.rgb = diffuseColor.rgb*vec3(1.06,1.02,0.96);' : ''} if(uUltra>0.05){ ${PATRON[n] || ''} }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if(uUltra>0.05 && dot(_wN,_wN)>1e-5){
           vec3 _nn = normal + mat3(viewMatrix) * (_wN * (.25 + .75 * uUltra));

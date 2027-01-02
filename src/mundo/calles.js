@@ -258,7 +258,7 @@ export const CALLES = {
     }
     // en las avenidas, a los dos lados de cada paso de peatones: su senal y una valla seguida que lleva a la gente hasta el
     if (near && sw && !EJ && c >= 2 && c <= 5) for (const q of this.pasosDe(e)) if (q.s >= s0 && q.s < s1) for (const side of [-1, 1]) {
-      const o = side * (hw + (side > 0 ? pw : 0) + .34), sitio = s => { const m = M.at(e, s), x = m.x + m.mx * o, z = m.z + m.mz * o; return s > 6 && s < e.len - 6 && M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, .3) && !M.paradasBus?.get(e.i)?.some(b => b.dir === side && Math.abs(b.s - s) < 11) && !M.nearDoor?.(x, z) ? [x, z, Math.atan2(m.mx * side, m.mz * side), m] : null; };
+      const o = side * (hw + (side > 0 ? pw : 0) + .34), sitio = s => { const m = M.at(e, s), x = m.x + m.mx * o, z = m.z + m.mz * o; return s > 6 && s < e.len - 6 && M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, .3) && !(M.sinVallaVia?.(x, z) || M.sinVia?.(x, z)) && !M.paradasBus?.get(e.i)?.some(b => b.dir === side && Math.abs(b.s - s) < 11) && !M.nearDoor?.(x, z) ? [x, z, Math.atan2(m.mx * side, m.mz * side), m] : null; };
       { const m = sitio(q.s - side * 2.6); if (m) { put('senpaso', m[0], M.H(m[0], m[1]) + .2, m[1], Math.atan2(-m[3].dx * side, -m[3].dz * side)); G.sol.push([m[0], m[1], .08]); } }
       if (hash(e.i * 7.7 + q.s) > .45) continue;
       for (const d of [-1, 1]) for (let k = 0; k < 4; k++) { const m = sitio(q.s + d * (3.2 + 1 + k * 1.92)); if (!m) break; put('valla', m[0], M.H(m[0], m[1]) + .2, m[1], m[2]); for (const u of [-.7, 0, .7]) G.sol.push([m[0] + m[3].dx * u, m[1] + m[3].dz * u, .18]); }
@@ -299,12 +299,13 @@ export const CALLES = {
     return this.pasosE.get(e.i) || [];
   },
   // ¿hay una finca con jardin detras de este trozo de acera? Devuelve su edificio, -1 si no hay nada que cerrar y -2 si
-  // aqui no puede ir una tapia (calzada, arena, plaza, tienda, monumento)
+  // aqui no puede ir una tapia (calzada, arena, plaza, tienda, monumento, via del tranvia)
   finca(a, b, side, off, e) {
     const M = this.M, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, P = d => [mx + a.mx * side * (off + d), mz + a.mz * side * (off + d)], m = P(.1);
-    if (M.C(...P(1.6)) === 1 || M.insideRoad(m[0], m[1], e, .7) || M.insideRoad(...P(1.4), e, .2)) return -2;
+    const viaBl = q => !!(M.sinVallaVia?.(q[0], q[1]) || M.sinVia?.(q[0], q[1]));
+    if (M.C(...P(1.6)) === 1 || M.insideRoad(m[0], m[1], e, .7) || M.insideRoad(...P(1.4), e, .2) || viaBl(m) || viaBl(P(1.4))) return -2;
     const [px, pz] = P(2); for (const A of M.cA.get(key(Math.floor((px - M.X0) / 256), Math.floor((pz - M.Z0) / 256))) || []) if ((A.k === 3 || A.k === 11) && dentroP(px, pz, A.r[0])) return -2;
-    let bi = -1; for (const d of [1.5, 3, 5, 7, 9, 12, 15]) { const q = P(d); if (d < 9 && M.insideRoad(q[0], q[1], e, 0)) return -2; if ((bi = M.inBuilding(q[0], q[1])) >= 0) break; }
+    let bi = -1; for (const d of [1.5, 3, 5, 7, 9, 12, 15]) { const q = P(d); if (viaBl(q) || (d < 9 && M.insideRoad(q[0], q[1], e, 0))) return -2; if ((bi = M.inBuilding(q[0], q[1])) >= 0) break; }
     if (bi < 0) return -1;
     if (M.hito.has(bi) || M.shops.has(bi) || M.clubs?.has(bi)) return -2;
     this.hl ||= [...M.cH.values()].flat(); for (const h of this.hl) if (Math.hypot(h.o[0] - mx, h.o[1] - mz) < 24) return -2;
@@ -315,7 +316,7 @@ export const CALLES = {
     const M = this.M, n = Q.length - 1, en = (q, d) => [q.x + q.mx * side * (off + d), q.z + q.mz * side * (off + d)];
     for (let i = 1; i < n - 1; i++) if (L[i] === -1 && L[i - 1] >= 0 && L[i + 1] >= 0) L[i] = L[i - 1]; // un hueco suelto entre dos trozos de la misma finca
     // metros desde la acera hasta la pared, o 0 si por ahi no se puede cerrar
-    const hasta = q => { for (let d = .4; d < 17; d += .4) { const p = en(q, d); if (M.inBuilding(p[0], p[1]) >= 0) return d; if (M.insideRoad(p[0], p[1], e, .3)) return 0; } return 0; };
+    const hasta = q => { for (let d = .4; d < 17; d += .4) { const p = en(q, d); if (M.sinVallaVia?.(p[0], p[1]) || M.sinVia?.(p[0], p[1])) return 0; if (M.inBuilding(p[0], p[1]) >= 0) return d; if (M.insideRoad(p[0], p[1], e, .3)) return 0; } return 0; };
     for (let i = 0; i < n; i++) {
       if (!(L[i] >= 0)) continue;
       let j = i; while (j + 1 < n && L[j + 1] >= 0) j++;

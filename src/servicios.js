@@ -108,8 +108,20 @@ export function creaServicios({ scene, M, W, sim, gps, dano }) {
   function bajan(s) { for (const plaza of [0, 1]) { const q = { sanitario: true, s, plaza, x: s.px, z: s.pz, h: s.h, phase: 0, v: 0, av: 0, look: 4200 + (rnd() * 900 | 0), estilo: SANITARIO, sale: 1.0 + plaza * .18, f: rnd() * 6, pose: creaPosado(), miedo: 0, gone: 0 }; s.equipo.push(q); sanitarios.push(q); } }
   function guiaDe(q, o, x, y, z, h) { q.pose.posa(o, { x, y, z, h }); if (!q.cuerpo && sim.fis && Math.hypot(x - sim.p.x, z - sim.p.z) < 38 && sim.hazHueco()) q.cuerpo = sim.fis.muneco({ x, z, y, h, guia: q.pose, desde: q.pose }); else if (q.cuerpo?.guiado && q.cuerpo.guia !== q.pose) q.cuerpo.encarna(q.pose); }
   const anda = (q, dt) => { q.andante ||= creaAndante(q.look); q.andante.actualiza(dt, { x: q.x, z: q.z, h: q.h, v: q.av, susto: q.miedo > .5 ? 1 : 0 }, (x, z) => W.groundY(x, z)); if (q.cuerpo?.guiado && q.cuerpo.guia !== q.andante) { q.cuerpo.encarna(q.andante); q.cuerpo.choca(true); } else if (!q.cuerpo && sim.fis && Math.hypot(q.x - sim.p.x, q.z - sim.p.z) < 30 && sim.hazHueco()) q.cuerpo = sim.fis.muneco({ x: q.x, z: q.z, h: q.h, guia: q.andante, desde: q.andante }); };
-  const va = (q, x, z, v, dt, para = .15) => { const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); q.v = (q.v || 0) + Math.max(-9 * dt, Math.min(5 * dt, (d > para ? Math.min(v, d * 2.5) : 0) - (q.v || 0))); q.av = q.v; if (d <= para) { q.v = q.av = 0; return true; } const estorbos = activos.map(o => ({ x: o.px, z: o.pz, h: o.h, type: 'van' })); q.h += angDiff(rodea(M, q, x, z, estorbos, dt), q.h) * Math.min(1, dt * 7); q.x += Math.sin(q.h) * q.v * dt; q.z += Math.cos(q.h) * q.v * dt; M.collide(q, .3); q.phase += q.v * dt * stride(q.v); return false; };
-  const puerta = (s, k) => { const o = objetivos('van', k, 0), c = Math.cos(s.h), n = Math.sin(s.h); return [s.px + c * o.cad[0] + n * o.cad[2], s.pz - n * o.cad[0] + c * o.cad[2]]; };
+  const va = (q, x, z, v, dt, para = .15, ignora = null) => { const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); q.v = (q.v || 0) + Math.max(-9 * dt, Math.min(5 * dt, (d > para ? Math.min(v, d * 2.5) : 0) - (q.v || 0))); q.av = q.v; if (d <= para) { q.v = q.av = 0; return true; } const estorbos = activos.filter(o => o !== ignora).map(o => ({ x: o.px, z: o.pz, h: o.h, type: 'van' })); q.h += angDiff(rodea(M, q, x, z, estorbos, dt), q.h) * Math.min(1, dt * 7); q.x += Math.sin(q.h) * q.v * dt; q.z += Math.cos(q.h) * q.v * dt; M.collide(q, .3); q.phase += q.v * dt * stride(q.v); return false; };
+  const puerta = (s, k, q) => {
+    const o = objetivos('van', k, 0), c = Math.cos(s.h), n = Math.sin(s.h), mundo = (lx, lz) => [s.px + c * lx + n * lz, s.pz - n * lx + c * lz];
+    const [dx, dz] = mundo(o.cad[0], o.cad[2]);
+    if (!q) return [dx, dz, true, 0];
+    const rx = q.x - s.px, rz = q.z - s.pz, lx = rx * c - rz * n, lz = rx * n + rz * c, lado = Math.sign(o.cad[0]) || 1, W = 1.04, A = 1.78, E = 3.25, qDoor = Math.hypot(dx - q.x, dz - q.z);
+    if (lx * lado < W * .95) {
+      const wx = Math.abs(lz) < E - .35 ? Math.sign(lx || -lado) * Math.max(A, Math.abs(lx)) : lado * A;
+      const wz = Math.abs(lz) < E - .35 ? (lz >= 0 ? E : -E) : Math.sign(lz) * Math.max(E, Math.abs(lz));
+      const [tx, tz] = mundo(wx, wz);
+      return [tx, tz, false, qDoor];
+    }
+    return [dx, dz, true, qDoor];
+  };
   function quita(q) { if (q.cuerpo) sim.fis?.quitaMuneco(q.cuerpo); q.cuerpo = null; const i = sanitarios.indexOf(q); if (i >= 0) sanitarios.splice(i, 1); const k = q.s.equipo.indexOf(q); if (k >= 0) q.s.equipo.splice(k, 1); if (q.paciente?.atiende === q) q.paciente.atiende = null; }
   function pasoSanitario(q, dt, t) {
     const s = q.s, p = sim.p;
@@ -124,6 +136,7 @@ export function creaServicios({ scene, M, W, sim, gps, dano }) {
     const H = heridos(); if (!q.paciente || !q.paciente.down || q.paciente.salvado) { if (q.paciente?.atiende === q) q.paciente.atiende = null; q.paciente = triaje(q, H) || H.find(c => c.atiende && c.atiende !== q && !c.ayuda2 && Math.hypot(c.x - q.x, c.z - q.z) < 25) || null; if (q.paciente) { if (q.paciente.atiende) q.paciente.ayuda2 = q; else q.paciente.atiende = q; } q.cura = 0; }
     const c = q.paciente;
     if (c) {
+      q.vuelveT = 0;
       const lado = c.atiende === q ? 1 : -1, a = c.h + Math.PI / 2 * lado, X = c.x + Math.sin(a) * .62, Z = c.z + Math.cos(a) * .62; s.calma = 0;
       if (Math.hypot(q.x - X, q.z - Z) > .45 && !q.rodilla) { va(q, X, Z, 3.9, dt, .3); anda(q, dt); return; }
       if (Math.hypot(q.x - c.x, q.z - c.z) > 1.5) { q.rodilla = false; return anda(q, dt); } // se ha movido
@@ -134,7 +147,11 @@ export function creaServicios({ scene, M, W, sim, gps, dano }) {
       }
       return;
     }
-    q.rodilla = false; const [X, Z] = puerta(s, q.plaza); if (va(q, X, Z, 1.9, dt, .3) && (s.calma || 0) > 2) { q.sube = 0; } anda(q, dt);
+    q.rodilla = false; q.vuelveT = (q.vuelveT || 0) + dt;
+    const [X, Z, mismoLado, qDoor] = puerta(s, q.plaza, q);
+    const llego = va(q, X, Z, 1.9, dt, mismoLado ? .55 : .35, s);
+    if ((s.calma || 0) > 2 && ((mismoLado && (llego || qDoor < .65)) || (q.vuelveT > 6 && qDoor < 1.8))) { q.vuelveT = 0; q.sube = 0; }
+    anda(q, dt);
   }
 
   return {

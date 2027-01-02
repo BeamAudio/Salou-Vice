@@ -17,24 +17,111 @@ export function fonemas(w) {
   }
   return R;
 }
-// fonema: [F1, F2, F3, ms, voz, aire, ruido, centro del ruido, ancho, cierre ms]
-const F = { a: [760, 1300, 2550, 82, 1], e: [470, 1900, 2600, 76, 1], i: [300, 2250, 3000, 72, 1], o: [490, 920, 2450, 78, 1], u: [330, 760, 2300, 72, 1], j: [290, 2150, 2900, 42, .8], w: [320, 720, 2250, 42, .8], m: [270, 1050, 2200, 62, .45], n: [280, 1600, 2600, 56, .45], 'ñ': [280, 2050, 2800, 72, .45], l: [340, 1450, 2750, 52, .6], y: [310, 2100, 2850, 58, .55, .05], r: [420, 1500, 2400, 24, .35], R: [420, 1350, 2300, 84, .55], B: [360, 1000, 2250, 50, .5], D: [360, 1600, 2600, 46, .5], G: [330, 1400, 2300, 50, .5], b: [260, 950, 2200, 16, .5, 0, .12, 900, 900, 48], d: [260, 1700, 2650, 16, .5, 0, .16, 3600, 1800, 44], g: [260, 1500, 2300, 20, .5, 0, .14, 1900, 900, 46], p: [400, 900, 2200, 14, 0, .2, .16, 900, 1000, 66], t: [400, 1700, 2650, 15, 0, .2, .3, 4000, 2200, 62], k: [400, 1600, 2300, 22, 0, .25, .3, 2000, 900, 62], f: [380, 1100, 2300, 88, 0, .08, .13, 5200, 5000], Z: [380, 1500, 2600, 88, 0, .06, .16, 6000, 3600], s: [380, 1700, 2650, 92, 0, .04, .42, 5400, 1700], x: [450, 1500, 2400, 84, 0, .3, .3, 1700, 1200], C: [300, 1900, 2750, 72, 0, .1, .5, 3700, 1500, 46] };
+// fonema: [F1, F2, F3, ms, voz, aire, ruido, centro del ruido, ancho, cierre ms, nasal]
+const F = {
+  a: [730, 1280, 2550, 84, 1], e: [470, 1880, 2580, 78, 1], i: [305, 2240, 2960, 74, 1], o: [480, 910, 2450, 80, 1], u: [330, 760, 2320, 74, 1],
+  j: [300, 2120, 2880, 44, .82], w: [325, 740, 2260, 44, .82],
+  m: [270, 1050, 2200, 62, .52, 0, 0, 4000, 2000, 0, .75], n: [280, 1580, 2580, 56, .52, 0, 0, 4000, 2000, 0, .72], 'ñ': [280, 2020, 2780, 72, .52, 0, 0, 4000, 2000, 0, .72],
+  l: [345, 1450, 2720, 52, .68], y: [315, 2080, 2820, 56, .62, .04], r: [420, 1500, 2420, 26, .42], R: [420, 1360, 2320, 82, .58],
+  B: [360, 1020, 2250, 48, .58], D: [360, 1600, 2580, 46, .58], G: [335, 1400, 2320, 48, .58],
+  b: [270, 960, 2200, 18, .52, .04, .09, 950, 850, 44], d: [270, 1680, 2620, 18, .52, .04, .11, 3200, 1500, 40], g: [270, 1480, 2300, 20, .52, .05, .10, 1800, 850, 42],
+  p: [400, 920, 2200, 16, 0, .16, .12, 950, 950, 58], t: [400, 1680, 2620, 16, 0, .18, .20, 3500, 1800, 54], k: [400, 1580, 2320, 22, 0, .20, .21, 1950, 900, 54],
+  f: [380, 1120, 2300, 82, 0, .07, .11, 4400, 3200], Z: [380, 1500, 2580, 82, 0, .06, .13, 4900, 2800], s: [380, 1700, 2620, 86, 0, .04, .28, 4800, 1500],
+  x: [450, 1500, 2400, 78, 0, .24, .20, 1750, 1100], C: [300, 1880, 2720, 68, 0, .08, .32, 3400, 1400, 42],
+};
 // g: { f0, tracto, aire, ritmo, canta }; m: { ritmo, tono (relativo), pregunta, grita, duda, miedo }. Devuelve Float32Array
 export function sintetiza(texto, g, m = {}, fs = 22050) {
-  const palabras = texto.toLowerCase().replace(/\d+/g, n => ' ' + numero(+n) + ' ').replace(/€/g, ' euros ').replace(/[^a-záéíóúüñ,;\s]/g, ' ').split(/\s+/).filter(Boolean), S = []; for (const p of palabras) { const w = p.replace(/[,;]/g, ''); if (w) S.push(...fonemas(w)); if (/[,;]/.test(p)) S.push({ f: '_', ms: 150 }); } if (!S.length) return new Float32Array(0);
-  const paso = .005, rit = (g.ritmo || 1) * (m.ritmo || 1), T = []; const ultV = S.map(s => 'aeiou'.includes(s.f)).lastIndexOf(true); let tonicas = 0;
+  const palabras = texto.toLowerCase().replace(/\d+/g, n => ' ' + numero(+n) + ' ').replace(/€/g, ' euros ').replace(/[^a-záéíóúüñ,;\s]/g, ' ').split(/\s+/).filter(Boolean), S = [];
+  for (const p of palabras) { const w = p.replace(/[,;]/g, ''); if (w) S.push(...fonemas(w)); if (/[,;]/.test(p)) S.push({ f: '_', ms: 145 }); }
+  if (!S.length) return new Float32Array(0);
+  const paso = .005, rit = (g.ritmo || 1) * (m.ritmo || 1), T = [];
+  const ultV = S.map(s => 'aeiou'.includes(s.f)).lastIndexOf(true); let tonicas = 0;
   const mete = (ms, o) => { const n = Math.max(1, Math.round(ms / 1000 / paso)); for (let i = 0; i < n; i++) T.push({ ...o, u: i / n }); };
-  S.forEach((s, i) => { if (s.f === '_') return mete(s.ms, { F: null, voz: 0, aire: 0, ruido: 0 }); const q = F[s.f]; if (!q) return; const [f1, f2, f3, ms, voz = 0, aire = 0, ruido = 0, fc = 4000, bw = 2000, cierre = 0] = q, vocal = 'aeiou'.includes(s.f), d = ms * (vocal ? (s.t ? 1.32 : .92) * (i === ultV ? 1.55 * (m.duda ? 1.5 : 1) : 1) : 1) / rit; if (cierre) mete(cierre / rit, { F: [f1 * .7, f2, f3], voz: 'bdg'.includes(s.f) ? .14 : 0, aire: 0, ruido: 0 }); if (s.t) tonicas++; mete(d, { F: [f1, f2, f3], voz: voz * (vocal && s.t ? 1.12 : 1), aire, ruido, fc, bw, ton: s.t ? tonicas : 0, f: s.f }); });
-  mete(60, { F: null, voz: 0, aire: 0, ruido: 0 });
-  // melodia: baja poco a poco, sube en cada tonica y decide el final
-  const N = T.length, total = N * paso, canta = (g.canta || 1) * (m.grita ? 1.5 : 1) * (1 + (m.miedo || 0) * .5); let pico = 0, f = [500, 1500, 2500], voz = 0, aire = 0, ruido = 0; const tr = g.tracto || 1, k = [.28, .24, .24];
-  for (let i = 0; i < N; i++) { const o = T[i], s = i * paso, queda = total - s; pico += ((o.ton ? (o.ton === 1 ? .17 : .11) * canta : 0) - pico) * .075; let c = 1 + (m.pregunta ? .02 : .07) - .17 * s / Math.max(.6, total) + pico; if (m.pregunta && queda < .36) c += .5 * canta * (1 - queda / .36) ** 1.3; else if (!m.pregunta && queda < .32) c -= .15 * (1 - queda / .32) * (m.grita ? .4 : 1);
-    if (o.F) for (let j = 0; j < 3; j++) f[j] += (o.F[j] * tr - f[j]) * k[j]; voz += (o.voz - voz) * .4; aire += ((o.aire || 0) - aire) * .45; ruido += ((o.ruido || 0) - ruido) * .5; if (o.f === 'R') voz *= .62 + .38 * Math.cos(o.u * Math.PI * 2 * 2.5); o.r = { f0: Math.max(55, g.f0 * (m.tono || 1) * c), f: [...f], voz, aire, ruido, fc: o.fc || 4000, bw: o.bw || 2000 }; }
-  const H = Math.round(fs * paso), out = new Float32Array(N * H), R = Array.from({ length: 6 }, () => [0, 0, 0, 0, 0]), pon = (r, fr, bw) => { const C = -Math.exp(-2 * Math.PI * bw / fs), B = 2 * Math.exp(-Math.PI * bw / fs) * Math.cos(2 * Math.PI * Math.min(fr, fs * .46) / fs); r[2] = C; r[1] = B; r[0] = 1 - B - C; }, pasa = (r, x) => { const y = r[0] * x + r[1] * r[3] + r[2] * r[4]; r[4] = r[3]; r[3] = y; return y; };
-  pon(R[3], 3550 * tr, 260); pon(R[4], 4600 * tr, 340); let fase = 0, jit = 1, shi = 1, ant = 0, vib = 0, tilt = 0, x0 = 0; const soplo = .05 + (g.aire || .1) * .5;
-  for (let i = 0; i < N; i++) { const a = T[i].r, b = (T[i + 1] || T[i]).r; for (let n = 0; n < H; n++) { const u = n / H; if (n % 11 === 0) { pon(R[0], a.f[0] + (b.f[0] - a.f[0]) * u, 75 + a.aire * 120); pon(R[1], a.f[1] + (b.f[1] - a.f[1]) * u, 95); pon(R[2], a.f[2] + (b.f[2] - a.f[2]) * u, 150); pon(R[5], a.fc, a.bw); }
-      vib += 1 / fs; const f0 = (a.f0 + (b.f0 - a.f0) * u) * jit * (1 + .006 * Math.sin(vib * 33) + .004 * Math.sin(vib * 12.7)); fase += f0 / fs; if (fase >= 1) { fase -= 1; jit = 1 + (Math.random() - .5) * (.018 + (m.miedo || 0) * .05); shi = 1 + (Math.random() - .5) * .12; }
-      const p = fase < .42 ? .5 * (1 - Math.cos(Math.PI * fase / .42)) : fase < .58 ? Math.cos(Math.PI * .5 * (fase - .42) / .16) : 0, abre = fase < .6 ? 1 : .35, rnd = Math.random() * 2 - 1, vz = a.voz + (b.voz - a.voz) * u, ai = a.aire + (b.aire - a.aire) * u, ru = a.ruido + (b.ruido - a.ruido) * u; let e = (p - ant) * 9 * shi * vz; ant = p; tilt += (e - tilt) * .55; e = tilt + rnd * (soplo * vz * abre * .32 + ai * .5);
-      let y = e; for (let j = 0; j < 5; j++) y = pasa(R[j], y); const z = pasa(R[5], rnd) * ru * 1.1, w = y * 1.25 + z * .55; out[i * H + n] = w - x0 * .55; x0 = w; } }
-  let mx = 1e-6; for (const v of out) { const q = Math.abs(v); if (q > mx) mx = q; } const q = .85 / mx, L = out.length, E = Math.min(L / 2, fs * .012); for (let i = 0; i < L; i++) out[i] = Math.tanh(out[i] * q * 1.25) * .8 * Math.min(1, i / E, (L - i) / E); return out;
+  S.forEach((s, i) => {
+    if (s.f === '_') return mete(s.ms, { F: null, voz: 0, aire: 0, ruido: 0, nasal: 0 });
+    const q = F[s.f]; if (!q) return;
+    const [f1, f2, f3, ms, voz = 0, aire = 0, ruido = 0, fc = 3600, bw = 1800, cierre = 0, nasal = 0] = q;
+    const vocal = 'aeiou'.includes(s.f), d = ms * (vocal ? (s.t ? 1.3 : .93) * (i === ultV ? 1.52 * (m.duda ? 1.45 : 1) : 1) : 1) / rit;
+    if (cierre) mete(cierre / rit, { F: [f1 * .72, f2, f3], voz: 'bdg'.includes(s.f) ? .16 : 0, aire: 0, ruido: 0, nasal: 0 });
+    if (s.t) tonicas++;
+    mete(d, { F: [f1, f2, f3], voz: voz * (vocal && s.t ? 1.10 : 1), aire, ruido, fc, bw, nasal, ton: s.t ? tonicas : 0, f: s.f });
+  });
+  mete(70, { F: null, voz: 0, aire: 0, ruido: 0, nasal: 0 });
+  // melodia natural con coarticulacion suave y contorno prosodico español
+  const N = T.length, total = N * paso, canta = (g.canta || 1) * (m.grita ? 1.42 : 1) * (1 + (m.miedo || 0) * .45);
+  let pico = 0, f = [500, 1480, 2500], voz = 0, aire = 0, ruido = 0, nasal = 0; const tr = g.tracto || 1, k = [.24, .21, .21];
+  for (let i = 0; i < N; i++) {
+    const o = T[i], s = i * paso, queda = total - s;
+    pico += ((o.ton ? (o.ton === 1 ? .15 : .10) * canta : 0) - pico) * .068;
+    let c = 1 + (m.pregunta ? .01 : .06) - .16 * s / Math.max(.6, total) + pico;
+    if (m.pregunta && queda < .38) c += .52 * canta * (1 - queda / .38) ** 1.25;
+    else if (!m.pregunta && queda < .34) c -= .16 * (1 - queda / .34) * (m.grita ? .4 : 1);
+    if (o.F) for (let j = 0; j < 3; j++) f[j] += (o.F[j] * tr - f[j]) * k[j];
+    voz += (o.voz - voz) * .34; aire += ((o.aire || 0) - aire) * .38; ruido += ((o.ruido || 0) - ruido) * .42; nasal += ((o.nasal || 0) - nasal) * .35;
+    if (o.f === 'R') voz *= .64 + .36 * Math.cos(o.u * Math.PI * 2 * 2.5);
+    o.r = { f0: Math.max(58, g.f0 * (m.tono || 1) * c), f: [...f], voz, aire, ruido, nasal, fc: o.fc || 3600, bw: o.bw || 1800 };
+  }
+  const H = Math.round(fs * paso), out = new Float32Array(N * H);
+  // 5 resonadores vocales en cascada + 1 resonador nasal paralelo + 1 filtro de fricativa
+  const R = Array.from({ length: 7 }, () => [0, 0, 0, 0, 0]);
+  const pon = (r, fr, bw) => {
+    const C = -Math.exp(-2 * Math.PI * bw / fs);
+    const B = 2 * Math.exp(-Math.PI * bw / fs) * Math.cos(2 * Math.PI * Math.min(fr, fs * .44) / fs);
+    r[2] = C; r[1] = B; r[0] = 1 - B - C;
+  };
+  const pasa = (r, x) => { const y = r[0] * x + r[1] * r[3] + r[2] * r[4]; r[4] = r[3]; r[3] = y; return y; };
+  pon(R[3], 3450 * tr, 310); pon(R[4], 4450 * tr, 420); pon(R[6], 265, 110);
+  let fase = 0, jit = 1, shi = 1, vib = 0, tilt1 = 0, tilt2 = 0, lp = 0, pink = 0, dcX = 0, dcY = 0;
+  const soplo = .04 + (g.aire || .1) * .36;
+  // calidez de inclinacion espectral (mas suave en voces tranquilas, mas brillante si grita)
+  const tiltAlpha = m.grita ? .42 : .28;
+  // onda glotal LF suave (flujo derivado continuo sin chasquidos metalicos)
+  const glota = ph => {
+    if (ph < .48) { const u = ph / .48; return Math.sin(Math.PI * u) * (.45 + .55 * u); }
+    if (ph < .64) { const u = (ph - .48) / .16; return -1.35 * Math.sin(Math.PI * u) * Math.exp(-1.1 * u); }
+    return -.12 * Math.exp(-8 * (ph - .64));
+  };
+  for (let i = 0; i < N; i++) {
+    const a = T[i].r, b = (T[i + 1] || T[i]).r;
+    for (let n = 0; n < H; n++) {
+      const u = n / H;
+      if (n % 10 === 0) {
+        pon(R[0], a.f[0] + (b.f[0] - a.f[0]) * u, 95 + a.aire * 115 + a.nasal * 55);
+        pon(R[1], a.f[1] + (b.f[1] - a.f[1]) * u, 125 + a.nasal * 45);
+        pon(R[2], a.f[2] + (b.f[2] - a.f[2]) * u, 195);
+        pon(R[5], a.fc, a.bw);
+      }
+      vib += 1 / fs;
+      const f0 = (a.f0 + (b.f0 - a.f0) * u) * jit * (1 + .0045 * Math.sin(vib * 32) + .003 * Math.sin(vib * 11.5));
+      fase += f0 / fs;
+      if (fase >= 1) { fase -= 1; jit = 1 + (Math.random() - .5) * (.011 + (m.miedo || 0) * .035); shi = 1 + (Math.random() - .5) * .065; }
+      const vz = a.voz + (b.voz - a.voz) * u, ai = a.aire + (b.aire - a.aire) * u, ru = a.ruido + (b.ruido - a.ruido) * u, ns = a.nasal + (b.nasal - a.nasal) * u;
+      const white = Math.random() * 2 - 1;
+      pink = pink * .72 + white * .28; // ruido rosa calido para aspiracion y aire
+      const abre = fase < .64 ? 1 : .28;
+      // excitacion glotal filtrada por 2 polos de calidez espectral (quita el zumbido de sintetizador)
+      const gRaw = glota(fase) * 1.45 * shi * vz;
+      tilt1 += (gRaw - tilt1) * tiltAlpha;
+      tilt2 += (tilt1 - tilt2) * (tiltAlpha + .18);
+      const exc = tilt2 + pink * (soplo * vz * abre * .28 + ai * .42);
+      // tracto vocal en cascada + resonancia nasal calida cuando toca (m/n/ñ)
+      let y = exc;
+      for (let j = 0; j < 5; j++) y = pasa(R[j], y);
+      if (ns > .01) y = y * (1 - ns * .45) + pasa(R[6], exc) * ns * 1.35;
+      // fricativas esculpidas suavemente (nunca siseo chirriante)
+      const z = pasa(R[5], white * .65 + pink * .35) * ru * .52;
+      // eliminador DC + filtro paso-bajo natural (~4.4 kHz)
+      const raw = y * 1.15 + z;
+      const dc = raw - dcX + .994 * dcY; dcX = raw; dcY = dc;
+      lp += (dc - lp) * .56;
+      out[i * H + n] = lp;
+    }
+  }
+  // toque sutil de aire/espacio natural (dos reflexiones muy suaves) para evitar sonido seco artificial
+  const d1 = Math.round(fs * .013), d2 = Math.round(fs * .023), L = out.length;
+  for (let i = L - 1; i >= d2; i--) out[i] += out[i - d1] * .09 + out[i - d2] * .05;
+  let mx = 1e-6; for (let i = 0; i < L; i++) { const q = Math.abs(out[i]); if (q > mx) mx = q; }
+  const q = .86 / mx, E = Math.min(L / 2, fs * .016);
+  for (let i = 0; i < L; i++) out[i] = Math.tanh(out[i] * q * .95) * .84 * Math.min(1, i / E, (L - i) / E);
+  return out;
 }

@@ -7,7 +7,7 @@ import { creaAventura } from './juego/aventura.js';
 import { elige, estado, foto as fotoPartida, cobroHospital, esGrave } from './partida.js';
 import { azar } from './core/semilla.js';
 import { ahoraS } from './core/reloj.js';
-import { proximaLlegada, espera, reloj_ } from './tranvia_horario.js';
+import { proximaLlegada, espera, reloj_, FREQ_TRAM } from './tranvia_horario.js';
 import { estadoPesquisa } from './pesquisa.js';
 import { creaNoticias } from './noticias.js';
 import { creaFama } from './fama.js';
@@ -57,7 +57,7 @@ export function creaJuego(x) {
   const E = estado(g);
   let persoRaw = E.perso;
   if (!persoRaw) { try { persoRaw = JSON.parse(store.get('sv_perso') || 'null'); } catch {} }
-  E.perso = normalizaEstilo(persoRaw || { look: Number.isInteger(g.l) ? g.l : p.look });
+  E.perso = normalizaEstilo(persoRaw || x.persoInicial || { look: Number.isInteger(g.l) ? g.l : p.look });
   p.look = E.perso.look;
   const aplicaEstilo = (base, servicio = null) => {
     const est = normalizaEstilo(base || E.perso);
@@ -69,6 +69,7 @@ export function creaJuego(x) {
     const serv = typeof vida !== 'undefined' ? vida.servicio?.tipo || null : null;
     aplicaEstilo(base, serv);
     store.set('sv_perso', JSON.stringify(E.perso));
+    x.alGuardarEstilo?.(E.perso);
     guarda();
   };
   aplicaEstilo(E.perso, null);
@@ -151,7 +152,7 @@ export function creaJuego(x) {
 
 
   const EMISORAS = ['Costa House FM', 'Salou Techno', 'Cambrils Chill', 'Reus Electro'];
-  let radio = -1;
+  let radio = Number.isInteger(x.radioInicial) ? Math.max(-1, Math.min(EMISORAS.length - 1, x.radioInicial)) : -1;
   let cercanos = [];
   function repasaLocales() {
     cercanos = comer.filter(r => Math.abs(r.lx - p.x) < 90 && Math.abs(r.lz - p.z) < 90).sort((a, b) => Math.hypot(a.lx - p.x, a.lz - p.z) - Math.hypot(b.lx - p.x, b.lz - p.z));
@@ -420,12 +421,12 @@ export function creaJuego(x) {
     const k = transito.andenes.indexOf(a), n = transito.andenes.length, ahora = ahoraS(), horas = [];
     const filas = [0, 1].map(j => {
       const D = transito.sentidos[j], kk = j ? n - 1 - k : k; if (kk >= n - 1) return null;
-      const falta = proximaLlegada(ahora, D.t, j, kk), llega = falta < 45, cuando = new Date((ahora + falta) * 1000);
+      const falta = proximaLlegada(ahora, D.t, j, kk, FREQ_TRAM), llega = falta < 45, cuando = new Date((ahora + falta) * 1000);
       const minutos = cuando.getHours() * 60 + cuando.getMinutes();
-      horas.push(`hacia ${D.destino} ${hhmm(minutos)} (${llega ? 'llega ahora' : 'en ' + Math.ceil(falta / 60) + ' min'})`);
-      return [[`${llega ? 'Subir' : 'Esperar en el andén'} hacia ${D.destino} · 2 €`, () => { if (llega) return coge(a, { j, k: kk }); esperaTram = { a, j, k: kk, hora: ahora + falta, destino: D.destino }; toast('Espera en el andén: llega a las ' + hhmm(minutos)); }], llega ? ['Robar el tranvía', () => robaTram(j, kk), !!curro] : ['Esperarlo para robarlo', () => { esperaTram = { a, j, k: kk, hora: ahora + falta, destino: D.destino, roba: true }; toast('Espera en el andén: llega a las ' + hhmm(minutos)); }, !!curro]];
+      horas.push(`hacia ${D.destino} ${hhmm(minutos)} (${llega ? 'entrando al andén' : falta < 60 ? 'en ' + Math.ceil(falta) + ' s' : 'en ' + Math.ceil(falta / 60) + ' min'})`);
+      return [[`${llega ? 'Subir' : 'Esperar en el andén'} hacia ${D.destino} · 2 €`, () => { if (llega) return coge(a, { j, k: kk }); esperaTram = { a, j, k: kk, hora: ahora + falta, destino: D.destino }; toast('Espera en el andén: llega en ' + reloj_(falta)); }], llega ? ['Robar el tranvía', () => robaTram(j, kk), !!curro] : ['Esperarlo para robarlo', () => { esperaTram = { a, j, k: kk, hora: ahora + falta, destino: D.destino, roba: true }; toast('Espera en el andén: llega en ' + reloj_(falta)); }, !!curro]];
     });
-    panel('TramCamp · ' + a.n, 'Horario previsto (la línea aún no existe): ' + horas.join(' · ') + '. Puedes esperarlo en el andén y subes solo cuando llega.', filas);
+    panel('TramCamp · ' + a.n, 'Próximas salidas: ' + horas.join(' · ') + '. Puedes verlo acercarse desde el andén y subes al llegar.', filas);
   }
 
   // ------------------------------------------------------------ viajes
@@ -476,6 +477,7 @@ export function creaJuego(x) {
   function delito(...a) { return modJusticia.delito(...a); }
   function pasoPolicia(...a) { return modJusticia.pasoPolicia(...a); }
   function multa(...a) { return modJusticia.multa(...a); }
+  function detenerLimite(...a) { return modJusticia.detenerLimite(...a); }
   function interrumpe(...a) { return modJusticia.interrumpe(...a); }
   function aCasa(...a) { return modJusticia.aCasa(...a); }
   function alHospital(...a) { return modJusticia.alHospital(...a); }
@@ -544,7 +546,7 @@ export function creaJuego(x) {
   // ------------------------------------------------------------ cada fotograma
   let lento = 0, locales = 0, avisoCansado = 0;
   let ahora = 0;
-  sim.extras = C => { if (!dentro) { pers.dibuja(C); vida.dibuja(C, ahora); } if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 90) tropical.gente(C, ahora * 2, W.uNight.value, sim); if (curro?.tipo === 'taxi' && curro.fase === 0 && !dentro) sim.cuerpoDe(curro, C, curro.x, curro.z, Math.atan2(p.x - curro.x, p.z - curro.z), curro.look, { y: W.groundY(curro.x, curro.z), modo: Math.hypot(p.x - curro.x, p.z - curro.z) < 60 ? 'llama' : 'parado' }); };
+  sim.extras = C => { if (!dentro) { pers.dibuja(C); vida.dibuja(C, ahora); transito.dibujaGente?.(C, ahora, p, vista.modo === 2); } if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 90) tropical.gente(C, ahora * 2, W.uNight.value, sim); if (curro?.tipo === 'taxi' && curro.fase === 0 && !dentro) sim.cuerpoDe(curro, C, curro.x, curro.z, Math.atan2(p.x - curro.x, p.z - curro.z), curro.look, { y: W.groundY(curro.x, curro.z), modo: Math.hypot(p.x - curro.x, p.z - curro.z) < 60 ? 'llama' : 'parado' }); };
 
   return {
     hogar, hogares, discos, comer, E, vida, noticias, delitos, aplicaEstilo, guardaEstilo, aventura,
@@ -553,7 +555,7 @@ export function creaJuego(x) {
     cambiaRadio() { radio = radio + 1 >= EMISORAS.length ? -1 : radio + 1; toast(radio < 0 ? 'Radio apagada' : '📻 ' + EMISORAS[radio]); return radio; }, get radio() { return radio < 0 ? '' : EMISORAS[radio]; },
     multaRadar(n) { E.dinero = Math.max(0, E.dinero - n); guarda(); },
     get patrullas() { return pers.coches; }, get pers() { return pers; },
-    historia, set cine(c) { jg.cine = c; }, get cine() { return jg.cine; }, ley, eco, ocio, sitiosControl: () => pers.sitiosDelTurno(Math.floor(Date.now() / 270000)).map(s => s.nombre + " " + Math.round(s.x) + "," + Math.round(s.z)), get agentes() { return pers.agentes; }, get llamadas() { return pers.pendientes; }, get policiaMapa() { return [...new Set([...pers.coches, ...polis])]; }, pasoPolicia: (dt, T) => pasoPolicia(dt, T), get controles() { return pers.controles; }, get salidas() { return pers.salidas; }, delito, interrumpe, aCasa, alHospital, puestos, comisaria, centro, multa, trabajos, ayuda, guarda, accion: () => actual?.[1](),
+    historia, set cine(c) { jg.cine = c; }, get cine() { return jg.cine; }, ley, eco, ocio, sitiosControl: () => pers.sitiosDelTurno(Math.floor(Date.now() / 270000)).map(s => s.nombre + " " + Math.round(s.x) + "," + Math.round(s.z)), get agentes() { return pers.agentes; }, get llamadas() { return pers.pendientes; }, get policiaMapa() { return [...new Set([...pers.coches, ...polis])]; }, pasoPolicia: (dt, T) => pasoPolicia(dt, T), get controles() { return pers.controles; }, get controlesAvisados() { return pers.controlesAvisados(); }, get salidas() { return pers.salidas; }, delito, interrumpe, aCasa, alHospital, puestos, comisaria, centro, multa, detenerLimite, trabajos, ayuda, guarda, accion: () => actual?.[1](),
     // antes de la fisica: energia y viajes; devuelve true si el jugador va en transporte o esta dentro
     paso(dt, T, inp) {
       if (ocio.paso(dt, T)) return true;
@@ -641,6 +643,18 @@ export function creaJuego(x) {
       if (m > .7) for (const a of transito.andenes) { const [i, j] = at(a.x, a.z); texto(a.n, i, j - 11 * px, 11, '#0d6a53'); }
       for (const h of hogares) punto(h, '#e0762a', 8, 'Tu casa');
       for (const c of polis) if (Math.hypot(c.x - p.x, c.z - p.z) < 250) punto(c, ['patrulla', 'control', 'base'].includes(c.modo) ? '#2f7bff' : Date.now() % 500 < 250 ? '#2f7bff' : '#ff3040', 4.5, '');
+      // controles policiales avisados por conductores (estilo Waze)
+      for (const k of pers.controlesAvisados()) {
+        const [i, j] = at(k.x, k.z); if (i < -30 || j < -30 || i > W_ + 30 || j > H_ + 30) continue;
+        const r = 10 * px;
+        g_.fillStyle = '#1b5cf2'; g_.strokeStyle = '#fff'; g_.lineWidth = 2.2 * px;
+        g_.beginPath(); g_.arc(i, j, r, 0, Math.PI * 2); g_.fill(); g_.stroke();
+        // insignia de gorra policial blanca dentro del pin Waze
+        g_.fillStyle = '#fff';
+        g_.beginPath(); g_.moveTo(i - r * .55, j - r * .05); g_.lineTo(i, j - r * .55); g_.lineTo(i + r * .55, j - r * .05); g_.lineTo(i + r * .38, j + r * .36); g_.lineTo(i - r * .38, j + r * .36); g_.closePath(); g_.fill();
+        g_.fillStyle = '#ffd13b'; g_.beginPath(); g_.arc(i, j - r * .12, r * .17, 0, Math.PI * 2); g_.fill();
+        texto(m > .4 ? `Control policial (${k.votos || 1})` : 'Control', i, j + (r + 9) * px, 11, '#1242b8');
+      }
       ocio.mapa(punto, m);
       vida.mapa(punto, m); aventura.mapa(punto);
       for (const q of puestos) punto(q, q.tipo === 'policia' ? '#1d4fd0' : '#d8323c', 7, m > .5 ? q.n : '');

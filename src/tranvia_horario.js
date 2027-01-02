@@ -1,6 +1,8 @@
 // Horario del TramCamp: un tranvia cada CADA segundos en cada sentido; el sentido 1 sale medio intervalo despues.
 // Es un horario previsto: la linea aun no existe.
 export const CADA = 450;
+// frecuencia urbana de servicio en partida (cada 2 min 30 s por sentido; un tranvia cada ~75 s alternando)
+export const FREQ_TRAM = 150;
 
 // segundos hasta la proxima llegada a la parada k del sentido j.
 // t: segundos (reloj real); tiempos[k]: minutos desde la salida hasta la parada k

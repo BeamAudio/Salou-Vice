@@ -40,7 +40,7 @@ export function creaJusticia(jg) {
     }
   }
   const ficha = creaFicha(jg.E, jg.p, () => jg.guarda());
-  const pers = creaPersecucion({ scene: jg.scene, M: jg.M, W: jg.W, sim: jg.sim, p: jg.p, gps: jg.gps, patrulla, geoVeh, toast: m => jg.toast(m), ficha, delito: (n, o) => delito(n, o), multa: () => multa(), control: () => controlTrafico() }), polis = pers.coches;
+  const pers = creaPersecucion({ scene: jg.scene, M: jg.M, W: jg.W, sim: jg.sim, p: jg.p, gps: jg.gps, patrulla, geoVeh, toast: m => jg.toast(m), ficha, delito: (n, o) => delito(n, o), multa: () => multa(), control: () => controlTrafico(), onControlAviso: (tipo, k, d) => jg.x.alertaControl?.(tipo, k, d) }), polis = pers.coches;
   // forcejeos (src/agarre.js): quien te coge, quien gana y que pasa despues
   const A = jg.sim.agarre.al;
   A.aviso = a => { if (a.tipo === 'policia') jg.x.dice?.(a.quien, a.enCoche ? '¡Policía! ¡Baje del vehículo!' : '¡Quieto! ¡Queda detenido!'); };
@@ -103,11 +103,18 @@ export function creaJusticia(jg) {
     if (!grave) { habla('Le pongo una multa. Puede seguir, y vaya con cuidado.'); return jg.toast(textos.join(' · ') + ' · Puede seguir'); }
     const q = jg.mossos; jg.funde(() => { aCasa(q); jg.toast('Detenido. ' + textos.join(' · ') + ' · Sales de ' + q.n); });
   }
+  // control de los Mossos en el limite del mapa: te detienen y te dejan en su comisaria, sin multa ni antecedentes
+  function detenerLimite() {
+    if (jg.dentro || jg.viajando) return;
+    habla('Alto. Esta zona está cerrada. Acompáñenos a comisaría; no hay multa.');
+    limpia(); jg.guarda();
+    const q = jg.mossos; jg.funde(() => { aCasa(q); jg.toast('Detenido en el control · Sin multa · Estás en ' + q.n); });
+  }
   function interrumpe() { // antes de saltar a otro sitio
     if (jg.dentro) jg.sal(); if (jg.transito.via) { if (!jg.transito.via.esperando) jg.baja(); else jg.transito.deja(); } jg.esperando = null; if (jg.curro && (jg.curro.tipo === 'bus' || jg.curro.tipo === 'tram')) jg.curro = null;
   }
   function aCasa(h = jg.cercana()) { interrumpe(); if (jg.p.veh) jg.sim.exit(true); jg.x.viaja(h.x, h.z); jg.enLaPuerta(h); jg.vista.pitch = .12; }
   function alHospital() { const q = jg.centro(), n = cobroHospital(jg.E.dinero); jg.E.dinero -= n; limpia(); jg.guarda(); aCasa(q); jg.toast('Te han atendido en ' + q.n + (n ? ' · ' + n + ' €' : '')); }
 
-  return { conAgente, delito, ficha, pers, polis, pasoPolicia, multa, interrumpe, aCasa, alHospital };
+  return { conAgente, delito, ficha, pers, polis, pasoPolicia, multa, detenerLimite, interrumpe, aCasa, alHospital };
 }

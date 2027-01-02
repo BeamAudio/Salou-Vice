@@ -101,3 +101,26 @@ export function estiloServicio(base, servicio) {
 export function etiquetaLista(L, id) {
   return L.find(x => x[0] === id)?.[1] || L[0][1];
 }
+
+export const PRESETS_PERSONAJE = [
+  { id: 'verano', nombre: 'Verano', estilo: { look: 0, ropa: '#e05a47', gorra: '#e9e6de', bolso: '#c9c2b0', pelo: 'natural', colorPelo: '#4f3422', barba: 'ninguna' } },
+  { id: 'local', nombre: 'Local', estilo: { look: 10, ropa: '#1f5fa8', gorra: '', bolso: '', pelo: 'degradado', colorPelo: '#1b1816', barba: 'corta' } },
+  { id: 'urbano', nombre: 'Urbano', estilo: { look: 12, ropa: '#1c1e24', gorra: '#16181d', bolso: '#17181b', pelo: 'pompadour', colorPelo: '#4f3422', barba: 'ninguna' } },
+  { id: 'costa', nombre: 'Costa', estilo: { look: 7, ropa: '#148f8b', gorra: '', bolso: '#5f4126', pelo: 'largo', colorPelo: '#c9a050', barba: 'ninguna' } },
+  { id: 'noche', nombre: 'Noche', estilo: { look: 15, ropa: '#6a3d9a', gorra: '', bolso: '#7d1f26', pelo: 'rizado', colorPelo: '#1b1816', barba: 'completa' } },
+];
+
+export function estiloAleatorio(semilla = Math.random() * 1e6 | 0, totalModelos = 32) {
+  const h = k => { const s = Math.sin((semilla + 1) * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
+  const pick = (L, k) => L[Math.floor(h(k) * L.length)][0];
+  return normalizaEstilo({
+    look: Math.floor(h(1) * Math.max(1, totalModelos)),
+    ropa: pick(ROPA, 2),
+    gorra: h(3) < .4 ? pick(GORRAS.slice(1), 4) : '',
+    bolso: h(5) < .45 ? pick(BOLSOS.slice(1), 6) : '',
+    pelo: pick(PELOS, 7),
+    colorPelo: pick(COLORES_PELO.slice(0, 6), 8),
+    barba: h(9) < .45 ? pick(BARBAS.slice(1), 10) : 'ninguna',
+  });
+}
+

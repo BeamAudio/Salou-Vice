@@ -5,7 +5,15 @@
 <title>Salou Vice</title>
 <meta name="claude:search" content="Juego 3D de mundo abierto y multijugador en la costa de Salou, Cambrils, Vilafortuny, Cap Salou, La Pineda y el aeropuerto de Reus. Se camina, se conduce, se navega y se vuela desde el móvil sobre el plano real, con tráfico, peatones y barcos.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="Juego 3D de mundo abierto y multijugador en la costa de Salou, Cambrils, Vilafortuny, Cap Salou, La Pineda y el aeropuerto de Reus.">
+<meta name="theme-color" content="#0a4a6e">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Salou Vice">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
 <style>
 #gfx{display:flex;flex-direction:column;gap:6px}#gfx[hidden]{display:none}#menu{max-height:80vh;overflow:auto}
 :root{color-scheme:light;--sea:#06395c;--sun:#ffb629;--coral:#f0563c}
@@ -17,16 +25,24 @@ html,body{height:100%;overflow:hidden;background:#06395c;font:16px/1.35 system-u
 button{font:600 15px system-ui,sans-serif;color:#fff;background:rgba(6,44,72,.62);border:1.5px solid rgba(255,255,255,.55);border-radius:999px;min-height:44px;padding:8px 16px;cursor:pointer;touch-action:none}
 #bRun.on{background:var(--sun);color:#06395c}button.down,button:active{background:var(--coral)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-#cine{display:none;position:fixed;inset:0;z-index:40;pointer-events:none;color:#fff}
+#cine{display:none;position:fixed;inset:0;z-index:40;pointer-events:auto;color:#fff}
 body.cine #cine{display:block}body.playing.cine #hud,body.playing.cine #pad,body.cine #chatter,body.cine #teclas,body.cine #arma,body.cine #street{display:none}
-#cine i{position:absolute;left:0;right:0;height:11%;background:#000;animation:franja .5s ease-out both}#cine i:first-child{top:0}#cine i:nth-child(2){bottom:0}
+#cine i{position:absolute;left:0;right:0;height:10.5%;background:linear-gradient(180deg,#020508,#000);z-index:2;animation:franja .55s cubic-bezier(.22,1,.36,1) both}#cine i:first-child{top:0;box-shadow:0 6px 24px #000c}#cine i:nth-child(2){bottom:0;box-shadow:0 -6px 24px #000c}
 @keyframes franja{from{height:0}}
-#cine h2{position:absolute;left:0;right:0;top:36%;margin:0;padding:0 24px;text-align:center;font-size:clamp(26px,7vw,64px);font-weight:800;letter-spacing:.02em;text-wrap:balance;opacity:0;text-shadow:0 2px 24px rgba(0,0,0,.6)}
-#cine h2.on{animation:rotulo 3.3s ease both}@keyframes rotulo{0%{opacity:0;letter-spacing:.14em}18%,76%{opacity:1}100%{opacity:0;letter-spacing:.02em}}
-#cine p{position:absolute;left:50%;bottom:calc(12.5% + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(86vw,760px);margin:0;text-align:center;font-size:clamp(15px,2.3vw,22px);line-height:1.35;text-shadow:0 1px 3px #000,0 0 14px rgba(0,0,0,.8);text-wrap:balance}
-#cine p b{display:block;font-size:.78em;color:#ffd27a}
-#cine button{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(12% + 10px);min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font:600 14px/1 inherit;font-family:inherit;pointer-events:auto;cursor:pointer}
-@media (prefers-reduced-motion:reduce){#cine i,#cine h2.on{animation-duration:.01s}#cine h2.on{opacity:1;animation:none}}
+#cine .vinyeta{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 52%,rgba(4,9,16,.58) 100%);z-index:1}
+#cine .velo{position:absolute;inset:0;background:#04070c;opacity:0;pointer-events:none;z-index:3}#cine .velo.on{animation:veloCine .75s ease-out both}
+@keyframes veloCine{0%{opacity:.92}100%{opacity:0}}
+#cine .rot{position:absolute;left:0;right:0;top:33%;padding:0 24px;text-align:center;opacity:0;pointer-events:none;z-index:4}
+#cine .rot.on{animation:rotulo 3.4s cubic-bezier(.22,1,.36,1) both}
+#cine .ceja{display:block;font-size:clamp(11px,1.5vw,14px);font-weight:700;letter-spacing:.26em;text-transform:uppercase;color:#ffd27a;margin-bottom:8px;text-shadow:0 2px 14px rgba(0,0,0,.85)}
+#cine h2{margin:0;font-size:clamp(28px,6.8vw,66px);font-weight:900;letter-spacing:.03em;text-wrap:balance;text-shadow:0 4px 32px rgba(0,0,0,.78),0 1px 2px #000}
+@keyframes rotulo{0%{opacity:0;transform:translateY(10px) scale(.98);letter-spacing:.14em}18%,76%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-6px) scale(1.01)}}
+#cine p{position:absolute;left:50%;bottom:calc(12.2% + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(88vw,760px);margin:0;padding:10px 18px;border-radius:14px;background:rgba(4,10,18,.58);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.12);text-align:center;font-size:clamp(15px,2.2vw,21px);line-height:1.38;text-shadow:0 1px 3px #000;text-wrap:balance;opacity:0;z-index:4;transition:opacity .22s ease}
+#cine p.on{opacity:1}
+#cine p b{display:block;font-size:.72em;letter-spacing:.12em;text-transform:uppercase;color:#ffd27a;margin-bottom:2px}
+#cine .pista{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(3% + env(safe-area-inset-bottom));font-size:12px;letter-spacing:.04em;color:rgba(255,255,255,.65);z-index:4;pointer-events:none}
+#cine button{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(11.5% + 10px);min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,.35);background:rgba(6,16,28,.62);backdrop-filter:blur(6px);color:#fff;font:600 13px/1 inherit;font-family:inherit;pointer-events:auto;cursor:pointer;z-index:5}
+@media (prefers-reduced-motion:reduce){#cine i,#cine .rot.on,#cine .velo.on{animation-duration:.01s}#cine .rot.on{opacity:1;animation:none}}
 #hud,#pad{display:none}body.playing #hud,body.playing #pad{display:block}
 #mini{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:118px;height:118px;border-radius:50%;border:3px solid #fff;box-shadow:0 3px 14px #0006}
 #info{position:fixed;left:calc(140px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));max-width:calc(100vw - 320px);text-shadow:0 1px 4px #000b;pointer-events:none}
@@ -273,55 +289,98 @@ body.pc #bVoz::after{content:' · V';opacity:.72;font-weight:600}
 #bmGo{background:#e25838;border-color:#ff9070;color:#fff}
 #bmDel,#bmClose{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff}
 
-/* ---- Pantalla de inicio / creacion de personaje */
+/* ---- Pantalla de inicio: Estudio 3D de personaje y ajustes persistentes */
 #start{
   position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;
-  display:flex;justify-content:center;align-items:flex-start;
-  padding:calc(16px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))!important;
-  background:radial-gradient(circle at 20% 20%,rgba(16,46,74,.82),rgba(8,14,24,.95) 68%);
+  display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;
+  padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))!important;
+  background:linear-gradient(180deg,rgba(6,16,28,.12) 0%,rgba(6,16,28,.35) 28%,rgba(8,14,24,.92) 48%);
   z-index:9
 }
 #start::before,#start::after{display:none!important}
-#start form{
-  margin:auto;width:min(460px,100%);
-  background:rgba(12,20,32,.93);
-  border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:18px 16px;
-  display:flex;flex-direction:column;gap:12px;
-  box-shadow:0 24px 60px rgba(0,0,0,.55)
+#cpStage{
+  position:relative;flex:0 0 220px;min-height:190px;display:flex;align-items:flex-end;justify-content:center;
+  padding-bottom:10px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none
 }
+#cpStage:active{cursor:grabbing}
+#cpStageBar{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:999px;
+  background:rgba(8,16,28,.72);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 8px 24px rgba(0,0,0,.4)
+}
+#cpStageBar button{
+  min-height:32px;min-width:34px;padding:4px 10px;border-radius:999px;font:700 12px/1 system-ui,sans-serif;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);color:#f4f7fb;box-shadow:none;touch-action:manipulation
+}
+#cpStageBar button:hover,#cpStageBar button.on{background:#f5c451;color:#0e1726;border-color:#f5c451}
+#cpStageHint{font:600 11.5px/1 system-ui,sans-serif;color:rgba(244,230,198,.85);padding:0 6px}
+#start form{
+  margin:0 auto;width:min(460px,100%);
+  background:rgba(10,18,30,.92);backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:16px 15px;
+  display:flex;flex-direction:column;gap:11px;
+  box-shadow:0 24px 60px rgba(0,0,0,.58)
+}
+.stHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 #start h1{
-  font-size:clamp(32px,9vw,54px);line-height:.95;font-weight:900;font-style:italic;
+  font-size:clamp(30px,8vw,48px);line-height:.95;font-weight:900;font-style:italic;
   letter-spacing:-.02em;color:#fff;text-shadow:0 3px 18px rgba(0,0,0,.55)
 }
-#sub{font-size:13.5px;line-height:1.4;color:rgba(229,237,246,.82)}
-#lbl{font:700 12px/1 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.09em;color:#f3d27a;margin-top:2px}
+.stTag{font:800 10.5px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#f5c451;background:rgba(245,196,81,.14);border:1px solid rgba(245,196,81,.35);padding:5px 8px;border-radius:999px;white-space:nowrap}
+#sub{font-size:13px;line-height:1.38;color:rgba(229,237,246,.8)}
+#lbl{font:700 11.5px/1 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.09em;color:#f3d27a;margin-top:1px}
 #start input{
-  font:600 16px system-ui,sans-serif;padding:11px 14px;border-radius:12px;
+  font:600 15.5px system-ui,sans-serif;padding:10px 13px;border-radius:12px;
   border:1.5px solid rgba(255,255,255,.22);width:100%;color:#fff;background:rgba(255,255,255,.08);
   user-select:text;-webkit-user-select:text
 }
 #start input::placeholder{color:rgba(255,255,255,.48)}
-#charPick{display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px;font-size:13px}
-#cpWrap{display:flex;gap:10px;align-items:center}
-#cpPreview{width:76px;height:98px;flex:0 0 76px;border-radius:11px;background:radial-gradient(circle at 50% 35%,#1d4b6e,#0b1724);border:1.5px solid rgba(243,210,122,.45);box-shadow:0 6px 16px rgba(0,0,0,.4)}
-#cpCtrls{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.cpRow{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.cpRow label{min-width:54px;font-weight:700;color:#cbd5e1;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
-.cpRow button{min-height:30px;padding:3px 10px;font-size:12px;border-radius:8px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);box-shadow:none}
-.cpSw{width:22px;height:22px;min-height:22px!important;padding:0!important;border-radius:50%!important;border:2px solid rgba(255,255,255,.55)!important}
-.cpSw.on{border-color:#f5c451!important;box-shadow:0 0 0 2px #0c1420,0 0 0 4px #f5c451!important}
-.cpSwMini{width:19px;height:19px;min-height:19px!important;padding:0!important;border-radius:50%!important;border:2px solid rgba(255,255,255,.55)!important}
-.cpSwMini.on{border-color:#f5c451!important;box-shadow:0 0 0 2px #0c1420,0 0 0 3.5px #f5c451!important}
-#cpVal{font-weight:700;min-width:74px;text-align:center;font-size:12.5px}
+#charPick{display:flex;flex-direction:column;gap:9px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);border-radius:15px;padding:10px;font-size:13px}
+.cpPresets{display:flex;gap:5px;flex-wrap:wrap}
+.cpPresets button{
+  min-height:30px;padding:4px 10px;border-radius:999px;font:700 12px/1 system-ui,sans-serif;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:#e6eef7;box-shadow:none
+}
+.cpPresets button:hover,.cpPresets button.on{background:rgba(245,196,81,.22);border-color:#f5c451;color:#fff}
+#cpRand{margin-left:auto;background:rgba(240,106,60,.22)!important;border-color:rgba(240,106,60,.55)!important;color:#ffd9c8!important}
+.cpTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:rgba(0,0,0,.28);padding:4px;border-radius:11px}
+.cpTabs button{
+  min-height:32px;padding:5px 6px;border-radius:8px;font:700 12px/1 system-ui,sans-serif;
+  background:transparent;border:1px solid transparent;color:rgba(230,238,247,.72);box-shadow:none
+}
+.cpTabs button[aria-selected=true]{background:#f5c451;color:#0e1726;border-color:#f5c451}
+.cpPane{display:flex;flex-direction:column;gap:8px;padding-top:2px}
+.cpPane[hidden]{display:none!important}
+.cpRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cpRow label{min-width:58px;font-weight:700;color:#cbd5e1;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+.cpRow button{min-height:32px;padding:4px 11px;font-size:12.5px;border-radius:9px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);box-shadow:none;color:#f3f6fb}
+.cpRow button.on{background:#f5c451;color:#0e1726;border-color:#f5c451;font-weight:800}
+.cpSwMini{width:22px;height:22px;min-height:22px!important;padding:0!important;border-radius:50%!important;border:2px solid rgba(255,255,255,.55)!important}
+.cpSwMini.on{border-color:#f5c451!important;box-shadow:0 0 0 2px #0c1420,0 0 0 4px #f5c451!important}
+#cpVal,#cpPeloV,#cpGorraV,#cpBolsoV{font-weight:700;min-width:96px;text-align:center;font-size:12.5px;color:#fff}
+#cpResumen{font:500 12px/1.35 system-ui,sans-serif;color:rgba(220,232,244,.78);background:rgba(0,0,0,.22);border-radius:9px;padding:6px 9px}
+.cpSetGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cpSetGrid button{min-height:34px;padding:5px 9px;border-radius:9px;font:600 12px/1.2 system-ui,sans-serif;text-align:left;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#eff4fa;box-shadow:none}
+.cpSetGrid button.on{background:rgba(36,158,108,.24);border-color:rgba(95,214,138,.6)}
+.cpSaved{font:600 11px/1.2 system-ui,sans-serif;color:#7ee2a8;display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:2px}
 #spawns{display:flex;flex-wrap:wrap;gap:6px}
-#spawns button{min-height:38px;padding:6px 12px;border-radius:10px;font-size:13px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#eef2f7;box-shadow:none}
+#spawns button{min-height:36px;padding:6px 11px;border-radius:10px;font-size:12.5px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#eef2f7;box-shadow:none}
 #spawns button[aria-pressed=true]{background:#f5c451;color:#111827;border-color:#f5c451;font-weight:800}
-#go{background:linear-gradient(180deg,#f07243,#d94e2a);border:1px solid rgba(255,214,170,.45);border-radius:12px;font-size:18px;font-weight:800;min-height:50px;box-shadow:0 8px 24px rgba(217,78,42,.38)}
-#credit{font-size:11px;line-height:1.45;color:rgba(210,222,235,.6)}
+#go{background:linear-gradient(180deg,#f07243,#d94e2a);border:1px solid rgba(255,214,170,.45);border-radius:12px;font-size:18px;font-weight:800;min-height:48px;box-shadow:0 8px 24px rgba(217,78,42,.38)}
+#credit{font-size:10.5px;line-height:1.4;color:rgba(210,222,235,.55)}
+@media(min-width:820px){
+  #start{
+    flex-direction:row-reverse;align-items:center;justify-content:flex-end;gap:18px;
+    padding:20px 26px!important;
+    background:linear-gradient(90deg,rgba(6,14,24,.90) 0%,rgba(6,14,24,.48) 46%,rgba(6,14,24,.04) 76%)
+  }
+  #start form{margin:0;width:min(450px,46vw);max-height:calc(100dvh - 40px);overflow-y:auto}
+  #cpStage{flex:1 1 auto;height:calc(100dvh - 40px);min-height:360px;align-items:flex-end;justify-content:center;padding-bottom:16px}
+}
 @media(max-width:420px){
-  #cpWrap{flex-direction:column;align-items:stretch}
-  #cpPreview{margin:0 auto}
-  #start form{padding:14px 12px;gap:10px}
+  #cpStage{flex:0 0 185px;min-height:165px}
+  #start form{padding:13px 11px;gap:9px}
+  .cpSetGrid{grid-template-columns:1fr}
 }
 @media(max-width:720px){#teclas{display:none!important}}
 @media(orientation:portrait){
@@ -441,6 +500,7 @@ body.pc #bVoz::after{content:' · V';opacity:.72;font-weight:600}
   <button id="hablaBtn" type="button">Voces de la gente: sí</button>
   <button id="medidorBtn" type="button">Medidor: apagado</button>
   <button id="bStuck" type="button">Desatascar (si te quedas trabado)</button>
+  <button id="bInstallMenu" class="hide" type="button">📲 Instalar app (jugar sin conexión)</button>
   <div class="mSec">Chat rápido</div>
   <div id="chat"></div>
   <claude-share></claude-share>
@@ -451,24 +511,50 @@ body.pc #bVoz::after{content:' · V';opacity:.72;font-weight:600}
 <div id="toast" role="status"></div>
 <div id="bigmap" class="hide"><div id="places"></div><div id="bmw"><canvas id="bm" aria-label="Mapa de toda la zona; toca un punto para marcar la ruta"></canvas><div id="zoom"><button id="zMas" aria-label="Acercar">+</button><button id="zMenos" aria-label="Alejar">−</button></div></div><div id="bmPie"><span id="bmInfo" role="status"></span><span id="bmBar" class="hide"><button id="bmGo">Ir conduciendo</button><button id="bmDel">Quitar ruta</button></span><button id="bmClose">Cerrar</button></div></div>
 <div id="start">
+  <div id="cpStage" aria-label="Vista previa 3D de tu personaje, arrastra para girar">
+    <div id="cpStageBar">
+      <button type="button" id="cpSpinL" aria-label="Girar a la izquierda">⟲</button>
+      <span id="cpStageHint">Arrastra para girar</span>
+      <button type="button" id="cpSpinR" aria-label="Girar a la derecha">⟳</button>
+      <button type="button" id="cpZoomBtn" aria-label="Acercar o alejar cámara">Rostro</button>
+    </div>
+  </div>
   <form id="form">
-    <h1>SALOU VICE</h1>
-    <p id="sub">Un solo mapa continuo a tamaño real: de Salou a Cambrils, La Pineda o el aeropuerto se va por carretera, sin cortes. Ponte el móvil en horizontal.</p>
+    <div class="stHead"><h1>SALOU VICE</h1><span class="stTag">Costa Daurada</span></div>
+    <p id="sub">Mapa continuo a escala real: Salou, Cambrils, Vilafortuny, La Pineda y Reus por carretera.</p>
     <input id="name" maxlength="14" placeholder="Tu apodo" aria-label="Tu apodo" autocomplete="off">
-    <div id="charPick" role="group" aria-label="Tu personaje y ropa">
-      <div id="cpWrap">
-        <canvas id="cpPreview" width="152" height="192" aria-label="Vista previa de tu personaje"></canvas>
-        <div id="cpCtrls">
-          <div class="cpRow"><label>Personaje</label><button type="button" id="cpPrev" aria-label="Anterior">◀</button><span id="cpVal">Aspecto #1</span><button type="button" id="cpNext" aria-label="Siguiente">▶</button></div>
-          <div class="cpRow"><label>Ropa</label><div id="cpRopa" style="display:flex;gap:4px;flex-wrap:wrap"></div></div>
-          <div class="cpRow"><label>Pelo</label><button type="button" id="cpPeloP" aria-label="Peinado anterior">◀</button><span id="cpPeloV" style="min-width:68px;text-align:center;font-weight:600">Natural</span><button type="button" id="cpPeloN" aria-label="Peinado siguiente">▶</button><button type="button" id="cpGorra">Sin gorra</button></div>
-          <div class="cpRow"><label>Tono</label><div id="cpColorPelo" style="display:flex;gap:4px;flex-wrap:wrap"></div><button type="button" id="cpBarba">Afeitado</button></div>
-        </div>
+    <div id="charPick" role="group" aria-label="Estudio de personaje y ajustes">
+      <div class="cpPresets" id="cpPresets"></div>
+      <div class="cpTabs" role="tablist" aria-label="Secciones">
+        <button type="button" role="tab" data-tab="perfil" aria-selected="true">Personaje</button>
+        <button type="button" role="tab" data-tab="pelo" aria-selected="false">Pelo</button>
+        <button type="button" role="tab" data-tab="ropa" aria-selected="false">Ropa</button>
+        <button type="button" role="tab" data-tab="ajustes" aria-selected="false">Ajustes</button>
+      </div>
+      <div class="cpPane" data-pane="perfil">
+        <div class="cpRow"><label>Tipo</label><button type="button" id="cpGenAll" class="on">Todos</button><button type="button" id="cpGenF">Mujer</button><button type="button" id="cpGenM">Hombre</button></div>
+        <div class="cpRow"><label>Modelo</label><button type="button" id="cpPrev" aria-label="Modelo anterior">◀</button><span id="cpVal">Modelo #1</span><button type="button" id="cpNext" aria-label="Modelo siguiente">▶</button></div>
+        <div id="cpResumen"></div>
+      </div>
+      <div class="cpPane" data-pane="pelo" hidden>
+        <div class="cpRow"><label>Peinado</label><button type="button" id="cpPeloP" aria-label="Peinado anterior">◀</button><span id="cpPeloV">Natural</span><button type="button" id="cpPeloN" aria-label="Peinado siguiente">▶</button></div>
+        <div class="cpRow"><label>Tono</label><div id="cpColorPelo" style="display:flex;gap:5px;flex-wrap:wrap"></div></div>
+        <div class="cpRow"><label>Barba</label><div id="cpBarbas" style="display:flex;gap:5px;flex-wrap:wrap"></div></div>
+      </div>
+      <div class="cpPane" data-pane="ropa" hidden>
+        <div class="cpRow"><label>Color</label><div id="cpRopa" style="display:flex;gap:5px;flex-wrap:wrap"></div></div>
+        <div class="cpRow"><label>Gorra</label><button type="button" id="cpGorraP" aria-label="Gorra anterior">◀</button><span id="cpGorraV">Sin gorra</span><button type="button" id="cpGorraN" aria-label="Gorra siguiente">▶</button></div>
+        <div class="cpRow"><label>Bolso</label><button type="button" id="cpBolsoP" aria-label="Bolso anterior">◀</button><span id="cpBolsoV">Sin bolso</span><button type="button" id="cpBolsoN" aria-label="Bolso siguiente">▶</button></div>
+      </div>
+      <div class="cpPane" data-pane="ajustes" hidden>
+        <div class="cpSetGrid" id="cpAjustes"></div>
+        <div class="cpSaved"><span>✓ Tus ajustes y personaje se guardan solos</span><button type="button" id="cpResetSet" style="min-height:26px;padding:2px 9px;font-size:11px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);box-shadow:none">Restablecer</button></div>
       </div>
     </div>
     <p id="lbl">¿En qué punto empiezas?</p>
     <div id="spawns" role="group" aria-labelledby="lbl"></div>
     <button id="go" type="submit" disabled>Jugar</button>
+    <button id="bInstall" class="hide" type="button">📲 Instalar Salou Vice (app sin conexión)</button>
     <claude-share></claude-share>
     <p id="credit">Mapa © colaboradores de OpenStreetMap y Overture Maps; edificios también del IGN. Foto aérea: PNOA, © Instituto Geográfico Nacional (CC BY 4.0). Árboles, piscinas, suelos y color de los tejados: ortofoto 2025; alturas, tejados, copas de los árboles y volumen de los edificios: LiDAR 2021-2023; © Institut Cartogràfic i Geològic de Catalunya (CC BY 4.0), datos derivados. Comercios: Overture Places. Relieve: Terrain Tiles. Personas: Microsoft Rocketbox (MIT). Texturas: Poly Haven y ambientCG (CC0). Horarios de bus: Generalitat de Catalunya (GTFS). Tranvía: proyecto TramCamp; trazado sobre el antiguo ferrocarril (Overture/OpenStreetMap) y nombres de parada de la Viquipèdia (CC BY-SA). Restaurantes y discotecas: Overture Places; pueden haber cambiado. Juego original, sin relación con ninguna marca.</p>
   </form>

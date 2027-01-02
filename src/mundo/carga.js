@@ -206,8 +206,8 @@ export const CARGA = {
   },
   // rejas de las pistas deportivas: van con el terreno, que se reconstruye; cada tramo se apunta una vez
   cercaFija(p, q, y, h) { const k = `${p[0].toFixed(1)},${p[1].toFixed(1)},${q[0].toFixed(1)},${q[1].toFixed(1)}`; if (!this.yaFija.has(k)) { this.yaFija.add(k); this.fijas.pon(p, q, y, h, .1); } },
-  // una valla no corta una calle ni tapa la puerta de un sitio en el que se entra
-  cercaLibre(x, z) { return this.M.insideRoad(x, z, null, .2) || !!this.M.puertas?.some(q => Math.abs(q.x - x) < 2.6 && Math.abs(q.z - z) < 2.6); },
+  // una valla no corta una calle, la via del tranvia ni tapa la puerta de un sitio en el que se entra
+  cercaLibre(x, z) { return this.M.insideRoad(x, z, null, .2) || !!(this.M.sinVallaVia?.(x, z) || this.M.sinVia?.(x, z)) || !!this.M.puertas?.some(q => Math.abs(q.x - x) < 2.6 && Math.abs(q.z - z) < 2.6); },
   detalle(x, z) {
     if ((this.deT = (this.deT || 0) + 1) % 8 !== 1) return;
     // un solo recorrido por bloque: recorta coches aparcados, sombras, detalle fino y LOD de arboles/mobiliario

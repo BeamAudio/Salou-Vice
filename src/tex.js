@@ -247,3 +247,54 @@ export function cesped() {
   noise(g, S, S, 32);
   const t = tex(c); t.userData.norm = canvasNormal(c, 2.6); return t;
 }
+// tierra mediterranea seca sin costuras: arcilla ocre, polvo compactado, grietas finas y gravilla caliza con mapa de normales propio
+let _tierraCv = null;
+function dibujaTierra() {
+  if (_tierraCv) return _tierraCv;
+  const S = 512, [c, g] = cv(S);
+  g.fillStyle = '#9c7c57'; g.fillRect(0, 0, S, S);
+  const wrapArc = (x, y, rx, ry, rot, col) => {
+    g.fillStyle = col;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      if (x + ox + rx < -4 || x + ox - rx > S + 4 || y + oy + ry < -4 || y + oy - ry > S + 4) continue;
+      g.beginPath(); g.ellipse(x + ox, y + oy, rx, ry, rot, 0, Math.PI * 2); g.fill();
+    }
+  };
+  // manchas amplias de tierra humeda/seca y arena ocre
+  const tonos = ['124,94,62', '174,142,102', '142,104,68', '104,80,54', '186,158,118', '132,108,78'];
+  for (let i = 0; i < 420; i++) wrapArc(rnd() * S, rnd() * S, 10 + rnd() * 44, 7 + rnd() * 34, rnd() * 3.14, `rgba(${tonos[i % tonos.length]},${(.10 + rnd() * .16).toFixed(2)})`);
+  // surcos suaves y grietas finas de tierra seca
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 110; i++) {
+    let x = rnd() * S, y = rnd() * S, a = rnd() * 6.28;
+    g.strokeStyle = `rgba(68,48,30,${(.16 + rnd() * .20).toFixed(2)})`;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { a += (rnd() - .5) * .9; x += Math.cos(a) * (6 + rnd() * 14); y += Math.sin(a) * (6 + rnd() * 14); g.lineTo(x, y); }
+    g.stroke();
+  }
+  // piedrecillas calizas y terrones con sombra de contacto para dar volumen real en el mapa de normales
+  for (let i = 0; i < 1400; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 1.1 + rnd() * (rnd() < .14 ? 5.2 : 2.6), ry = r * (.55 + rnd() * .45), rot = rnd() * 3.14;
+    wrapArc(x + .9, y + 1.1, r * 1.08, ry * 1.08, rot, 'rgba(46,34,22,0.34)');
+    const cl = rnd();
+    const col = cl < .32 ? '#cbbca2' : cl < .62 ? '#b49a76' : cl < .84 ? '#8a6c4c' : '#6c543c';
+    wrapArc(x, y, r, ry, rot, col);
+  }
+  // grano fino de arena y polvo
+  for (let i = 0; i < 6500; i++) {
+    g.fillStyle = rnd() < .52 ? 'rgba(54,40,26,.22)' : 'rgba(224,205,172,.20)';
+    g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 1.8, 1 + rnd() * 1.8);
+  }
+  noise(g, S, S, 24);
+  return (_tierraCv = c);
+}
+export function tierra(aniso = 8) { return tex(dibujaTierra(), aniso); }
+export function tierraNormal(strength = 3.4, aniso = 8) {
+  const k = 'tierra:' + strength;
+  if (_normC.has(k)) return _normC.get(k);
+  const c = dibujaTierra(), S = 512, [, g] = cv(S);
+  g.save(); g.translate(0, S); g.scale(1, -1); g.drawImage(c, 0, 0, S, S); g.restore();
+  const t = mkNormTex(normData(g.getImageData(0, 0, S, S).data, S, strength), S, aniso);
+  _normC.set(k, t);
+  return t;
+}

@@ -89,6 +89,30 @@ export function cercaDe(puntos, r) {
     return false;
   };
 }
+// ¿esta (x, z) dentro del recinto de algun anden del tranvia? (ancho lateral ±ancho m, largo ±largo m)
+export function zonaParadasTram(puntos, paradas, ancho = 6.8, largo = 18.5) {
+  const seg = []; let tot = 0;
+  for (let i = 2; i < puntos.length; i += 2) {
+    const ax = puntos[i - 2], az = puntos[i - 1], dx = puntos[i] - ax, dz = puntos[i + 1] - az, l = Math.hypot(dx, dz) || 1;
+    seg.push([tot, tot + l, ax, az, dx / l, dz / l]); tot += l;
+  }
+  const en = d => {
+    const s = Math.max(0, Math.min(tot, d));
+    for (const [a, b, ax, az, dx, dz] of seg) if (s <= b) return { x: ax + dx * (s - a), z: az + dz * (s - a), dx, dz };
+    const u = seg[seg.length - 1]; return u ? { x: u[2] + u[4] * (u[1] - u[0]), z: u[3] + u[5] * (u[1] - u[0]), dx: u[4], dz: u[5] } : { x: 0, z: 0, dx: 0, dz: 1 };
+  };
+  const cajas = (paradas || []).map(([, d]) => en(d));
+  const rad = Math.hypot(ancho, largo) + 1;
+  return (x, z) => {
+    for (let i = 0; i < cajas.length; i++) {
+      const c = cajas[i], rx = x - c.x, rz = z - c.z;
+      if (Math.abs(rx) > rad || Math.abs(rz) > rad) continue;
+      if (Math.abs(rx * c.dx + rz * c.dz) < largo && Math.abs(-rx * c.dz + rz * c.dx) < ancho) return true;
+    }
+    return false;
+  };
+}
+
 
 // ningun edificio sobre la via: los que la pisan (huellas mal situadas en los datos) se quitan. Su planta se encoge a un
 // punto fuera del mapa, asi no se dibujan, no chocan ni cuentan como edificio

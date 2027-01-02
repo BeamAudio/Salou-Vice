@@ -27,21 +27,30 @@ export function creaLigero() {
     for (const [s, k] of [['I', 1], ['D', -1]]) { const d = s === 'I' ? 0 : 1, b = G['brazo' + s], a = G['ante' + s], m = G['muslo' + s], g = G['pierna' + s]; pon(3 + d, suma(P(b), d3(Q(b), 0, .155, 0)), r); pon(5 + d, suma(P(b), d3(Q(b), 0, -.155, 0)), r); pon(7 + d, suma(P(a), d3(Q(a), 0, -.15, 0)), r); pon(9 + d, suma(P(m), d3(Q(m), 0, .21, 0)), r); pon(11 + d, suma(P(m), d3(Q(m), 0, -.21, 0)), r); pon(13 + d, suma(P(g), d3(Q(g), 0, -.2, 0)), r); if (G['pie' + s]) { const e = mulq(conj(Q(g)), Q(G['pie' + s])); pieRel[s] = e; } }
     cabRel = mulq(conj(qc), Q(G.cabeza)); const f = rota(qp, { x: 0, y: 0, z: 1 }); yawC = Math.atan2(f.x, f.z); return r;
   }
-  const mide = () => { for (let k = 0; k < HUESOS.length; k++) { const [a, b] = HUESOS[k]; L[k] = Math.hypot(T[3 * a] - T[3 * b], T[3 * a + 1] - T[3 * b + 1], T[3 * a + 2] - T[3 * b + 2]); } medido = true; };
+  // acota las longitudes medidas al rango anatomico real para no congelar extremidades estiradas o sentadas
+  const RANGO_H = [[.42, .56], [.16, .26], [.20, .30], [.20, .30], [.38, .54], [.27, .35], [.27, .35], [.25, .34], [.25, .34], [.08, .16], [.08, .16], [.16, .28], [.37, .46], [.37, .46], [.36, .45], [.36, .45]];
+  const mide = () => { for (let k = 0; k < HUESOS.length; k++) { const [a, b] = HUESOS[k], raw = Math.hypot(T[3 * a] - T[3 * b], T[3 * a + 1] - T[3 * b + 1], T[3 * a + 2] - T[3 * b + 2]); const r = RANGO_H[k]; L[k] = r ? Math.max(r[0], Math.min(r[1], raw)) : raw; } medido = true; };
   function integra(h, acel, suelo) {
     const k = tono * tono;
     for (let i = 0; i < 15; i++) {
       const [w0, z, am] = M[i], w = w0 * Math.sqrt(k), den = 1 + 2 * z * w * h + w * w * h * h; let ax = 0, ay = 0, az = 0;
-      if (k > .002) { ax = (w * w * (T[3 * i] - X[3 * i] - V[3 * i] * h) + 2 * z * w * (TV[3 * i] - V[3 * i])) / den; ay = (w * w * (T[3 * i + 1] - X[3 * i + 1] - V[3 * i + 1] * h) + 2 * z * w * (TV[3 * i + 1] - V[3 * i + 1])) / den; az = (w * w * (T[3 * i + 2] - X[3 * i + 2] - V[3 * i + 2] * h) + 2 * z * w * (TV[3 * i + 2] - V[3 * i + 2])) / den; const l = Math.hypot(ax, ay, az), t = am * Math.max(.05, k); if (l > t) { ax *= t / l; ay *= t / l; az *= t / l; } }
-      const pesa = suelto ? 9.81 * (1 - Math.min(1, k * 1.2)) : 0, tira = suelto ? 0 : i < 3 ? (i ? .75 : .12) : i < 9 ? .9 : .1; // el tronco y los brazos acusan el tiron; la cadera va en el asiento o sobre los pies
+      if (k > .004 && (!suelto || tCaido < .35)) { ax = (w * w * (T[3 * i] - X[3 * i] - V[3 * i] * h) + 2 * z * w * (TV[3 * i] - V[3 * i])) / den; ay = (w * w * (T[3 * i + 1] - X[3 * i + 1] - V[3 * i + 1] * h) + 2 * z * w * (TV[3 * i + 1] - V[3 * i + 1])) / den; az = (w * w * (T[3 * i + 2] - X[3 * i + 2] - V[3 * i + 2] * h) + 2 * z * w * (TV[3 * i + 2] - V[3 * i + 2])) / den; const l = Math.hypot(ax, ay, az), t = am * Math.max(.05, k); if (l > t) { ax *= t / l; ay *= t / l; az *= t / l; } }
+      const pesa = suelto ? 9.81 * (1 - Math.min(1, k * 1.4)) : 0, tira = suelto ? 0 : i < 3 ? (i ? .75 : .12) : i < 9 ? .9 : .1; // el tronco y los brazos acusan el tiron; la cadera va en el asiento o sobre los pies
       V[3 * i] += (ax - acel.x * tira) * h; V[3 * i + 1] += (ay - acel.y * tira - pesa) * h; V[3 * i + 2] += (az - acel.z * tira) * h;
     }
     const O = integra.o ||= new Float64Array(45); O.set(X); for (let j = 0; j < 45; j++) X[j] += V[j] * h;
-    for (let v = 0; v < (suelto ? 5 : 3); v++) {
+    for (let v = 0; v < (suelto ? 6 : 3); v++) {
       for (let q = 0; q < HUESOS.length; q++) { const [a, b] = HUESOS[q], dx = X[3 * b] - X[3 * a], dy = X[3 * b + 1] - X[3 * a + 1], dz = X[3 * b + 2] - X[3 * a + 2], d = Math.hypot(dx, dy, dz) || 1e-6, wa = 1 / MASA[a], wb = 1 / MASA[b], f = (d - L[q]) / d / (wa + wb) * (q > 15 ? .55 : 1); X[3 * a] += dx * f * wa; X[3 * a + 1] += dy * f * wa; X[3 * a + 2] += dz * f * wa; X[3 * b] -= dx * f * wb; X[3 * b + 1] -= dy * f * wb; X[3 * b + 2] -= dz * f * wb; }
-      if (suelto) for (let i = 0; i < 15; i++) { const y = sueloEn(i, suelo) + RADIO[i]; if (X[3 * i + 1] < y) { const pen = y - X[3 * i + 1]; X[3 * i + 1] = y; const frS = pen > .02 ? .48 : .38; X[3 * i] += (O[3 * i] - X[3 * i]) * frS; X[3 * i + 2] += (O[3 * i + 2] - X[3 * i + 2]) * frS; } }
+      if (suelto) {
+        // evita que rodillas y tobillos se crucen entre si al caer
+        for (const [a, b, minD] of [[11, 12, .16], [13, 14, .14]]) {
+          const dx = X[3 * b] - X[3 * a], dy = X[3 * b + 1] - X[3 * a + 1], dz = X[3 * b + 2] - X[3 * a + 2], d = Math.hypot(dx, dy, dz);
+          if (d < minD && d > 1e-4) { const f = (minD - d) * .4 / d; X[3 * a] -= dx * f; X[3 * a + 1] -= dy * f; X[3 * a + 2] -= dz * f; X[3 * b] += dx * f; X[3 * b + 1] += dy * f; X[3 * b + 2] += dz * f; }
+        }
+        for (let i = 0; i < 15; i++) { const y = sueloEn(i, suelo) + RADIO[i]; if (X[3 * i + 1] < y) { const pen = y - X[3 * i + 1]; X[3 * i + 1] = y; const frS = pen > .015 ? .62 : .46; X[3 * i] += (O[3 * i] - X[3 * i]) * frS; X[3 * i + 2] += (O[3 * i + 2] - X[3 * i + 2]) * frS; } }
+      }
     }
-    const fr = suelto ? Math.exp(-h * (tCaido > 1.8 ? 1.8 : 1.05)) : Math.exp(-h * .5); for (let j = 0; j < 45; j++) V[j] = (X[j] - O[j]) / h * fr;
+    const fr = suelto ? Math.exp(-h * (tCaido > 1.4 ? 2.6 : 1.15)) : Math.exp(-h * .5); for (let j = 0; j < 45; j++) V[j] = (X[j] - O[j]) / h * fr;
   }
   const sueloEn = (i, suelo) => (suelo ? suelo(raiz.x + X[3 * i], raiz.z + X[3 * i + 2]) : sueloY) - raiz.y;
   const de = i => ({ x: raiz.x + X[3 * i], y: raiz.y + X[3 * i + 1], z: raiz.z + X[3 * i + 2] });
@@ -58,17 +67,17 @@ export function creaLigero() {
       if (G && !suelto) {
         const r = metas(G); if (!medido) mide();
         if (!raiz || Math.hypot(r.x - raiz.x, r.y - raiz.y, r.z - raiz.z) > 2.5 + dt * 45) { raiz = { ...r }; X.set(T); V.fill(0); TV.fill(0); TA.set(T); vr = { x: 0, y: 0, z: 0 }; nace = true; return viste(); }
-        if (dt <= 1e-5) return viste(); const h = Math.max(dt, 1e-3), v = { x: (r.x - raiz.x) / h, y: (r.y - raiz.y) / h, z: (r.z - raiz.z) / h }, lim = a => Math.max(-22, Math.min(22, a)), ac = nace ? { x: 0, y: 0, z: 0 } : { x: lim((v.x - vr.x) / Math.max(h, .03)), y: lim((v.y - vr.y) / Math.max(h, .03)) * .5, z: lim((v.z - vr.z) / Math.max(h, .03)) }; nace = false;
+        if (dt <= 1e-5) return viste(); const h = Math.max(dt, 1e-3), v = { x: (r.x - raiz.x) / h, y: (r.y - raiz.y) / h, z: (r.z - raiz.z) / h }, lim = a => Math.max(-22, Math.min(22, a)), aten = h > .04 ? .35 : 1, ac = nace ? { x: 0, y: 0, z: 0 } : { x: lim((v.x - vr.x) / Math.max(h, .03)) * aten, y: lim((v.y - vr.y) / Math.max(h, .03)) * .5 * aten, z: lim((v.z - vr.z) / Math.max(h, .03)) * aten }; nace = false;
         // la velocidad de la raiz se suaviza: un fotograma largo no es un frenazo
         const sm = Math.min(1, h * 14); vr = { x: vr.x + (v.x - vr.x) * sm, y: vr.y + (v.y - vr.y) * sm, z: vr.z + (v.z - vr.z) * sm }; for (let j = 0; j < 45; j++) { TV[j] = Math.max(-9, Math.min(9, (T[j] - TA[j]) / h)); TA[j] = T[j]; } raiz = { ...r }; tono = Math.min(1, tono + dt * 1.1);
         const n = Math.min(4, Math.max(1, Math.ceil(dt / .02))); for (let i = 0; i < n; i++) integra(Math.min(.025, dt / n), ac, suelo); return viste();
       }
       if (!raiz) { if (!G) return cuerpos; raiz = { ...metas(G) }; if (!medido) mide(); X.set(T); V.fill(0); }
-      tCaido += dt; tono = muerto ? .02 : Math.max(.06, tono - dt * 2.5); if (G) { const r = metas(G); for (let j = 0; j < 45; j++) T[j] += [r.x - raiz.x, r.y - raiz.y, r.z - raiz.z][j % 3]; } TV.fill(0); const n = Math.min(4, Math.max(1, Math.ceil(dt / .017))); for (let i = 0; i < n; i++) integra(Math.min(.02, dt / n), { x: 0, y: 0, z: 0 }, suelo); return viste();
+      tCaido += dt; tono = muerto ? .02 : Math.max(.04, tono - dt * 2.5); if (G) { const r = metas(G); for (let j = 0; j < 45; j++) T[j] += [r.x - raiz.x, r.y - raiz.y, r.z - raiz.z][j % 3]; } TV.fill(0); const n = Math.min(4, Math.max(1, Math.ceil(dt / .017))); for (let i = 0; i < n; i++) integra(Math.min(.02, dt / n), { x: 0, y: 0, z: 0 }, suelo); return viste();
     },
     // se desploma con la velocidad que llevara (m/s); mata: no vuelve a tener fuerza
-    cae(vx = 0, vy = 0, vz = 0, y = null) { if (suelto) return; suelto = true; tCaido = 0; tono = .35; if (y !== null) sueloY = y; for (let i = 0; i < 15; i++) { const a = X[3 * i + 1] > .2 ? .7 : 1.15; V[3 * i] += vx * a; V[3 * i + 1] += vy; V[3 * i + 2] += vz * a; } },
-    levanta() { if (!suelto) return; suelto = false; tono = .15; const c = raiz && { x: raiz.x, y: raiz.y, z: raiz.z }; raiz = c; }, mata() { muerto = true; },
+    cae(vx = 0, vy = 0, vz = 0, y = null) { if (suelto) return; suelto = true; tCaido = 0; tono = .32; if (y !== null) sueloY = y; for (let i = 0; i < 15; i++) { const a = X[3 * i + 1] > .2 ? .7 : 1.15; V[3 * i] += vx * a; V[3 * i + 1] += vy; V[3 * i + 2] += vz * a; } },
+    levanta() { if (!suelto) return; suelto = false; tono = .45; const c = raiz && { x: raiz.x, y: raiz.y, z: raiz.z }; raiz = c; }, mata() { muerto = true; },
     empuja(x, y, z, i = 1) { V[3 * i] += x; V[3 * i + 1] += y; V[3 * i + 2] += z; tono = Math.min(tono, .5); },
   };
 }

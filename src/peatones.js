@@ -307,7 +307,7 @@ export function pasoPeatones(sim, dt, t) {
     c.s += c.curV * dt; c.phase += c.curV * dt * stride(Math.max(.35, c.curV)); c.av = c.curV;
     if (c.s > c.e.len) { sim.next(c); c.paso = false; c.borde = undefined; }
     g = sim.target(c); const k = Math.min(1, dt * 3.4);
-    if (Math.hypot(g.x - c.x, g.z - c.z) > 1.6) continue;
+    if (Math.hypot(g.x - c.x, g.z - c.z) > 1.6) { c.av = Math.min(c.av, .4); continue; }
     c.x += (g.x - c.x) * k + ex * dt * .85; c.z += (g.z - c.z) * k + ez * dt * .85;
     c.h += angDiff(Math.atan2(Math.sin(g.h) + ex * .5, Math.cos(g.h) + ez * .5), c.h) * Math.min(1, dt * 5);
     aLaAcera(sim, c, c, dt);

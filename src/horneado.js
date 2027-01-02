@@ -36,25 +36,27 @@ vec2 mjOnda(vec2 p){ vec2 g=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(2.3+float(
 THREE.ShaderChunk.aomap_fragment += `
 #if defined( RE_Direct )
 #if defined( LAMBERT ) && NUM_DIR_LIGHTS > 0 && ! defined( USE_ALPHATEST )
-  // capa especular fisica (GGX) sobre los materiales mates: rugosidad propia, sol con su sombra y cielo reflejado
-  if(uCalidad>1.5){
+  // capa especular fisica (GGX) + IBL del cielo desde graficos medios: rugosidad real, sol con sombra y reflejo de horizonte/zenit
+  if(uCalidad>0.5){
 #ifdef RUGO
     float _ru = RUGO;
 #else
     float _ru = .84;
 #endif
-    float _lu = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722)); _ru = clamp(_ru - uMojado*.34 + (.22-_lu)*.10, .16, 1.);
+    float _pbrK = uCalidad > 1.5 ? 1.0 : 0.82;
+    float _lu = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722)); _ru = clamp(_ru - uMojado*.34 + (.22-_lu)*.10, .15, 1.);
     vec3 _V = normalize(vViewPosition), _Lg = directionalLights[0].direction, _Hg = normalize(_V + _Lg); float _nl = max(dot(normal,_Lg),0.), _nv = max(dot(normal,_V),.03), _nh = max(dot(normal,_Hg),0.), _vh = max(dot(_V,_Hg),0.);
     vec3 _sinS = diffuseColor.rgb * directionalLights[0].color * (_nl*.31831); float _vis = clamp(dot(reflectedLight.directDiffuse,vec3(1.))/max(dot(_sinS,vec3(1.)),1e-4),0.,1.);
     float _a = _ru*_ru, _a2 = _a*_a, _dd = _nh*_nh*(_a2-1.)+1., _D = _a2/(3.14159*_dd*_dd), _k = (_ru+1.)*(_ru+1.)*.125, _G = 1./((_nl*(1.-_k)+_k)*(_nv*(1.-_k)+_k)*4.), _F = .04+.96*pow(1.-_vh,5.);
-    reflectedLight.directSpecular += directionalLights[0].color * min(_D*_G*_F*_nl*_vis, 6.);
-    vec3 _Rw = reflect(-_V, normal) * mat3(viewMatrix); float _Fa = .04 + (max(1.-_ru,.04)-.04)*pow(1.-_nv,5.), _ar = smoothstep(-.35,.6,_Rw.y);
+    reflectedLight.directSpecular += directionalLights[0].color * min(_D*_G*_F*_nl*_vis * _pbrK, 6.);
+    vec3 _Rw = reflect(-_V, normal) * mat3(viewMatrix); float _Fa = .04 + (max(1.-_ru,.04)-.04)*pow(1.-_nv,5.), _ar = smoothstep(-.32,.55,_Rw.y);
 #ifdef USE_FOG
-    vec3 _ci = mix(vec3(.10,.095,.085), mix(fogColor*1.05, fogColor*vec3(.55,.74,1.10), clamp(_Rw.y,0.,1.)), _ar);
+    vec3 _horiz = mix(fogColor*1.12, fogColor*vec3(1.06,.98,.90), (1.-abs(_Rw.y))*0.5);
+    vec3 _ci = mix(vec3(.11,.10,.085), mix(_horiz, fogColor*vec3(.50,.72,1.14), clamp(_Rw.y*1.2,0.,1.)), _ar);
 #else
-    vec3 _ci = vec3(.35,.42,.52)*_ar;
+    vec3 _ci = vec3(.36,.44,.56)*_ar;
 #endif
-    reflectedLight.indirectSpecular += _ci * _Fa * (1.-.72*_ru) * 1.3;
+    reflectedLight.indirectSpecular += _ci * _Fa * (1.-.70*_ru) * (1.35 * _pbrK);
   }
 #endif
   if((uMojado>.01 && uCalidad>0.5) || uFarolasO.w>0. || hArea.w>0.){
@@ -97,24 +99,31 @@ THREE.ShaderChunk.aomap_fragment += `
       }
     }
     if(hArea.w>0.){
-      vec2 hq = (_hp.xz + _hn.xz*1.5 - hArea.xy)/hArea.z;
+      vec2 hq = (_hp.xz + _hn.xz*1.4 - hArea.xy)/hArea.z;
       float hb = hArea.w*smoothstep(0.0, 0.07, min(min(hq.x,hq.y), min(1.0-hq.x,1.0-hq.y)));
       if(hb>0.){
-        vec3 h = texture2D(hLuz, hq).rgb;
-        float sol = smoothstep(-0.5, 0.5, _hp.y - h.g + 0.3), alto = clamp((_hp.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-_hn.y));
-        reflectedLight.directDiffuse *= mix(1.0, sol, hb); reflectedLight.directSpecular *= mix(1.0, sol, hb); reflectedLight.indirectSpecular *= mix(1.0, ao*ao*ao, hb); // en una calle estrecha no se refleja el cielo entero
-        vec3 coolShade = mix(vec3(0.90, 0.94, 1.02), vec3(1.0), sol);
-        reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.23 + 0.77 * ao * ao), hb);
+        vec4 h = texture2D(hLuz, hq);
+        float pen = clamp(h.a, 0.35, 2.8); // penumbra fisica horneada segun la distancia al edificio oclusor
+        float sol = smoothstep(-pen, pen, _hp.y - h.g + 0.32), alto = clamp((_hp.y - h.b)/11.0, 0.0, 1.0), ao = mix(h.r, 1.0, alto*abs(1.0-_hn.y));
+        float aoSpec = ao * ao * (0.35 + 0.65 * ao);
+        reflectedLight.directDiffuse *= mix(1.0, sol, hb); reflectedLight.directSpecular *= mix(1.0, sol * ao, hb); reflectedLight.indirectSpecular *= mix(1.0, aoSpec, hb);
+        vec3 coolShade = mix(vec3(0.86, 0.92, 1.04), vec3(1.0), sol);
+        reflectedLight.indirectDiffuse *= mix(vec3(1.0), coolShade * (0.24 + 0.76 * ao * ao), hb);
 #if NUM_DIR_LIGHTS > 0
-        float sueloAlSol = smoothstep(-0.5, 0.5, h.b - h.g + 1.3), deLado = clamp(1.0 - _hn.y, 0.0, 1.0);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.87,.70) * ((uCalidad > 1.5 ? .17 : .09) * sueloAlSol * deLado * exp(-max(_hp.y - h.b, 0.0)/(uCalidad > 1.5 ? 11.0 : 7.0)) * hb);
+        float giQ = uCalidad > 2.5 ? 1.0 : uCalidad > 1.5 ? 0.92 : 0.76;
+        float sueloAlSol = smoothstep(-0.6, 0.6, h.b - h.g + 1.35), deLado = clamp(1.0 - _hn.y, 0.0, 1.0);
+        // rebote calido del suelo soleado hacia fachadas, arboles y bajos de balcones
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.86,.68) * (0.18 * giQ * sueloAlSol * (deLado * 0.85 + max(-_hn.y, 0.0) * 1.1) * exp(-max(_hp.y - h.b, 0.0)/11.0) * hb);
 #ifndef USE_ALPHATEST
-        if(uCalidad > 2.5){ // ultra: cielo azul que entra por arriba, fachadas al sol que tinen la calle y brillo rasante
+        if(uCalidad > 0.5){ // cielo azul en sombra + rebote calido de fachadas soleadas + Fresnel rasante desde calidad media
           vec3 V = normalize(cameraPosition - _hp); float cara = max(dot(_hn, V), 0.0), d = length(vViewPosition), haySol = max(directionalLights[0].color.g, .0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.42,.54,.78) * haySol * (.045 * max(_hn.y, 0.0) * ao * (1.0 - sol) * hb);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.84,.64) * (.055 * (1.0 - sol) * (1.0 - h.r) * hb);
-          float fr = pow(1.0 - cara, 5.0) * (1.0 - smoothstep(40.0, 120.0, d)); vec3 hv = normalize(V + normalize(directionalLights[0].direction * mat3(viewMatrix)));
-          totalEmissiveRadiance += min(vec3(.50,.66,.92) * haySol * fr * .045 * ao + directionalLights[0].color * pow(max(dot(_hn, hv), 0.0), 42.0) * .035 * sol, vec3(1.5)); }
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.40,.54,.82) * haySol * (0.055 * giQ * max(_hn.y, 0.0) * ao * (1.0 - sol) * hb);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.0,.83,.62) * (0.062 * giQ * (1.0 - sol) * (1.0 - h.r) * hb);
+          if(uCalidad > 1.5){
+            float fr = pow(1.0 - cara, 5.0) * (1.0 - smoothstep(40.0, 120.0, d)); vec3 hv = normalize(V + normalize(directionalLights[0].direction * mat3(viewMatrix)));
+            totalEmissiveRadiance += min(vec3(.50,.66,.92) * haySol * fr * .045 * ao * giQ + directionalLights[0].color * pow(max(dot(_hn, hv), 0.0), 42.0) * .035 * sol * giQ, vec3(1.5));
+          }
+        }
 #endif
 #endif
       }
@@ -154,12 +163,16 @@ export function creaHornero(renderer, M, tactil) {
       void main(){
         float h0=H(u), g=texture2D(suelo,u).r, jit=fract(sin(dot(u,vec2(12.9898,78.233)))*43758.5453);
         float occ=0.;
-        for(int i=0;i<8;i++){ float a=(float(i)+jit)*0.785398; vec2 d=vec2(cos(a),sin(a))/lado; float m=0., r=1.5;
-          for(int j=0;j<5;j++){ m=max(m,(H(u+d*r)-h0)/r); r*=1.88; }
+        for(int i=0;i<12;i++){ float a=(float(i)+jit)*0.5235987; vec2 d=vec2(cos(a),sin(a))/lado; float m=0., r=1.2;
+          for(int j=0;j<6;j++){ m=max(m,(H(u+d*r)-h0)/r); r*=1.78; }
           occ+=m/sqrt(1.+m*m); }
-        float sh=-1000., t=1.1+jit*1.0;
-        for(int i=0;i<36;i++){ sh=max(sh, H(u+sdir*(t/lado)) - t*tanE); t+=1.4+t*0.075; }
-        gl_FragColor=vec4(clamp(1.-occ/8.*1.18,0.,1.), sh, g, 1.);
+        float sh=-1000., pen=0.45, t=1.0+jit*0.8;
+        for(int i=0;i<40;i++){
+          float cand = H(u+sdir*(t/lado)) - t*tanE;
+          if(cand > sh){ sh = cand; pen = clamp(0.32 + t*0.032, 0.32, 2.6); }
+          t += 1.25 + t*0.068;
+        }
+        gl_FragColor=vec4(clamp(1.-occ/12.*1.22,0.,1.), sh, g, pen);
       }` });
   const rt = (n, f = THREE.LinearFilter) => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, minFilter: f, magFilter: f, depthBuffer: false });
   let N = 0, alturas, salidas, suelo, trabajo = null, hecho = null;
@@ -190,7 +203,7 @@ export function creaHornero(renderer, M, tactil) {
   return {
     // q: nivel grafico; aire: volando
     paso(x, z, sun, q, aire, noche) {
-      const n = tactil || q < 2 ? 512 : q > 2 ? 1536 : 1024, lado = aire ? 3072 : n === 512 ? 512 : n === 1024 ? 768 : 896;
+      const n = tactil ? 512 : q < 2 ? 768 : q > 2 ? 1536 : 1024, lado = aire ? 3072 : n <= 512 ? 512 : n <= 768 ? 640 : n <= 1024 ? 768 : 896;
       if (q < 1) { HORNO.hArea.value.w = 0; hecho = trabajo = null; return; }
       if (n !== N) prepara(n);
       if (trabajo) tira(n > 1024 ? 16 : 8);

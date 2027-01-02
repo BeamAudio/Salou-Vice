@@ -1,10 +1,21 @@
 // Servidor opcional: sirve el juego y retransmite las posiciones.  npm install ws && node server.js
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { WebSocketServer } = require('ws');
-const file = [path.join(__dirname, 'dist/index.html'), path.join(__dirname, 'index.html')].find(f => fs.existsSync(f));
+const dir = fs.existsSync(path.join(__dirname, 'dist/index.html')) ? path.join(__dirname, 'dist') : __dirname;
+const MIME = { '.html': 'text/html; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.png': 'image/png' };
 const server = http.createServer((req, res) => {
-  if (req.url.split('?')[0] !== '/') { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); fs.createReadStream(file).pipe(res);
+  const urlPath = (req.url || '/').split('?')[0];
+  let rel = null;
+  if (urlPath === '/' || urlPath === '/index.html') rel = 'index.html';
+  else if (urlPath === '/manifest.webmanifest' || urlPath === '/sw.js') rel = urlPath.slice(1);
+  else if (/^\/icons\/[a-z0-9._-]+\.png$/i.test(urlPath)) rel = urlPath.slice(1);
+  if (!rel) { res.writeHead(404); return res.end(); }
+  const target = path.join(dir, rel);
+  if (!fs.existsSync(target)) { res.writeHead(404); return res.end(); }
+  const headers = { 'content-type': MIME[path.extname(rel)] || 'application/octet-stream' };
+  if (rel === 'sw.js') headers['cache-control'] = 'no-cache';
+  res.writeHead(200, headers);
+  fs.createReadStream(target).pipe(res);
 });
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
 let next = 1;
