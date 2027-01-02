@@ -22,7 +22,6 @@ const ZONAS = [ // nombre, pueblo, lat, lon, radio, coches
   // los Mossos: por las vias principales de toda la comarca
   ['Mossos Salou', null, 41.0850, 1.1350, 1800, 2], ['Mossos litoral', null, 41.0750, 1.0900, 3500, 1], ['Mossos autovía', null, 41.1000, 1.1500, 3500, 1],
 ];
-const FIJOS = [['el Karting Salou', ...geo(41.09201, 1.1296)], ['la plaza de Europa', ...geo(41.0770, 1.1440)]];
 const VER = 380, RESPONDEN = [0, 2, 3, 5], MEMORIA = 600e3;
 const CONO = new THREE.ConeGeometry(.2, .6, 10), NARANJA = new THREE.MeshLambertMaterial({ color: '#ff6a13' });
 const rnd = () => azar.flujo('policia')();
@@ -50,7 +49,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   let silencio = 0; // tras una llamada por algo leve, durante un rato nadie mas llama
   let ultima = null, vistos = false, sinVer = 0, avisado = false, reparto = 0, proximo = 10 + rnd() * 120, velo = 0, rojo = 0, relevo = null, preso = 0, T = 0;
   const salidas = [];
-  for (const [n, L] of M.nodes) { if (!L.some(e => e.cls <= 1)) continue; const e = L.find(e => e.cls >= 2 && e.cls <= 5 && e.len > 45); if (!e) continue; const a = M.at(e, e.a === n ? 30 : e.len - 30); if (!salidas.some(s => Math.hypot(s.x - a.x, s.z - a.z) < 200)) salidas.push({ x: a.x, z: a.z, dx: a.dx, dz: a.dz, e }); }
+  for (const [n, L] of M.nodes) { if (!L.some(e => e.cls <= 1)) continue; const via = L.find(e => e.cls <= 1); if (via.cls && M.urban?.(via.p[0], via.p[1])) continue; const e = L.find(e => e.cls >= 2 && e.cls <= 5 && e.len > 45); if (!e) continue; const a = M.at(e, e.a === n ? 30 : e.len - 30); if (!salidas.some(s => Math.hypot(s.x - a.x, s.z - a.z) < 200)) salidas.push({ x: a.x, z: a.z, dx: a.dx, dz: a.dz, e }); }
 
   const veo = (ax, az, bx, bz, max = 130) => { const d = Math.hypot(bx - ax, bz - az); if (d > max) return false; for (let s = 3; s < d - 2; s += 3) if (M.inBuilding(ax + (bx - ax) * s / d, az + (bz - az) * s / d) >= 0) return false; return true; };
   const calle = (x, z, r, filtro) => { for (let i = 0; i < 25; i++) { const a = rnd() * 6.2832, d = Math.sqrt(rnd()) * r, q = M.nearRoad(x + Math.cos(a) * d, z + Math.sin(a) * d, 80, filtro || gps.util); if (q && gps.util(q.e)) return q; } return gps.cerca(x, z); };
@@ -114,7 +113,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     }
     if (c.modo === 'control') {
       const k = c.control;
-      if (!k.montado && llego(c, k.x, k.z, 9)) montaControl(k);
+      if (!k.montado && llego(c, k.x, k.z, 9)) { if (Math.hypot(k.x - p.x, k.z - p.z) > CERCA_C || c.v < 1.2 || (k.frena = (k.frena || 0) + dt) > 4) montaControl(k); else { const o = k.q.e.hw * .55; return [k.q.x - k.q.dz * o + k.q.dx * 3, k.q.z + k.q.dx * o + k.q.dz * 3, llego(c, k.x, k.z, 4.5) ? 0 : 3]; } }
       if (k.montado) return [null, null, 0];
       if (!c.ruta || (c.t -= dt) < 0) { c.t = 20; if (!rutaA(c, k.x, k.z, false)) quitaControl(k); }
       return [null, null, 12];
@@ -200,9 +199,11 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       const E = a.E ||= creaEstadoAgente(a.look), serio = estrellas >= 2 || huida > 8, alCoche = p.mode === 'car' && Math.abs(p.v) < 2.5;
       if (a.visto && estrellas) { radio.x = p.x; radio.z = p.z; radio.h = p.h; radio.t = T; } // lo canta por radio: lo saben todos
       let caido = null; for (const o of agentes) if (o !== a && o.down && (o.suelo || 0) > 2) { const q = Math.hypot(o.x - a.x, o.z - a.z); if (q < 45 && (!caido || q < caido.d)) caido = { x: o.x, z: o.z, d: q, atendido: o.cuida && o.cuida !== a && !o.cuida.down, o }; }
-      const hace = estrellas || caido || a.caso ? decideAgente(E, { estrellas: escondido ? 0 : estrellas, visto: a.visto && d < 95, d, armado: p.mode === 'foot' && !!p.armado, rapidez: p.mode === 'foot' ? p.v : 0, huyeEnCoche: p.mode === 'car' && Math.abs(p.v) > 5, disparos: disparosCerca(a), caido, radio: radio.t > -1 ? { hace: T - radio.t } : null, caso: a.caso && a.caso.t < 30 && !a.casoVisto, otros: agentes.filter(o => o !== a && !o.down && o.E?.hace === 'persigue' && Math.hypot(o.x - p.x, o.z - p.z) < d).length }, dt) : 'vuelve';
+      if (a.control && !estrellas && !caido) { [tx, tz, v] = enControl(a, dt); } else if (a.control) a.cuerpo?.alza?.('D', null);
+      const hace = a.control && !estrellas && !caido ? 'control' : estrellas || caido || a.caso ? decideAgente(E, { estrellas: escondido ? 0 : estrellas, visto: a.visto && d < 95, d, armado: p.mode === 'foot' && !!p.armado, rapidez: p.mode === 'foot' ? p.v : 0, huyeEnCoche: p.mode === 'car' && Math.abs(p.v) > 5, disparos: disparosCerca(a), caido, radio: radio.t > -1 ? { hace: T - radio.t } : null, caso: a.caso && a.caso.t < 30 && !a.casoVisto, otros: agentes.filter(o => o !== a && !o.down && o.E?.hace === 'persigue' && Math.hypot(o.x - p.x, o.z - p.z) < d).length }, dt) : 'vuelve';
       const punta = respiraAgente(E, a.v || 0, dt); a.ansia = Math.max(0, (a.ansia || 0) - dt); a.susto = E.miedo > .6 ? 1 : 0;
-      if (hace === 'persigue' || hace === 'corta') {
+      if (hace === 'control') { /* lo lleva enControl */ }
+      else if (hace === 'persigue' || hace === 'corta') {
         // a por ti: a pie te echan mano; con el coche parado, van a tu puerta y te sacan si la cosa es seria o has huido
         const o = hace === 'corta' ? cortaAPie(a, { x: p.x, z: p.z, vx: p.ivx || 0, vz: p.ivz || 0 }, punta) : null;
         [tx, tz] = o && d > 2.5 ? [o.x, o.z] : alCoche ? sim.agarre.meta() : [p.x, p.z]; const q = Math.hypot(tx - a.x, tz - a.z);
@@ -240,24 +241,49 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     }
   }
 
+  // un control: la patrulla llega, aparcan a un lado, bajan los dos; uno va poniendo los conos y el otro da el alto
+  const CERCA_C = 175, cono = (x, z) => { const m = new THREE.Mesh(CONO, NARANJA); m.position.set(x, W.groundY(x, z) + .3, z); scene.add(m); return m; };
   function montaControl(k) {
-    const c = k.coche, q = k.q, lado = Math.atan2(q.dx, q.dz), o = q.e.hw * .55;
-    c.x = q.x - q.dz * o; c.z = q.z + q.dx * o; c.h = lado + .5; c.v = 0; k.montado = true;
-    for (let i = -2; i <= 2; i++) { const m = new THREE.Mesh(CONO, NARANJA), x = q.x + q.dx * i * 2.4, z = q.z + q.dz * i * 2.4; m.position.set(x - q.dz * (o - 1.6), W.groundY(x, z) + .3, z + q.dx * (o - 1.6)); scene.add(m); k.conos.push(m); }
-    if (c.mesh) bajaAgente(c, 0).control = k; else { nuevoAgente(q.x - q.dz * (o - 1), q.z + q.dx * (o - 1), lado + Math.PI, null, null); agentes[agentes.length - 1].control = k; }
+    const c = k.coche, q = k.q, lado = Math.atan2(q.dx, q.dz), o = q.e.hw * .55, cerca = Math.hypot(k.x - p.x, k.z - p.z) < CERCA_C; k.montado = true; c.v = 0; c.ruta = null;
+    k.sitios = []; for (let i = -2; i <= 2; i++) k.sitios.push([q.x + q.dx * i * 2.4 - q.dz * (o - 1.6), q.z + q.dz * i * 2.4 + q.dx * (o - 1.6)]);
+    k.puesto = [q.x - q.dx * 6 - q.dz * (o - .9), q.z - q.dz * 6 + q.dx * (o - .9)]; k.puesto2 = [q.x + q.dx * 4 - q.dz * (o - .7), q.z + q.dz * 4 + q.dx * (o - .7)];
+    if (!cerca) { c.x = q.x - q.dz * o; c.z = q.z + q.dx * o; c.h = lado + .3; for (const s of k.sitios) k.conos.push(cono(...s)); k.porPoner = []; } else k.porPoner = [...k.sitios]; // lejos de la vista ya lo encuentras hecho
+    for (const plaza of [0, 1]) { let a; if (cerca && c.mesh) a = bajaAgente(c, plaza); else { nuevoAgente(...(plaza ? k.puesto2 : k.puesto), lado + Math.PI, null, null); a = agentes[agentes.length - 1]; } a.control = k; a.papel = plaza ? 'conos' : 'alto'; a.plaza = plaza; }
   }
-  function quitaControl(k) { for (const m of k.conos) scene.remove(m); for (let i = agentes.length - 1; i >= 0; i--) if (agentes[i].control === k) agentes.splice(i, 1); k.coche.control = null; k.coche.modo = 'patrulla'; k.coche.ruta = null; controles.splice(controles.indexOf(k), 1); }
+  function quitaControl(k) {
+    const c = k.coche, i = controles.indexOf(k); if (i >= 0) controles.splice(i, 1); for (const m of k.conos) scene.remove(m); c.control = null; c.modo = 'patrulla'; c.ruta = null;
+    for (let j = agentes.length - 1; j >= 0; j--) { const a = agentes[j]; if (a.control !== k) continue; a.control = null; if (c.mesh && Math.hypot(a.x - p.x, a.z - p.z) < CERCA_C && Math.hypot(a.x - c.x, a.z - c.z) < 70) { a.coche = c; c.bajados++; } else { agentes.splice(j, 1); sim.liberaPeaton(a); } } // vuelven a su coche por su pie
+  }
+  // lo que hace cada uno en el control: [x, z, velocidad]
+  function enControl(a, dt) {
+    const k = a.control, va = (x, z, v) => { const d = Math.hypot(x - a.x, z - a.z); return [x, z, d > .3 ? Math.min(v, d * 2.2) : 0]; }; a.gesto = 0;
+    if (a.papel === 'conos') {
+      const poner = k.porPoner[0], quitar = k.recoge && k.conos[k.conos.length - 1], s = poner || quitar && [quitar.position.x, quitar.position.z];
+      if (s) { const r = va(s[0] - .35, s[1], 1.9); if (!r[2]) { a.h += angDiff(Math.atan2(s[0] - a.x, s[1] - a.z), a.h) * Math.min(1, dt * 8); a.cuerpo?.alza?.('D', { x: s[0], y: W.groundY(s[0], s[1]) + .62, z: s[1] }); if ((a.obra = (a.obra || 0) + dt) > .9) { a.obra = 0; a.cuerpo?.alza?.('D', null); if (poner) { k.porPoner.shift(); k.conos.push(cono(...s)); } else scene.remove(k.conos.pop()); } } return r; }
+      a.miraA = Math.atan2(k.puesto[0] - a.x, k.puesto[1] - a.z); return va(...k.puesto2, 1.5);
+    }
+    if (k.pide && p.mode === 'car') { // has parado: va a tu ventanilla, saluda y pide los papeles
+      const s = Math.sin(p.h), q = Math.cos(p.h), r = va(p.x + q * 1.6 + s * .1, p.z - s * 1.6 + q * .1, 2.1); a.miraA = Math.atan2(p.x - a.x, p.z - a.z); a.cuerpo?.alza?.('D', null);
+      if (Math.hypot(r[0] - a.x, r[1] - a.z) < .8) { a.h += angDiff(a.miraA, a.h) * Math.min(1, dt * 7); a.gesto = .45; if ((a.obra = (a.obra || 0) + dt) > 1.1) { a.obra = 0; k.pide = false; k.hecho = true; control(); } return [r[0], r[1], 0]; } return r;
+    }
+    const viene = [p.mode === 'car' && !k.hecho ? p : null, ...sim.traffic].find(c => c && !(c.visado === k) && Math.hypot(c.x - k.x, c.z - k.z) < 34 && Math.cos(Math.atan2(k.x - c.x, k.z - c.z) - c.h) > .6), r = va(...k.puesto, 1.6);
+    if (viene && !k.porPoner.length) { a.miraA = Math.atan2(viene.x - a.x, viene.z - a.z); a.h += angDiff(a.miraA, a.h) * Math.min(1, dt * 6); if (viene === p || (k.turnoT = (k.turnoT || 0) - dt) < 0 || k.parado_ === viene) { // brazo arriba, palma al frente
+        a.cuerpo?.alza?.('D', { x: a.x + Math.sin(a.h) * .42 - Math.cos(a.h) * .2, y: W.groundY(a.x, a.z) + 1.78, z: a.z + Math.cos(a.h) * .42 + Math.sin(a.h) * .2 }); a.gesto = .8; if (viene === p) { if (!k.alto) { k.alto = true; sim.dice?.(a, '¡Alto! Pare aquí, por favor.'); } }
+        else if (k.parado_ !== viene) { k.parado_ = viene; viene.averiado = Math.max(viene.averiado || 0, 5 + rnd() * 4); k.sigueT = 7; } else if ((k.sigueT -= dt) < 0) { viene.visado = k; k.parado_ = null; k.turnoT = 8 + rnd() * 14; sim.dice?.(a, 'Puede seguir. Buen viaje.'); } return [a.x, a.z, 0]; } }
+    a.cuerpo?.alza?.('D', null); return r;
+  }
   // los controles salen del reloj real: a la misma hora, todos los jugadores encuentran los mismos
   const TURNO = 270000, mezcla = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; };
-  function sitiosDelTurno(turno) {
-    const fijos = FIJOS.map(([nombre, x, z]) => { const q = gps.cerca(x, z); return q && { nombre, q, x: q.x, z: q.z }; }).filter(Boolean);
-    const L = [fijos[mezcla(turno) % fijos.length]];
-    if (salidas.length) { const o = salidas[mezcla(turno * 7 + 3) % salidas.length]; L.push({ nombre: 'una salida de autopista', q: o, x: o.x, z: o.z }); }
-    return L.filter(Boolean);
+  // donde: en una calle a un par de manzanas de cada discoteca (de noche, cuando sale la gente) y en las salidas de autovia
+  let juntoDisco = null; const calles = () => { if (juntoDisco?.length) return juntoDisco; juntoDisco = []; for (const d of sim.fiesta || []) for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = M.nearRoad(d.x + Math.sin(a) * 130, d.z + Math.cos(a) * 130, 45, e => e.cls >= 2 && e.cls <= 6 && e.len > 30); if (!r) continue; const q = { x: r.x, z: r.z, dx: r.dx, dz: r.dz, e: r.e }, l = Math.hypot(q.x - d.x, q.z - d.z); if (l < 60 || l > 200 || r.s < 9 || r.e.len - r.s < 9 || juntoDisco.some(o => o.q.e === q.e || Math.hypot(o.x - q.x, o.z - q.z) < 70)) continue; juntoDisco.push({ nombre: d.n, q, x: q.x, z: q.z, disco: true }); } return juntoDisco; };
+  function sitiosDelTurno(turno, noche = true) {
+    const L = [], C = noche ? calles() : []; if (C.length) L.push(C[mezcla(turno) % C.length]);
+    if (salidas.length && (noche || mezcla(turno * 5 + 1) % 3 === 0)) { const o = salidas[mezcla(turno * 7 + 3) % salidas.length]; L.push({ nombre: 'una salida de autovía', q: o, x: o.x, z: o.z }); }
+    return L;
   }
-  function nuevoControl() {
+  function nuevoControl(noche) {
     const turno = Math.floor(ahoraMs() / TURNO); let puesto = false;
-    for (const sitio of sitiosDelTurno(turno)) {
+    for (const sitio of sitiosDelTurno(turno, noche)) {
       if (controles.some(k => Math.hypot(k.x - sitio.x, k.z - sitio.z) < 250) || Math.hypot(sitio.x - p.x, sitio.z - p.z) < 90) continue;
       let c = null, bd = 1e9; const pueblo = municipio(sitio.x, sitio.z);
       for (const o of coches) { const d = Math.hypot(o.x - sitio.x, o.z - sitio.z); if (o.modo === 'patrulla' && (o.zona.mossos || o.zona.pueblo === pueblo) && d < bd) { c = o; bd = d; } }
@@ -269,12 +295,11 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   function pasaControles(dt) {
     for (const k of [...controles]) {
       const d = Math.hypot(k.x - p.x, k.z - p.z);
-      if ((k.vida -= dt) < 0 && (d > 60 || !k.montado)) { quitaControl(k); continue; }
+      if ((k.vida -= dt) < 0 && !k.pide) { if (!k.montado || d > CERCA_C || !k.conos.length || k.vida < -45 || !agentes.some(a => a.control === k && a.papel === 'conos' && !a.down)) { quitaControl(k); continue; } k.recoge = true; } // se acaba el turno: recogen los conos y se van
       if (!k.montado) continue;
-      if (p.mode === 'car' && d < 14 && !k.hecho) {
-        if (!k.dentro) { k.dentro = true; toast('Control en ' + k.nombre + ': para el vehículo'); }
-        if (Math.abs(p.v) < 1) { if ((k.parado += dt) > 2.2) { k.hecho = true; control(); } } else k.parado = 0;
-      } else if (k.dentro && d > 24) { if (!k.hecho) { delito(1, { clave: 'control', visto: true }); toast('¡Te has saltado el control!'); } k.dentro = k.hecho = false; k.parado = 0; }
+      const alguien = agentes.some(a => a.control === k && a.papel === 'alto' && !a.down);
+      if (p.mode === 'car' && d < 15 && !k.hecho && alguien && !k.porPoner?.length) { k.dentro = true; k.pide = Math.abs(p.v) < 1 || k.pide && Math.abs(p.v) < 2.5; }
+      else if (k.dentro && d > 24) { if (!k.hecho) { const a = agentes.find(a => a.control === k && !a.down); if (a) sim.dice?.(a, '¡Eh! ¡Alto! ¡Se ha saltado el control!'); delito(1, { clave: 'control', visto: true }); } k.dentro = k.hecho = k.pide = k.alto = false; }
     }
   }
 
@@ -303,7 +328,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
     },
     avisa,
     calma() { huida = 0; sim.agarre.suelta(); for (const c of coches) { c.modo = c.control ? 'control' : c.modo === 'base' || c.modo === 'atiende' ? c.modo : 'patrulla'; if (c.modo !== 'atiende') c.ruta = null; c.cruzado = false; } for (let i = agentes.length - 1; i >= 0; i--) if (agentes[i].coche && !agentes[i].cuerpo && !agentes[i].muneco) { agentes[i].coche.bajados = Math.max(0, agentes[i].coche.bajados - 1); agentes.splice(i, 1); } radio.t = -1e9; ultima = null; preso = 0; pendientes.length = 0; },
-    dibuja(C) { for (const a of agentes) if (a.muneco) C.muneco(a.muneco, a.look); else if (a.cuerpo || a.sale > 0 || a.sube !== undefined) C.muneco(a.cuerpo || a.pose, a.look); else if (a.andante && sim.conPaso?.has(a)) C.muneco(a.andante, a.look); else C.add(a.x, W.groundY(a.x, a.z), a.z, a.h, a.phase, a.down ? 0 : a.v, a.look, a.down ? 1 : 0); },
+    dibuja(C) { for (const a of agentes) if (a.muneco) C.muneco(a.muneco, a.look); else if (a.cuerpo || a.sale > 0 || a.sube !== undefined) C.muneco(a.cuerpo || a.pose, a.look); else if (a.andante && sim.conPaso?.has(a)) C.muneco(a.andante, a.look); else if (a.down) sim.caidoLejos(C, a, W.groundY(a.x, a.z), a.look); },
     paso(dt, t, { estrellas, dentro, noche }) {
       T = t;
       const escondido = dentro || p.mode === 'boat' || p.mode === 'plane';
@@ -332,7 +357,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         if (c.modo === 'persigue' && c.visto && d < 22 && !c.bajados && (p.mode === 'foot' || Math.abs(p.v) < 1.5) && c.v < 4 && d < VER) { c.bajados = 2; for (const k of [0, 1]) bajaAgente(c, k); }
         if (c.modo !== 'patrulla' || d < 20) cerca = Math.min(cerca, d);
         if (!estrellas && c.visto) {
-          if (ficha.reconoce(d)) { delito(1, { visto: true }); toast('Un agente te ha reconocido'); }
+          if (ficha.reconoce(d)) { delito(1, { visto: true }); }
           else if (p.mode === 'car' && d < 50 && velo <= 0) { const r = M.nearRoad(p.x, p.z, 10, e => e.cls < 9), lim = r ? sim.red.limite(r.e) : 14, v = Math.abs(p.v); if (v > lim + 4) { velo = 40; delito(1, { visto: true, clave: v > lim + 9 ? 'velocidad2' : 'velocidad' }); } }
         }
         if (d < VER && !c.mesh) { c.mesh = sim.mesh(geoVeh('suv', c.zona.mossos ? '#dfe4ee' : '#f4f6f8', 1), null, 1); c.parpadea = patrulla(c.mesh, c.zona.pueblo, 1, c.zona.mossos); }
@@ -374,8 +399,8 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         // con persecucion en marcha, una se adelanta a cortar; con tres estrellas, cruza el coche
         if (vistos && p.mode === 'car' && Math.abs(p.v) > 6 && estrellas >= 2 && !coches.some(c => c.modo === 'corta' || c.modo === 'bloqueo')) { const c = coches.filter(c => c.modo === 'aviso').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (c) { c.modo = estrellas >= 3 ? 'bloqueo' : 'corta'; c.t = 0; } }
       }
-      if (!noche) for (const k of controles) k.vida = Math.min(k.vida, 0);
-      if (noche && !estrellas && controles.length < 2 && (proximo -= dt) < 0) { nuevoControl(); proximo = 10; }
+      if (!noche) for (const k of controles) if (k.disco) k.vida = Math.min(k.vida, 0);
+      if (!estrellas && controles.length < 2 && (proximo -= dt) < 0) { nuevoControl(noche); proximo = 10; }
       pasaControles(dt);
       velo -= dt;
       // detencion: un agente pegado a ti (a pie o con el vehiculo parado) durante tres segundos
@@ -389,7 +414,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       let escapado = false;
       if (estrellas) {
         if (visto) { sinVer = 0; avisado = false; }
-        else { sinVer += dt; if (vistos && sinVer > 3 && !avisado) { avisado = true; toast('Te han perdido de vista: no asomes'); } // si aun no le han visto y hay patrullas de camino, se espera a que lleguen (con un tope)
+        else { sinVer += dt; if (vistos && sinVer > 3 && !avisado) { avisado = true; } // si aun no le han visto y hay patrullas de camino, se espera a que lleguen (con un tope)
           escapado = sinVer > (vistos ? 25 + estrellas * 8 : coches.some(c => c.modo === 'aviso') ? 240 : 60); }
       }
       return { cerca, escapado, preso };

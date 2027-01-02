@@ -12,9 +12,14 @@ export const CALLES = {
     flat(gb, [[ax + nx, ya, az + nz], [ax - nx, ya, az - nz], [bx - nx, yb, bz - nz], [bx + nx, yb, bz + nz]], p => [[p[0] / 2, p[2] / 2]]);
   },
   // lo que sostiene una calzada levantada, solo en los bordes de fuera: talud de hierba en los accesos,
+  // ¿hay otra calzada pegada a este borde, a su misma altura? (nx, nz): hacia fuera
+  tocaOtra(e, x, z, nx, nz, y) {
+    const M = this.M, alto = r => Math.max(M.puente?.eje(r.e, r.s) ?? -1e9, M.H(r.x, r.z)); let r = M.nearRoad(x + nx * .7, z + nz * .7, 10, o => o !== e && o.cls !== 10); if (r && r.d <= r.e.hw + .9 && Math.abs(alto(r) - y) < .9) return true;
+    r = M.nearRoad(x, z, 8, o => o !== e && o.cls <= 9); return !!r && r.d < Math.max(1.3, r.e.hw * .7) && Math.abs(alto(r) - y) < 1.3; // nunca en medio de otra calzada
+  },
   // y en el vano canto y pretil de hormigon, barandilla y pilares
   obraPuente(G, e, Q, tablero) {
-    const M = this.M, borde = e.hw + .2, blanco = [1, 1, 1], METAL = [.16, .18, .2];
+    const M = this.M, borde = e.hw + .2, blanco = [1, 1, 1], METAL = [.16, .18, .2], METAL_ = [.5, .53, .56];
     // cara con textura: cuatro esquinas, normal hacia fuera y coordenadas en metros
     const cara = (g, v, nx, ny, nz, uv, extra = []) => {
       const id = v.map((p, k) => g.v(p[0], p[1], p[2], nx, ny, nz, uv[k], ...extra));
@@ -31,22 +36,26 @@ export const CALLES = {
       recorrido += b.s - a.s;
       for (const lado of [-1, 1]) {
         const xa = a.x + a.mx * lado * borde, za = a.z + a.mz * lado * borde, xb = b.x + b.mx * lado * borde, zb = b.z + b.mz * lado * borde;
-        let vecina = false; // entre dos calzadas vecinas no va nada
-        for (let d = 2.2; d <= 8 && !vecina; d += .8) vecina = M.puente(a.x + a.mx * lado * (borde + d), a.z + a.mz * lado * (borde + d), a.dx, a.dz) != null;
-        if (vecina) continue;
+        // solo se abre donde otra calzada a la misma altura toca esta (un ramal que entra, un cruce); si queda un hueco, pretil
+        if (this.tocaOtra(e, xa, za, a.mx * lado, a.mz * lado, ya) || this.tocaOtra(e, xb, zb, b.mx * lado, b.mz * lado, yb) || this.tocaOtra(e, (xa + xb) / 2, (za + zb) / 2, a.mx * lado, a.mz * lado, (ya + yb) / 2)) continue;
         const nx = a.mx * lado, nz = a.mz * lado;
         if (sobra < 3.5) { // talud: baja en pendiente hasta el terreno
           const da = Math.max(0, ya - M.H(xa, za)) * 1.4 + .3, db = Math.max(0, yb - M.H(xb, zb)) * 1.4 + .3;
           const pa = [xa + a.mx * lado * da, za + a.mz * lado * da], pb = [xb + b.mx * lado * db, zb + b.mz * lado * db];
           cara(G.talud, [[pa[0], M.H(pa[0], pa[1]) - .15, pa[1]], [pb[0], M.H(pb[0], pb[1]) - .15, pb[1]], [xb, yb + .02, zb], [xa, ya + .02, za]], nx * .55, .83, nz * .55,
             [[pa[0] / 4, pa[1] / 4], [pb[0] / 4, pb[1] / 4], [xb / 4, zb / 4], [xa / 4, za / 4]]);
+          if (sobra > 1) { // quitamiedos de acero: bionda y postes
+            cara(G.col, [[xa, ya + .42, za], [xb, yb + .42, zb], [xb, yb + .74, zb], [xa, ya + .74, za]], -nx, 0, -nz, [METAL_, METAL_, METAL_, METAL_]); cara(G.col, [[xa + nx * .06, ya + .42, za + nz * .06], [xb + nx * .06, yb + .42, zb + nz * .06], [xb + nx * .06, yb + .74, zb + nz * .06], [xa + nx * .06, ya + .74, za + nz * .06]], nx, 0, nz, [METAL_, METAL_, METAL_, METAL_]);
+            const u = [b.dx * .06, b.dz * .06]; cara(G.col, [[xa - u[0], ya - .1, za - u[1]], [xa + u[0], ya - .1, za + u[1]], [xa + u[0], ya + .72, za + u[1]], [xa - u[0], ya + .72, za - u[1]]], -nx, 0, -nz, [METAL_, METAL_, METAL_, METAL_]);
+            G.cercas?.pon([xa, za], [xb, zb], Math.min(ya, yb), .8 + Math.abs(ya - yb), .2, true);
+          }
           continue;
         }
         const p = [xa, za], q = [xb, zb], pi = [xa - nx * .3, za - nz * .3], qi = [xb - nx * .3, zb - nz * .3];
         muro(p, q, ya - 1.1, yb - 1.1, ya + .65, yb + .65, nx, nz, a.s, b.s); // canto y pretil, de una pieza
         muro(pi, qi, ya, yb, ya + .65, yb + .65, -nx, -nz, a.s, b.s);
         cara(G.obra, [[p[0], ya + .65, p[1]], [q[0], yb + .65, q[1]], [qi[0], yb + .65, qi[1]], [pi[0], ya + .65, pi[1]]], 0, 1, 0, [[a.s / 4, 0], [b.s / 4, 0], [b.s / 4, .08], [a.s / 4, .08]]);
-        G.cercas?.pon([(p[0] + pi[0]) / 2, (p[1] + pi[1]) / 2], [(q[0] + qi[0]) / 2, (q[1] + qi[1]) / 2], Math.min(ya, yb), 1.1 + Math.abs(ya - yb), .3); // para a pie y en coche
+        G.cercas?.pon([(p[0] + pi[0]) / 2, (p[1] + pi[1]) / 2], [(q[0] + qi[0]) / 2, (q[1] + qi[1]) / 2], Math.min(ya, yb), 1.1 + Math.abs(ya - yb), .3, true); // para a pie y en coche
         // barandilla: pasamanos y un montante en cada paso
         const mx = [p[0] - nx * .15, p[1] - nz * .15], nx1 = [q[0] - nx * .15, q[1] - nz * .15];
         cara(G.col, [[mx[0], ya + 1.02, mx[1]], [nx1[0], yb + 1.02, nx1[1]], [nx1[0], yb + 1.1, nx1[1]], [mx[0], ya + 1.1, mx[1]]], nx, 0, nz, [METAL, METAL, METAL, METAL]);

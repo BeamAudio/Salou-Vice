@@ -3,6 +3,7 @@
 // las preguntas suben, las exclamaciones se disparan, las dudas se arrastran y el final de una afirmacion baja. Los quejidos,
 // sustos y risas no son palabras: se sintetizan con una garganta (pulsos, ruido y formantes) del tamaño de cada cual.
 import { persona } from './caracter.js';
+import { sintetiza } from './habla_sintesis.js';
 const fijo = (n, k) => { const s = Math.sin((n || 1) * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
 const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -42,15 +43,21 @@ export function creaHabla({ ac = () => null, p, mujer = () => false, activa = tr
   const de = c => { const k = c.look || 1; let g = G.get(k); if (!g) { if (G.size > 400) G.clear(); G.set(k, g = garganta(k, !!mujer(c))); } return g; };
   function voz(g, l) { let L = voces.filter(o => o.l === l); if (!L.length && l === 'ca') L = voces.filter(o => o.l === 'es'); if (!L.length) return null; const top = Math.max(...L.map(o => o.q)); let B = L.filter(o => o.q >= top - 3.2); const suyas = B.filter(o => o.s === (g.mujer ? 1 : 0)); if (suyas.length) B = suyas; const o = B[g.elige * B.length | 0]; return { v: o.v, ajusta: o.s >= 0 && o.s !== (g.mujer ? 1 : 0) ? (g.mujer ? .16 : -.15) : 0 }; }
   const lejos = c => Math.hypot(c.x - p.x, c.z - p.z), volumen = d => lim(1.15 / (1 + (d / 6.5) ** 2), 0, 1);
-  function calla() { if (turno) { clearTimeout(turno.espera); turno.c.habla = 0; turno = null; } S?.cancel(); }
+  function calla() { if (turno) { clearTimeout(turno.espera); if (turno.nodo) { turno.nodo.onended = null; try { turno.nodo.stop(); } catch { /* ya habia acabado */ } } turno.c.habla = 0; turno = null; } S?.cancel(); }
   // prioridad: 0 murmullo de la calle, 1 conversacion contigo, 2 policia y urgencias
   function di(c, texto, prioridad = 0) {
     if (!encendida || !c || typeof document !== 'undefined' && document.hidden) return false; const d = lejos(c); if (d > (prioridad ? 30 : 13)) return false;
-    if (/♪/.test(texto)) return tararea(c); if (!S || turno && turno.prioridad >= prioridad && (prioridad < 2 || turno.prioridad === 2)) return false;
-    const g = de(c), l = idioma(texto), o = voz(g, l); if (!o) return false; calla();
+    if (/♪/.test(texto)) return tararea(c); if (turno && turno.prioridad >= prioridad && (prioridad < 2 || turno.prioridad === 2)) return false;
+    const g = de(c), l = idioma(texto), o = S && voz(g, l); if (!o && (l !== 'es' || ac()?.state !== 'running')) return false; calla();
     const m = c.mente || {}, T = entona(texto, g, { miedo: c.susto > 0 ? 1 : m.miedo || 0, enfado: m.enfado || 0 }); if (!T.length) return false; const mio = turno = { c, prioridad, espera: 0 };
-    const sigue = i => { if (turno !== mio) return; if (i >= T.length || c.down || c.muerto) { c.habla = 0; turno = null; return; } const t = T[i], u = new SpeechSynthesisUtterance(t.texto); u.voice = o.v; u.lang = o.v.lang; u.pitch = lim(t.tono + o.ajusta, .6, 1.6); u.rate = t.ritmo; u.volume = lim(t.vol * volumen(lejos(c)), .02, 1);
+    const sigue = i => { if (turno !== mio) return; if (i >= T.length || c.down || c.muerto) { c.habla = 0; turno = null; return; } const t = T[i]; if (!o) return propia(c, g, t, () => { mio.espera = setTimeout(() => sigue(i + 1), i < T.length - 1 ? t.pausa : 0); }, mio); const u = new SpeechSynthesisUtterance(t.texto); u.voice = o.v; u.lang = o.v.lang; u.pitch = lim(t.tono + o.ajusta, .6, 1.6); u.rate = t.ritmo; u.volume = lim(t.vol * volumen(lejos(c)), .02, 1);
       u.onboundary = () => { c.gesto = Math.max(c.gesto || 0, .35 + .3 * Math.random()); }; u.onend = () => { mio.espera = setTimeout(() => sigue(i + 1), i < T.length - 1 ? t.pausa : 0); }; u.onerror = () => { if (turno === mio) { turno = null; c.habla = 0; } }; c.habla = 1; S.speak(u); }; sigue(0); return true;
+  }
+  // sin voz en el aparato: habla la garganta del juego, y ademas se oye de donde viene
+  function propia(c, g, t, fin, mio) {
+    const A = ac(), x = sintetiza(t.texto, { f0: g.f0, tracto: g.tracto, aire: g.aire, canta: g.canta }, { ritmo: t.ritmo, tono: 1 + (t.tono - g.tono) * .8, pregunta: /\?/.test(t.texto), grita: /!/.test(t.texto), duda: /…/.test(t.texto), miedo: c.susto > 0 ? .7 : 0 }); if (!x.length) return fin();
+    const B = A.createBuffer(1, x.length, 22050), N = A.createBufferSource(), gn = A.createGain(), pan = A.createStereoPanner?.(); B.copyToChannel(x, 0); N.buffer = B; gn.gain.value = t.vol * volumen(lejos(c)) * .9; if (pan) { pan.pan.value = -Math.sin(Math.atan2(c.x - p.x, c.z - p.z) - (p.miraCam ?? p.h)) * .7; N.connect(gn).connect(pan).connect(A.destination); } else N.connect(gn).connect(A.destination);
+    c.habla = 1; c.gesto = Math.max(c.gesto || 0, .5); mio.nodo = N; N.onended = fin; N.start();
   }
   // ---- garganta: pulsos con temblor, aire y tres formantes que se mueven de una vocal a otra
   const VOCAL = { a: [760, 1250, 2550], e: [480, 1850, 2550], i: [310, 2150, 2950], o: [500, 900, 2450], u: [350, 750, 2350], m: [260, 1050, 2200] };

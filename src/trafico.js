@@ -155,7 +155,8 @@ export function creaTrafico(M, red) {
         if (al > 0 && al < Math.min(mira, yo.A.L / 2)) obstaculo(al - (mio + largo(o)) / 2, o.v, 'coche');
       }
       const delante = (x, z, ancho, v, l) => { const dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < mira + 6 && Math.abs(dx * fz - dz * fx) < ancho) obstaculo(f - mio / 2 - l, v); };
-      if (!(c.esquiva > 0)) delante(p.x, p.z, p.mode === 'car' ? 1.8 : 2, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.2 : .5);
+      if (c.huyeDe > 0) c.huyeDe -= dt;
+      if (!(c.esquiva > 0 || c.huyeDe > 0)) delante(p.x, p.z, p.mode === 'car' ? 1.8 : 2, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.2 : .5);
       // quien lleva rato parado detras de alguien quieto en la calzada toca el claxon y lo rodea, si no viene nadie
       c.esquiva = Math.max(0, (c.esquiva || 0) - dt);
       if (c.pitoCd > 0) c.pitoCd -= dt;
@@ -189,7 +190,7 @@ export function creaTrafico(M, red) {
       const n = fin(c), rest = c.e.len - c.s, stop = raya(c, n), d = rest - stop - mio / 2;
       if (rest < Math.max(30, mira) && c.cruce !== n) {
         const ok = puedeEntrar(c, n, d, T, sim);
-        if (ok && d < 3 + c.v) { // dentro: reserva el turno y ya no se para
+        if ((ok || c.huyeDe > 0) && d < 3 + c.v) { // dentro: reserva el turno y ya no se para
           c.cruce = n; let tu = turnos.get(n); if (!tu) turnos.set(n, tu = []); c.desde = c.e; tu.push(c);
           if (red.color(c.e, n, T) === 2) sim.saltos++;
         } else if (!ok && d > -1.5) { obstaculo(d + 1, 0, 'cruce'); if (c.v < .3) { c.espera = (c.espera || 0) + dt; if (c.espera > (red.rotonda.has(c.e) ? 4 : 14) && red.color(c.e, n, T) === null) { c.cruce = n; c.espera = 0; } } }
@@ -208,13 +209,14 @@ export function creaTrafico(M, red) {
       c.cede = Math.max(0, Math.min(1, (c.cede || 0) + (cedeSirena ? dt * 2.5 : -dt * 1.1)));
       // IDM
       let v0 = Math.min(topeVehiculo(c), red.limite(c.e) * con.v * con.f);
-      if (cedeSirena) v0 = Math.min(v0, 2.2);
+      if (c.huyeDe > 0) v0 = Math.max(v0 * 1.5, 14); // se escapa de quien le queria quitar el coche
+      c.hueco = hueco; if (cedeSirena) v0 = Math.min(v0, 2.2);
       if (rest < 28 && c.sig) { const g = Math.abs(angDiff(red.rumbo(c.sig.e, c.sig.dir, false), red.rumbo(c.e, c.dir, true))); if (g > .55) v0 = Math.min(v0, Math.max(3.2, 9.2 - g * 3.1 + Math.max(0, rest - stop) * .28)); }
       // tambien se frena antes de las curvas de la propia calle
       const curva = sim.delante ? Math.abs(angDiff(sim.delante(c, 6 + c.v * 1.4).h, sim.delante(c, 1).h)) : 0;
       if (curva > .35) v0 = Math.min(v0, Math.max(3.5, 10 - curva * 4.5));
       c.motivo = cedeSirena ? 'sirena' : motivo; const dv = c.v - vd, s = Math.max(.3, hueco), ss = 1.8 + Math.max(0, c.v * con.T + c.v * dv / (2 * Math.sqrt(con.a * con.b)));
-      const ac = con.a * (1 - (c.v / Math.max(.1, v0)) ** 4 - (hueco < 200 ? (ss / s) ** 2 : 0));
+      const ac = con.a * (c.huyeDe > 0 ? 2.2 : 1) * (1 - (c.v / Math.max(.1, v0)) ** 4 - (hueco < 200 ? (ss / s) ** 2 : 0));
       c.v = Math.max(0, c.v + Math.max(-12, ac) * dt); if (hueco < .3) c.v = 0;
       // atascado mucho rato y lejos de la vista: se retira
       if (c.v < .2 && !c.esquiva && !cedeSirena) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 45 && Math.hypot(c.x - p.x, c.z - p.z) > 60) c.dead = true; } else { c.stuck = 0; c.espera = 0; }

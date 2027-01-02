@@ -14,7 +14,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { creaMotor } from './fisica/motor.js';
 import { creaPuentes } from './world/puentes.js';
 import { PUEBLO } from './pueblo.js';
-import { ahoraS, creaReloj } from './core/reloj.js';
+import { ahoraS, creaReloj, ahoraMs, fuenteHora } from './core/reloj.js';
 import { creaNucleo } from './core/nucleo.js';
 import { creaArmas, ORDEN } from './armas.js';
 import { creaCharcos } from './charcos.js';
@@ -41,6 +41,7 @@ import { creaImpostores } from './lejos.js';
 import { creaHornero, HORNO } from './horneado.js';
 import { creaTiempo, CLIMA } from './tiempo.js';
 import { creaHabla } from './habla.js';
+import { creaCine } from './juego/cine.js';
 import { creaNiebla, CAJA } from './niebla.js';
 import { barcos } from './barcos.js';
 import { Sim, angDiff } from './sim.js';
@@ -233,6 +234,7 @@ $('bStuck').addEventListener('click', () => { $('menu').classList.add('hide'); i
   const r = M.nearRoad(p.x, p.z, 15, e => e.cls < 10); if (!r) return toast('No hay calle cerca'); p.x = r.x; p.z = r.z; p.y = W.groundY(r.x, r.z); p.v = p.vx = p.vz = 0; });
 $('qual').addEventListener('click', () => setQuality((quality + 1) % (touch ? 3 : 4), true));
 const habla = creaHabla({ ac: () => ac, p, mujer: c => !!sim.crowd?.traits?.(c.look || 1, c.beach ? 1 : 0, c.estilo || null)?.K?.fem, activa: store.get('sv_habla') !== '0' }); sim.vocal = (c, s) => habla.sonido(c, s);
+const cine = creaCine({ M, W, p, sim, habla });
 const ponHabla = () => { $('hablaBtn').textContent = 'Voces de la gente: ' + (habla.activa ? 'sí' : 'no'); };
 $('hablaBtn').addEventListener('click', () => { habla.activa = !habla.activa; store.set('sv_habla', habla.activa ? '1' : '0'); ponHabla(); }); ponHabla();
 const PHRASES = ['¡Hola!', 'Sígueme', '¡Carrera!', 'Vamos a la playa', 'Nos vemos en el puerto', '¡Ups, perdón!'];
@@ -307,7 +309,7 @@ let ride = null; const rM = new THREE.Matrix4(), rM2 = new THREE.Matrix4(), rA =
 const reloj = ahoraS;
 function bajaRusa() { const r = ride; ride = null; p.x = r.x; p.z = r.z; p.y = r.y; p.v = 0; camYaw = r.yaw; camPitch = .18; }
 const mar = creaMar({ scene, M, env, modesta: MODESTA || touch }); sim.mar = mar; MAR.y = mar.altura;
-sim.meDan = (c, V, ux, uz) => { if (p.down || p.mode !== 'foot') return; sonidoGolpe(V); damage(Math.round(Math.min(10, V * 1.3)), '', 'Un vecino'); p.encaja = (p.encajaT > T ? p.encaja || 0 : 0) + V; p.encajaT = T + 4; if (p.cuerpo?.guiado && p.encaja < 19) { p.cuerpo.golpea('cabeza', { x: ux * V * 1.5, y: 0, z: uz * V * 1.5 }, { fuerte: false }); p.cuerpo.golpea('pecho', { x: ux * V * 3, y: 0, z: uz * V * 3 }, { fuerte: false }); p.ivx = (p.ivx || 0) + ux * V * .07; p.ivz = (p.ivz || 0) + uz * V * .07; } else { p.encaja = 0; p.derribado = 1.4; p.golpe = { x: ux * 1.2, z: uz * 1.2, salto: 1 }; } };
+sim.meDan = (c, V, ux, uz) => { if (p.down || p.mode !== 'foot' || p.enCine) return; sonidoGolpe(V); damage(Math.round(Math.min(10, V * 1.3)), c.jugador || '', c.jugador ? c.name : 'Un vecino'); if (c.jugador && !(p.avisaGolpe > T)) { p.avisaGolpe = T + 8; toast(c.name + ' te ha pegado'); } p.encaja = (p.encajaT > T ? p.encaja || 0 : 0) + V; p.encajaT = T + 4; if (p.cuerpo?.guiado && p.encaja < 19) { p.cuerpo.golpea('cabeza', { x: ux * V * 1.5, y: 0, z: uz * V * 1.5 }, { fuerte: false }); p.cuerpo.golpea('pecho', { x: ux * V * 3, y: 0, z: uz * V * 3 }, { fuerte: false }); p.ivx = (p.ivx || 0) + ux * V * .07; p.ivz = (p.ivz || 0) + uz * V * .07; } else { p.encaja = 0; p.derribado = 1.4; p.golpe = { x: ux * 1.2, z: uz * 1.2, salto: 1 }; } };
 sim.avisa = t => toast(t); sim.alSubir = () => { camYaw = p.h; };
 function use() {
   if (!playing || p.sujeto) return;
@@ -409,7 +411,7 @@ function updateRemote(dt) {
   const list = [];
   for (const [id, q] of net.peers) {
     const s = q.to; let r = remote.get(id);
-    if (!r) { remote.set(id, r = { tag: tagSprite(clean(s.n)), sh: s.sh | 0, mc: s.mc | 0, dn: s.dn | 0 }); toast(clean(s.n) + ' ha entrado'); }
+    if (!r) { remote.set(id, r = { tag: tagSprite(clean(s.n)), sh: s.sh | 0, go: Array.isArray(s.go) ? [s.go[0] | 0, s.go[1] | 0] : [0, 0], mc: s.mc | 0, dn: s.dn | 0 }); toast(clean(s.n) + ' ha entrado'); }
     const k = Math.min(1, dt * 9), far = Math.hypot(s.x - q.x, s.z - q.z) > 60;
     q.x += (s.x - q.x) * (far ? 1 : k); q.y += ((+s.y || 0) - q.y) * (far ? 1 : k); q.z += (s.z - q.z) * (far ? 1 : k); q.h += angDiff(+s.h || 0, q.h) * k;
     q.m = s.m | 0; q.s = Math.abs(+s.s || 0); q.hp = +s.hp; q.look = s.lk | 0; q.estilo = s.es && typeof s.es === 'object' ? { ...normalizaEstilo(s.es), ...(s.es.uniforme === 1 ? { uniforme: 1 } : {}) } : null; q.phase += q.s * dt * stride(q.s); q.aim = Math.max(0, (q.aim || 0) - dt); q.name = clean(s.n); q.lv = Math.max(1, Math.min(99, s.lv | 0));
@@ -434,6 +436,10 @@ function updateRemote(dt) {
     if (aqui) { r.tag.position.set(q.ix, 2.25, q.iz); r.tag.scale.set(1.3, .29, 1); r.tag.visible = true; }
     else { r.tag.position.set(q.x, q.y + (q.m && !(q.m === 1 && esMoto(vt)) ? (vt === 'bus' ? 4.3 : 3.2) : 2.5), q.z); r.tag.scale.set(3.2, .7, 1); r.tag.visible = !q.dentro && Math.hypot(q.x - p.x, q.z - p.z) < 350; }
     if ((s.sh | 0) !== r.sh) { r.sh = s.sh | 0; q.aim = .7; tracer(q.x, q.y + 1.3, q.z, q.h); if (Math.hypot(q.x - p.x, q.z - p.z) < 90) bang(); if (s.tg === net.myId && p.hp > 0) damage(20, id, q.name); }
+    // puñetazos de otro jugador: se ve su cuerpo lanzarlos y, si eres tu a quien ha alcanzado, los encajas con el tuyo
+    if (Array.isArray(s.go) && s.go.every((v, i) => i === 2 ? typeof v === 'string' : Number.isFinite(v))) { const [n, da, quien, V, ux, uz] = s.go; q.jugador = id;
+      if (n !== r.go[0]) { r.go[0] = n; const a = quien === net.myId ? p : sim.ajenos.get(quien)?.q; if (Math.hypot(q.x - p.x, q.z - p.z) < 60) sim.pega(q, a || null, { h: q.h }); }
+      if (da !== r.go[1]) { const veces = Math.min(2, Math.max(1, da - r.go[1])); r.go[1] = da; if (quien === net.myId && p.hp > 0 && Math.hypot(s.x - p.x, s.z - p.z) < 5) { const l = Math.hypot(ux, uz) || 1; for (let i = 0; i < veces; i++) sim.meDan(q, Math.max(1, Math.min(8, V)), ux / l, uz / l); } } }
     if ((s.mc | 0) !== r.mc) { r.mc = s.mc | 0; if (PHRASES[s.msg | 0]) toast(q.name + ': ' + PHRASES[s.msg | 0]); }
     if ((s.dn | 0) !== r.dn) { r.dn = s.dn | 0; if (s.kb === net.myId) { me.kills++; toast('Has tumbado a ' + q.name); } }
     list.push(q);
@@ -448,7 +454,7 @@ function sendState(dt) {
   const n2 = v => Math.round(v * 100) / 100;
   const b = p.subida && !p.subida.anda ? p.subida : null, suyo = b && b.plaza === 0 ? b.v : null, V = p.veh || suyo, o = suyo || p; // subiendo al tuyo, los demas ven ya el coche con la puerta moviendose
   const va = p.va ? [p.va.id, p.va.plaza] : b && !suyo ? [b.v.id, b.plaza] : null;
-  net.send({ pv: VERSION, n: myName, lk: p.look, ...(p.muneco ? { cd: 1 } : {}), ...(b ? { sb: n2(b.u) } : {}), ...(va ? { pa: va } : {}), m: suyo ? (suyo.kind === 'boat' ? 2 : 1) : Math.max(0, ['foot', 'car', 'boat', 'plane'].indexOf(p.mode)), vt: V?.type === 'tramc' ? 'tram' : V?.type || '', vc: V?.color || '', x: n2(o.x), y: n2(o.y ?? p.y), z: n2(o.z), h: n2(o.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
+  net.send({ pv: VERSION, ts: Math.round(ahoraMs()), tf: fuenteHora(), n: myName, lk: p.look, ...(p.muneco ? { cd: 1 } : {}), ...(b ? { sb: n2(b.u) } : {}), ...(va ? { pa: va } : {}), m: suyo ? (suyo.kind === 'boat' ? 2 : 1) : Math.max(0, ['foot', 'car', 'boat', 'plane'].indexOf(p.mode)), vt: V?.type === 'tramc' ? 'tram' : V?.type || '', vc: V?.color || '', x: n2(o.x), y: n2(o.y ?? p.y), z: n2(o.z), h: n2(o.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, ...(me.go ? { go: me.go } : {}), mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
 }
 
 // ------------------------------------------------------------------ combate
@@ -472,8 +478,9 @@ function fire() {
   if (cuerpo) p.h += angDiff(h, p.h) * .6; else p.h = h;
   if (cuerpo) { // un puñetazo: lo lanza el cuerpo; lo que pase depende de a que velocidad llega el puño
     const suyo = tgt ? { x: best.x, z: best.z, y: best.y, cuerpo: best.cuerpo } : best;
-    const da = (V, ux, uz) => { sonidoGolpe(V); if (!best || tgt) return; sim.recibe(best, V, ux, uz, true); sim.mente.pasa('golpe', best.x, best.z, true); if (!best.ladron) juego.delito(best.agente ? 2 : 1, best.agente ? { visto: true } : {}); };
-    if (!sim.pega(p, suyo, { alDar: da, h }) && !p.cuerpo && best) da(7, Math.sin(h), Math.cos(h)); // sin motor de fisica
+    const da = (V, ux, uz) => { sonidoGolpe(V); if (!best) return; if (tgt) { me.go = [me.go?.[0] | 0, (me.go?.[1] | 0) + 1, tgt, Math.round(V * 10) / 10, Math.round(ux * 100) / 100, Math.round(uz * 100) / 100]; best.cuerpo?.golpea?.('cabeza', { x: ux * V * 1.2, y: 0, z: uz * V * 1.2 }, { fuerte: false }); sendT = 0; return; } sim.recibe(best, V, ux, uz, true); sim.mente.pasa('golpe', best.x, best.z, true); if (!best.ladron) juego.delito(best.agente ? 2 : 1, best.agente ? { visto: true } : {}); };
+    const lanza = sim.pega(p, suyo, { alDar: da, h }); if (lanza || !p.cuerpo) { me.go = [(me.go?.[0] | 0) + 1, me.go?.[1] | 0, tgt || '', me.go?.[3] || 0, me.go?.[4] || 0, me.go?.[5] || 0]; sendT = 0; }
+    if (!lanza && !p.cuerpo && best) da(7, Math.sin(h), Math.cos(h)); // sin motor de fisica
     return;
   }
   p.aim = 1.6; if (best) p.alza = Math.max(-.5, Math.min(.5, Math.atan2(((best.y ?? W.groundY(best.x, best.z)) + 1.2) - (p.y + 1.4), Math.max(1, bd)))); else p.alza = 0;
@@ -483,7 +490,7 @@ function fire() {
   if (best && !tgt) { best.down = true; best.muerto = true; best.gone = 0; best.fueJugador = true; best.golpe = { x: Math.sin(h) * 3.6, z: Math.cos(h) * 3.6, up: 4, parte: 'pecho', fuerte: true }; juego.delito(best.agente ? 3 : 2, best.agente ? { visto: true } : { ruido: true }); } else juego.delito(1, { ruido: true });
   siniestros.disparo(p.x, p.y + 1.35, p.z, h, best ? bd : A.alcance * .75);
 }
-function damage(n, by, name) {
+function damage(n, by, name) { if (p.enCine) return;
   p.hp -= n; $('hurt').classList.add('on'); setTimeout(() => $('hurt').classList.remove('on'), 160);
   if (p.hp <= 0) { me.dn++; me.kb = by; toast(name + ' te ha tumbado'); p.down = true; setTimeout(respawn, 2600); }
 }
@@ -667,9 +674,24 @@ function frame(now) {
   if (ritmo.revisa(resol.paso >= 2 || resol.fijo)) { resol.reinicia(); ponEscala(); }
   if (Math.abs(resol.objetivo - ritmo.fps) > 2) resol.objetivo = ritmo.fps;
   const crudo = now - last; med.empieza(); ultimoCrudo = crudo;
-  quadro(now);
+  try { quadro(now); fallos = 0; } catch (e) { repone(e); }
   med.fin(crudo);
 }
+// si algo falla a mitad de un fotograma la partida no se queda congelada: se suelta lo que estuviera a medias y se sigue
+let fallos = 0;
+function repone(e) {
+  fallos++; const m = String(e?.message || e).slice(0, 160) + ' ' + String(e?.stack || '').split('\n').slice(1, 3).join(' ').replace(/https?:\S*\//g, '').slice(0, 200);
+  if (fallos === 1) { console.error(e); store.set('sv_error', JSON.stringify({ t: Date.now(), m, modo: p.mode, sube: !!p.subida, con: p.va?.tipo || p.veh?.type || '' })); }
+  const prueba = f => { try { f(); } catch { /* ya estaba roto */ } };
+  if (fallos === 3) { prueba(() => cine.salta()); prueba(() => sim.subida.corta()); if (p.mode === 'copiloto') { p.mode = 'foot'; p.va = null; } p.subida = null; prueba(() => sim.agarre.suelta(0)); prueba(() => sim.forcejeo.suelta(0)); }
+  if (fallos === 8 && sim.fis) { // el motor de fisica ha quedado inservible: se estrena otro y todo vuelve a tomar cuerpo
+    const viejos = new Set([p, ...sim.peds, ...sim.agentes, ...[...sim.ajenos.values()].map(o => o.q)]); for (const c of viejos) { c.cuerpo = null; c.muneco = null; } for (const v of [...sim.loose, ...sim.traffic, ...(p.veh ? [p.veh] : []), ...(sim.patrullas?.() || [])]) { v.fis = null; v.vuela = null; } sim.cuerpos = []; sim.cuerpos_ = []; sim.munecos = []; sim.volando = []; sim._cajenos = []; sim.yo = null; p.derribado = 0;
+    sim.fis = null; prueba(() => { sim.fis = creaMotor(RAPIER, M, (x, z) => W.near(x, z), (x, z, ya) => W.groundY(x, z, null, ya)); });
+  }
+  if (fallos === 120) prueba(() => { juego.guarda(); sessionStorage.setItem('sv_vuelve', '1'); location.reload(); });
+}
+// la grafica del movil puede quedarse sin memoria: se guarda y se vuelve a entrar donde estabas
+lienzoJuego.addEventListener('webglcontextlost', e => { e.preventDefault(); if (!playing) return; store.set('sv_error', JSON.stringify({ t: Date.now(), m: 'webglcontextlost', modo: p.mode })); setTimeout(() => { try { juego.guarda(); sessionStorage.setItem('sv_vuelve', '1'); } catch { /* sin sitio */ } location.reload(); }, 400); });
 function quadro(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
@@ -690,6 +712,8 @@ function quadro(now) {
     if (t !== modoAyuda) { modoAyuda = t; const e = $('teclas'); e.innerHTML = t ? ayuda(t) : ''; e.classList.toggle('hide', !t); }
   }
   if (!playing) { camYaw += dt * .05; inp.x = inp.y = 0; }
+  if (cine.activa) { inp.x = inp.y = 0; inp.gas = inp.jump = inp.run = false; inp.brake = p.mode === 'car'; }
+  cine.paso(dt);
   const tSim = med.tiempo();
   cronometro.avanza(dt, (h, t) => nucleo.paso(h, t));
   med.marca('sim', tSim);
@@ -710,7 +734,7 @@ function quadro(now) {
   (chatter || (chatter = createChatter(camera, $('chatter'), habla))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: tiempo?.lluvia > .3, playa: !!M.playa(p.x, p.z) });
   { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
   if (p.veh && p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart') p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;
-  cameraStep(dt); if (window.__foto) { const f = window.__foto; camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); if (camera.fov !== f[6]) { camera.fov = f[6]; camera.updateProjectionMatrix(); } }
+  if (!cine.camara(camera, T)) cameraStep(dt); else fovK = 9; if (window.__foto) { const f = window.__foto; camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); if (camera.fov !== f[6]) { camera.fov = f[6]; camera.updateProjectionMatrix(); } }
   env.set(autoHour()); W.setNight(env.night); for (let i = 0; i < 2; i++) W.m.car[i].envMapIntensity = W.m.cabina[i].envMapIntensity = (i ? 1.6 : 1.15) * (1 - env.night * .8); W.m.boat.envMapIntensity = 1 - env.night * .8;
   const high = Math.max(0, camera.position.y - 40);
   W.alto = camera.position.y - M.H(camera.position.x, camera.position.z);
@@ -866,6 +890,7 @@ const guardada = juego.E.pos;
 const casas = juego.hogares.map(h => [h === juego.hogar ? 'Tu casa' : 'Casa en ' + (h.n === 'Salou' && h.calle ? h.calle : h.n), h.x, h.z, h]);
 const SALIDAS = guardada ? [['guardada', guardada[0], guardada[1], null, 'Donde lo dejaste'], ...casas] : [...casas, ...PLACES];
 if (guardada) $('lbl').textContent = '¿Dónde apareces?';
+if (!guardada) { $('lbl').classList.add('hide'); $('spawns').classList.add('hide'); } // la primera vez se empieza donde empieza la historia
 let start = SALIDAS[0] || ['guardada', guardada[0], guardada[1]];
 const empieza = q => { if (q[3]) return juego.aCasa(q[3]); sim.teleport(q[1], q[2]); if (q[0] === 'guardada') { p.h = guardada[2] || 0; if (M.inBuilding(q[1], q[2]) < 0) { p.x = q[1]; p.z = q[2]; p.y = W.groundY(p.x, p.z); } } camYaw = p.h; };
 for (const q of SALIDAS) {
@@ -875,11 +900,12 @@ for (const q of SALIDAS) {
 }
 function play() {
   marcador ||= creaHud();
-  if (!store.get('sv_visto')) { store.set('sv_visto', 1); setTimeout(juego.ayuda, 900); }
+  const nuevo = !juego.E.pos && !juego.E.historia?.hecha && !juego.E.historia?.paso, ayuda1 = () => { if (!store.get('sv_visto')) { store.set('sv_visto', 1); juego.ayuda(); } }; juego.cine = cine;
   window.SV_JAZZ?.calla();
   myName = clean($('name').value || 'Jugador' + (p.look % 90 + 10)); store.set('sv_name', myName);
   $('start').classList.add('hide'); document.body.classList.add('playing'); playing = true; ojoY = p.y; camPitch = camMode === 2 ? 0 : .18; camYaw = p.h;
   audio();
+  if (nuevo) juego.historia.prologo(ayuda1); else setTimeout(ayuda1, 900); // quien llega por primera vez empieza por la historia
   if (touch) document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
 }
 $('form').addEventListener('submit', e => { e.preventDefault(); play(); });
@@ -889,6 +915,7 @@ function boot(data) {
   if (data.pos) { sim.teleport(data.pos[0], data.pos[1]); me.kills = data.k | 0; camYaw = p.h; } else empieza(start);
    setQuality(quality); W.update(p.x, p.z, 999); sim.populate();
   const empiezaYa = () => { if (empiezaYa.ya) return; empiezaYa.ya = true; const c = $('carga'); $('loading').remove(); c.classList.add('fuera'); setTimeout(() => c.remove(), 700); $('go').disabled = false;
+    { let v = null; try { v = sessionStorage.getItem('sv_vuelve'); sessionStorage.removeItem('sv_vuelve'); } catch { /* sin permiso */ } if (v) { $('name').value = myName; play(); } }
     if (data.playing) { $('name').value = data.n || myName; play(); }
     last = performance.now(); requestAnimationFrame(frame);
   };
@@ -900,5 +927,5 @@ function boot(data) {
   precalienta({ renderer, scene, camera, W, post, crowd: sim.crowd, sun }).then(empiezaYa, empiezaYa);
 }
 hot?.snapshot?.(() => ({ pos: [p.x, p.z], k: me.kills, playing, n: myName }));
-window.__sv = { CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, voz, p, renderer, travel: (x, z) => { ride = null; $('bigmap').classList.add('hide'); juego.interrumpe(); sim.teleport(x, z); camYaw = p.h; }, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
+window.__sv = { cine, golpea: () => fire(), armas, CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, voz, p, renderer, travel: (x, z) => { ride = null; $('bigmap').classList.add('hide'); juego.interrumpe(); sim.teleport(x, z); camYaw = p.h; }, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
 setTimeout(() => hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {}), 30);

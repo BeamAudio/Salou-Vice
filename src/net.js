@@ -1,5 +1,5 @@
 import { lee } from './protocolo.js';
-import { sincroniza } from './core/reloj.js';
+import { sincroniza, horaDeLaWeb, oyeHora } from './core/reloj.js';
 // Multijugador: sala de claude.ai, servidor propio (server.js) o rele MQTT publico
 export function createNet(onStatus) {
   const peers = new Map();
@@ -12,7 +12,7 @@ export function createNet(onStatus) {
     if (v !== 'ok' || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return;
     let q = peers.get(pid);
     if (!q) peers.set(pid, q = { id: pid, x: s.x, y: +s.y || 0, z: s.z, h: +s.h || 0, phase: 0 });
-    q.t = performance.now(); q.to = s;
+    oyeHora(net.myId, pid, s.ts, s.tf); q.t = performance.now(); q.to = s;
   };
   const set = m => { mode = m; onStatus(m); };
   const params = new URLSearchParams(location.search), sala = (params.get('sala') || 'general').replace(/[^\w-]/g, '').slice(0, 24);
@@ -59,6 +59,7 @@ export function createNet(onStatus) {
     onSig: fn => { sigCb = fn; },
     prune() { const now = performance.now(); if (mode !== 'sala') for (const [k, q] of peers) if (now - q.t > 6000) peers.delete(k); }
   };
+  horaDeLaWeb(); setInterval(horaDeLaWeb, 9e5);
   (async () => {
     if (window.claude?.use) {
       const room = await window.claude.use('room').catch(() => null);

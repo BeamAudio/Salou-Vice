@@ -534,11 +534,11 @@ export function creaJuego(x) {
   }
   let actual = null;
   toque('bAct', () => actual?.[1]());
-  $('bJobs').onclick = () => { $('menu').classList.add('hide'); trabajos(); };
+  $('bJobs').onclick = () => { $('menu').classList.add('hide'); if (!historia.frena()) trabajos(); };
   const btnNews = $('bNews'); if (btnNews) btnNews.onclick = () => { $('menu').classList.add('hide'); vida.abreNoticias(); };
-  const historia = creaHistoria({ E, sim, M, p, gps, geo, panel, toast: m => toast(m), cobra, guarda: () => guarda(), delito, estrellas: () => estrellas, hogar, comer, discos });
+  const historia = creaHistoria({ cine: () => jg.cine, E, sim, M, p, gps, geo, panel, toast: m => toast(m), cobra, guarda: () => guarda(), delito, estrellas: () => estrellas, hogar, comer, discos });
   jg.delito = (...a) => delito(...a); aventura = creaAventura(jg, x.net); jg.soltado = () => aventura.suma('suelta');
-  { const b = $('bProg'); if (b) b.onclick = () => { $('menu').classList.add('hide'); aventura.abre(); }; }
+  { const b = $('bProg'); if (b) b.onclick = () => { $('menu').classList.add('hide'); if (!historia.frena()) aventura.abre(); }; }
   $('bStory').onclick = () => { $('menu').classList.add('hide'); historia.abre(); };
 
   // ------------------------------------------------------------ cada fotograma
@@ -553,7 +553,7 @@ export function creaJuego(x) {
     cambiaRadio() { radio = radio + 1 >= EMISORAS.length ? -1 : radio + 1; toast(radio < 0 ? 'Radio apagada' : '📻 ' + EMISORAS[radio]); return radio; }, get radio() { return radio < 0 ? '' : EMISORAS[radio]; },
     multaRadar(n) { E.dinero = Math.max(0, E.dinero - n); guarda(); },
     get patrullas() { return pers.coches; },
-    ley, eco, ocio, sitiosControl: () => pers.sitiosDelTurno(Math.floor(Date.now() / 270000)).map(s => s.nombre + " " + Math.round(s.x) + "," + Math.round(s.z)), get agentes() { return pers.agentes; }, get llamadas() { return pers.pendientes; }, get policiaMapa() { return [...new Set([...pers.coches, ...polis])]; }, pasoPolicia: (dt, T) => pasoPolicia(dt, T), get controles() { return pers.controles; }, get salidas() { return pers.salidas; }, delito, interrumpe, aCasa, alHospital, puestos, comisaria, centro, multa, trabajos, ayuda, guarda, accion: () => actual?.[1](),
+    historia, set cine(c) { jg.cine = c; }, get cine() { return jg.cine; }, ley, eco, ocio, sitiosControl: () => pers.sitiosDelTurno(Math.floor(Date.now() / 270000)).map(s => s.nombre + " " + Math.round(s.x) + "," + Math.round(s.z)), get agentes() { return pers.agentes; }, get llamadas() { return pers.pendientes; }, get policiaMapa() { return [...new Set([...pers.coches, ...polis])]; }, pasoPolicia: (dt, T) => pasoPolicia(dt, T), get controles() { return pers.controles; }, get salidas() { return pers.salidas; }, delito, interrumpe, aCasa, alHospital, puestos, comisaria, centro, multa, trabajos, ayuda, guarda, accion: () => actual?.[1](),
     // antes de la fisica: energia y viajes; devuelve true si el jugador va en transporte o esta dentro
     paso(dt, T, inp) {
       if (ocio.paso(dt, T)) return true;
@@ -621,7 +621,7 @@ export function creaJuego(x) {
         if (dentro.baila && q.v < .3) { yoPose.posa(baile(1, golpe, 0), { x: q.x, y: 0, z: q.z, h: q.h }); C.muneco(yoPose, p.look, 0, p.estilo || null); }
         else { yoAnda ||= creaAndante(p.look || 1); yoAnda.actualiza(Math.min(dt, .05), { x: q.x, z: q.z, h: q.h, v: q.v, susto: sim.disco ? 1 : 0 }, () => 0); C.muneco(yoAnda, p.look, 0, p.estilo || null); }
       }
-      if (dentro.vivos) dentro.vivos.dibuja(C); else for (const n of S.gente) C.add(n.x, n.y || 0, n.z, n.h, 0, 0, n.look, 0, 0, 0, 0, 0, n.baila ? golpe + n.fase : null);
+      if (dentro.vivos) dentro.vivos.dibuja(C); else for (const n of S.gente) { const g = n._g ||= n.baila ? creaPosado() : creaAndante(n.look || 1); if (n.baila) g.posa(baile((n.look || 0) % 4, golpe, n.fase || 0), { x: n.x, y: n.y || 0, z: n.z, h: n.h }); else g.actualiza(Math.min(dt, .05), { x: n.x, z: n.z, h: n.h, v: 0 }, () => n.y || 0); C.muneco(g, n.look, 0); }
       for (const o of pares) if (o.dentro === S.clave) { // otros jugadores: tambien andan y bailan con su cuerpo
         let c = otros.get(o); if (!c) otros.set(o, c = { anda: creaAndante(o.look || 1), pose: creaPosado() });
         if (o.baila && (o.iv || 0) < .3) { c.pose.posa(baile(1, golpe, .5), { x: o.ix, y: 0, z: o.iz, h: o.ih }); C.muneco(c.pose, o.look, 0, o.estilo || null); }

@@ -2,7 +2,7 @@
 // rigido completo: los lejanos, quien va sentado, en moto o bailando. La guia dice adonde quiere ir cada articulacion; los musculos
 // tiran con fuerza limitada, y la inercia, el peso y los tirones del vehiculo hacen el resto. Sin fuerza en los musculos, se desploma.
 // Trabaja en un marco que viaja con la cadera de la guia: asi a 120 km/h no tiembla, y lo que se nota son los acelerones.
-import { rota, mulq, conj, qy, suma, resta, por, punto, largo, cruz } from './mat.js';
+import { rota, mulq, conj, qy, suma, resta, por, largo, cruz } from './mat.js';
 
 const N = ['cad', 'cue', 'cab', 'hoI', 'hoD', 'coI', 'coD', 'maI', 'maD', 'caI', 'caD', 'roI', 'roD', 'toI', 'toD'], I = Object.fromEntries(N.map((n, i) => [n, i]));
 const MASA = [11, 14, 5, 4, 4, 2, 2, 1.4, 1.4, 6, 6, 5, 5, 3, 3];
@@ -46,13 +46,13 @@ export function creaLigero() {
   const sueloEn = (i, suelo) => (suelo ? suelo(raiz.x + X[3 * i], raiz.z + X[3 * i + 2]) : sueloY) - raiz.y;
   const de = i => ({ x: raiz.x + X[3 * i], y: raiz.y + X[3 * i + 1], z: raiz.z + X[3 * i + 2] });
   function viste() {
-    const H = N.map((_, i) => de(i)), yaw = qy(yawC), sale = (n, p, q) => { const c = cuerpos[n]; c.p = p; c.q = q; }, up = resta(H[1], H[0]), fr = { x: Math.sin(yawC), y: 0, z: Math.cos(yawC) };
+    const H = N.map((_, i) => de(i)), yaw = qy(yawC), sale = (n, p, q) => { const c = cuerpos[n]; c.p = p; c.q = q; }, up = resta(H[1], H[0]);
     const tr = marco(resta(H[3], H[4]), up); sale('pelvis', H[0], marco(resta(H[9], H[10]), up)); sale('pecho', suma(H[1], d3(tr, 0, -.16, 0)), tr); sale('cabeza', H[2], suelto ? marco(resta(H[3], H[4]), resta(H[2], H[1])) : mulq(tr, cabRel));
     for (const [s, d] of [['I', 0], ['D', 1]]) { const hu = (n, a, b) => { const u = unit(resta(H[b], H[a])), q = mulq(baja(u), yaw); sale(n + s, por(suma(H[a], H[b]), .5), q); return q; }; hu('brazo', 3 + d, 5 + d); hu('ante', 5 + d, 7 + d); hu('muslo', 9 + d, 11 + d); const g = hu('pierna', 11 + d, 13 + d), qf = mulq(g, pieRel[s]); sale('pie' + s, suma(H[13 + d], rota(qf, { x: 0, y: .2, z: 0 })), qf); }
-    void fr; return cuerpos;
+    return cuerpos;
   }
   return {
-    cuerpos, get suelto() { return suelto; }, get recuperado() { return !suelto && tono > .95; }, posicion: () => cuerpos.pelvis.p, translation() { return cuerpos.pelvis.p; },
+    ligero: true, cuerpos, get suelto() { return suelto; }, get recuperado() { return !suelto && tono > .95; }, posicion: () => cuerpos.pelvis.p, translation() { return cuerpos.pelvis.p; },
     // G: cuerpos de la guia. dt: lo que ha pasado desde la ultima vez (los lejanos se calculan menos veces). suelo(x, z)
     paso(dt, G, suelo = null) {
       if (G && !suelto) {
@@ -77,4 +77,3 @@ export function encarnado(guia, dt, { cada = 1, turno = 0, suelo = null } = {}) 
   const o = guia._lig ||= { m: creaLigero(), t: 0, n: turno % 8, ult: null }; o.t += dt; if (o.ult && ++o.n % cada) { const a = o.ult, b = guia.posicion?.() || P(guia.cuerpos.pelvis), d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }; if (d.x || d.y || d.z) { for (const n in o.m.cuerpos) { const c = o.m.cuerpos[n]; c.p = suma(c.p, d); } o.ult = { x: b.x, y: b.y, z: b.z }; } return o.m; }
   o.m.paso(Math.min(.12, o.t), guia.cuerpos, suelo); o.t = 0; const b = P(guia.cuerpos.pelvis); o.ult = { x: b.x, y: b.y, z: b.z }; return o.m;
 }
-void punto;

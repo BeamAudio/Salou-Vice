@@ -19,9 +19,9 @@ export function creaFigurantes(sim) {
   return function cuerpoDe(o, C, x, z, h, look, { y = null, modo = 'parado', v = 0, beach = 0, estilo = null } = {}) {
     const p = sim.p, suelo = y ?? sim.M.H(x, z), cerca = Math.abs(x - p.x) + Math.abs(z - p.z);
     if (suelo < sim.M.H(x, z) + 1.8 && sim.figura(o, x, z, h, look, beach)) return; // le han tirado: lo dibuja su muneco
-    if (cerca > 75) { C.add(x, suelo, z, h, o._fase = (o._fase || 0) + (sim.dtAndar || 0) * v * .6, v, look, 0, 0, beach, modo === 'celebra' ? 1 : 0, 0, modo === 'baila' ? (sim.reloj || 0) * 2 : null, false, '', modo === 'nada' || modo === 'ahoga', estilo); return; }
-    const dt = Math.min(sim.dtAndar || 1 / 30, .05), f = o._f ??= (((look || 1) * 1.6180339 + x * .031 + z * .017) % 1 + 1) % 1 * 6;
-    if (modo === 'parado' || modo === 'anda') { o._anda ||= creaAndante(look || 1); o._anda.actualiza(dt, { x, z, h, v }, () => suelo); C.muneco(o._anda, look, beach, estilo); return; }
-    o._pose ||= creaPosado(); o._pose.posa(objetivo(modo, sim.reloj || 0, f), { x, y: suelo, z, h }); C.muneco(o._pose, look, beach, estilo);
+    const pide = cerca > 110 ? 5 : cerca > 60 ? 3 : 1; o._n = (o._n || 0) + 1; o._dt = (o._dt || 0) + (sim.dtAndar || 1 / 30);
+    const dt = Math.min(o._dt, .12), toca = !(o._n % pide), f = o._f ??= (((look || 1) * 1.6180339 + x * .031 + z * .017) % 1 + 1) % 1 * 6;
+    if (modo === 'parado' || modo === 'anda') { o._anda ||= creaAndante(look || 1); if (toca || !o._anda.cuerpos.pelvis) { o._dt = 0; o._gx = x; o._gz = z; o._anda.corre = null; o._anda.actualiza(dt, { x, z, h, v }, () => suelo); } else o._anda.corre = { x: x - o._gx, z: z - o._gz }; C.muneco(o._anda, look, beach, estilo); return; }
+    o._pose ||= creaPosado(); o._dt = 0; if (toca || !o._pose.cuerpos.pelvis) o._pose.posa(objetivo(modo, sim.reloj || 0, f), { x, y: suelo, z, h }); C.muneco(o._pose, look, beach, estilo);
   };
 }

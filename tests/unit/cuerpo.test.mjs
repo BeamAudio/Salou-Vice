@@ -32,8 +32,3 @@ test('un coche lo tumba, se levanta y sigue andando con el mismo cuerpo', () => 
 test('coste', () => {
   const F = creaMotor(R, M), L = Array.from({ length: 10 }, (_, i) => persona(F, 1.2 + i * .1, i * 3)); corre(F, L, 1); const t0 = performance.now(); corre(F, L, 5); console.log(`10 cuerpos: ${((performance.now() - t0) / 300).toFixed(2)} ms por paso de fisica`);
 });
-test('las posturas de los lejanos salen del andar por reglas, con ritmo humano y sin saltos', async () => {
-  const { posturas } = await import('../../src/fisica/posturas.js'), P = posturas(), TAU = Math.PI * 2;
-  assert.ok(Math.abs(TAU / P.anda.avance - 5.08) < .15 && Math.abs(TAU / P.corre.avance - 2.32) < .1, `${P.anda.avance} ${P.corre.avance}: revisar stride en people.js`);
-  for (const k of ['anda', 'corre']) { const L = P[k].posturas; L.forEach((a, i) => { const b = L[(i + 1) % L.length]; for (const n in a) assert.ok(Math.hypot(a[n].p.x - b[n].p.x, a[n].p.y - b[n].p.y, a[n].p.z - b[n].p.z) < .2, `${k} ${n} ${i}`); }); }
-});

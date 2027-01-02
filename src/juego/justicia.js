@@ -35,7 +35,6 @@ export function creaJusticia(jg) {
     pers.avisa({ x: dato.x, z: dato.z, h: dato.h });
     if (jg.estrellas > antes && !o.avisado) habla(jg.estrellas > 1 ? '¡Alto! ¡Policía! ¡Al suelo!' : '¡Eh, usted! Deténgase un momento.');
     if (jg.estrellas > antes) {
-      jg.toast((o.avisado ? 'Han avisado a la policía ' : '¡La policía te busca! ') + '★'.repeat(jg.estrellas));
       const rr = jg.M.nearRoad(jg.p.x, jg.p.z, 35, e => !!e.name);
       jg.noticias?.registra('persecucion', { calle: rr ? jg.M.names[rr.e.name] : 'Salou' }, { silencio: true, enfriar: 90 });
     }
@@ -45,7 +44,7 @@ export function creaJusticia(jg) {
   // forcejeos (src/agarre.js): quien te coge, quien gana y que pasa despues
   const A = jg.sim.agarre.al;
   A.aviso = a => { if (a.tipo === 'policia') jg.x.dice?.(a.quien, a.enCoche ? '¡Policía! ¡Baje del vehículo!' : '¡Quieto! ¡Queda detenido!'); };
-  A.sacado = (a, veh) => { if (a.tipo === 'policia') jg.toast('La policía te ha sacado del coche'); else { jg.toast('Te han sacado del coche'); if (a.quien.dueno === veh) jg.sim.recupera(a.quien); } };
+  A.sacado = (a, veh) => { if (a.tipo !== 'policia') { jg.toast('Te han sacado del coche'); if (a.quien.dueno === veh) jg.sim.recupera(a.quien); } };
   A.reducido = a => { if (a.tipo === 'policia') return multa(); jg.p.derribado = 1.5; jg.p.hp = Math.max(5, jg.p.hp - 8); jg.toast('Te han tirado al suelo'); if (a.quien.mente) a.quien.mente.confronta = null; };
   A.suelto = a => { jg.toast('¡Te has soltado!'); jg.soltado?.(); if (a.tipo === 'policia') delito(1, { visto: true }); }; // resistirse tambien cuenta
   jg.sim.agredido = (a, n) => { delito(n, { visto: true }); };
@@ -59,11 +58,11 @@ export function creaJusticia(jg) {
   }
   function controlTrafico() {
     habla('Buenas. Documentación y permiso, por favor.');
-    if (ficha.conocido()) { jg.toast('Te han reconocido en el control'); jg.estrellas = 1; return multa(); }
-    if (!jg.E.puntos) return jg.toast(jg.ley.sanciona('sinpuntos'));
+    if (ficha.conocido()) { habla('Un momento… a usted lo estábamos buscando.'); jg.estrellas = 1; return multa(); }
+    if (!jg.E.puntos) return habla(jg.ley.sanciona('sinpuntos'));
     const a = jg.ley.alcoholemia();
-    if (a) { jg.toast('Control de alcoholemia: ' + jg.E.alcohol.toFixed(2).replace('.', ',') + ' mg/l. ' + jg.ley.sanciona(a)); if (jg.p.veh) { jg.sim.exit(true); jg.toast('Vehículo inmovilizado'); } }
-    else { habla('Documentación en regla. Buen viaje.'); jg.toast('Documentación y alcoholemia en regla. Puede seguir'); }
+    if (a) { habla('Ha dado ' + jg.E.alcohol.toFixed(2).replace('.', ',') + '. ' + jg.ley.sanciona(a) + ' El vehículo se queda aquí.'); if (jg.p.veh) jg.sim.exit(true); }
+    else { habla('Todo en regla. Buen viaje.'); }
   }
   function limpia() { jg.estrellas = 0; jg.preso = 0; cargos = null; pers.calma(); if (jg.sirena) { jg.sirena.g.gain.value = 0; } }
   function pasoPolicia(dt, T) {
@@ -87,7 +86,7 @@ export function creaJusticia(jg) {
     sinPermiso -= dt; const v = jg.p.veh; if (sinPermiso > 0 || jg.estrellas || !v) return;
     const falta = jg.p.mode === 'car' ? (v.type === 'patin' ? null : esMoto(v.type) ? 'moto' : 'coche') : jg.p.mode === 'boat' ? 'barco' : jg.p.mode === 'plane' ? 'avion' : null;
     if (!falta || jg.eco.carnet(falta) || v.viaje || Math.abs(jg.p.v) < 3) return;
-    sinPermiso = 5; if (pers.coches.some(c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z) < 18)) { sinPermiso = 180; delito(1, { visto: true, clave: 'sinpermiso' }); jg.toast('Conducías sin carnet'); }
+    sinPermiso = 5; if (pers.coches.some(c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z) < 18)) { sinPermiso = 180; delito(1, { visto: true, clave: 'sinpermiso' }); habla('¿Y su permiso? No puede conducir.'); }
   }
   function pasoEncargo() {
     if (jg.curro?.tipo !== 'encargo' || Math.hypot(jg.curro.x - jg.p.x, jg.curro.z - jg.p.z) > 8) return;

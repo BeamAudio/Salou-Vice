@@ -29,6 +29,8 @@ const DICE = {
   empuja: ['¡Oye, perdona!', '¡Vigila por dónde vas, tío!', '¡Me has empujado!', '¡Tranquilo, eh!', '¡Ep, ves amb compte!'],
   recuerda: ['Otra vez ese… vámonos.', 'Es él. Cruza, cruza.', 'Ese es el de antes.'],
   aturdido: ['¡Ay… qué golpe!', '¿Pero qué me ha pasado?', '¡Uf, casi no lo cuento!'],
+  defiende: ['¿Pero tú qué haces? ¡Este coche es mío!', '¡Ni lo sueñes, chaval!', '¿Quieres el coche? Ven a por él.', '¡Quita las manos de la puerta!', '¡Hoy no es tu día, ladrón!'],
+  arranca: ['¡Ni de broma!', '¡Aparta, que te llevo por delante!', '¡Policía, me roban!'],
   pega: ['¡Toma!', '¡Te vas a enterar!', '¡A mí no me toques!', '¿Quieres más?'],
   fama_huye: ['Es el del diario… vámonos, vámonos.', 'Ay, que es el que salía en las noticias.', 'No mires, es ese.'],
   fama_denuncia: ['¿Policía? El que sale en el diario está aquí mismo.', '112, he visto al que buscan.'],
@@ -189,6 +191,10 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
         habla(c, 'empuja');
       }
     },
+    // le quieren quitar el coche: ¿que hace? Depende de como es, de lo que le acabas de hacer y de si tiene salida
+    anteRobo(look, { salida = false, arma = false } = {}) { const t = caracter(look), v = t.valor - (arma ? .45 : 0) + (rnd() - .5) * .24; return v > .56 ? 'pelea' : salida && v > .2 ? 'arranca' : v > .4 ? 'forcejea' : 'cede'; },
+    defiende(c) { const q = c.mente ||= creaEstado(c.look); q.enfado = 1; q.miedo = Math.min(q.miedo, .2); q.confronta = { x: c.x, z: c.z, t: 30 }; q.pelea = 30; q.aturdido = 0; habla(c, 'defiende', true); },
+    grita(c, que) { habla(c, que, true); },
     // le han dado y sigue en pie: cada cual responde segun es
     encaja(c, V) {
       const q = c.mente ||= creaEstado(c.look); q.miedo = Math.min(1, q.miedo + .1 + V * .05 * (1.3 - q.t.valor)); q.enfado = Math.min(1, q.enfado + .35 + V * .05); q.recuerda = Math.min(1, q.recuerda + .5);
@@ -197,7 +203,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
     // tras levantarse de una caida ragdoll: queda aturdido, cojea y recuerda al culpable
     trasCaida(c, fueJugador = false) {
       const q = c.mente ||= creaEstado(c.look);
-      q.aturdido = 2.1 + rnd() * 1.4;
+      q.aturdido = c.dueno && q.t.valor > .4 ? .5 + rnd() * .5 : 2.1 + rnd() * 1.4;
       c.quieto = Math.max(c.quieto || 0, q.aturdido);
       if (fueJugador) {
         q.recuerda = Math.min(1, q.recuerda + .65);
@@ -205,8 +211,8 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
         q.enfado = Math.min(1, q.enfado + .75);
       }
       habla(c, 'aturdido');
-      if (q.t.valor < .55 && fueJugador) q.llamara = 5 + rnd() * 5;
-      else if (fueJugador && (c.dueno || q.t.valor > .68)) { q.confronta = { x: c.x, z: c.z, t: c.dueno ? 16 : 9 }; if (c.dueno) habla(c, 'micoche'); } // le planta cara
+      if (q.t.valor < (c.dueno ? .4 : .55) && fueJugador) q.llamara = 5 + rnd() * 5;
+      else if (fueJugador && (c.dueno || q.t.valor > .68)) { q.confronta = { x: c.x, z: c.z, t: c.dueno ? 22 : 9 }; if (c.dueno) { habla(c, 'micoche'); if (q.enfado > q.miedo - .2) q.pelea = 16; } } // le planta cara
     },
     paso(dt) {
       turno = (turno + 1) % TURNOS; callados -= dt;
@@ -230,7 +236,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
           if (c.sujeta) { /* lo lleva el forcejeo */ }
           else if (q.confronta && !(q.aturdido > 0)) {
             const A = sim.agarre, [mx, mz] = A ? A.meta() : [p.x, p.z]; q.confronta.x = mx; q.confronta.z = mz;
-            if (Math.hypot(mx - c.x, mz - c.z) > (c.dueno ? 26 : 15) || (q.confronta.t -= dt) < 0) q.confronta = null;
+            if (Math.hypot(mx - c.x, mz - c.z) > (c.dueno ? 26 : 15) || (q.confronta.t -= dt) < 0 || c.dueno && p.down) { q.confronta = null; q.vuelve = !!c.dueno && sim.loose?.includes(c.dueno); }
             else if (q.pelea > 0 && p.mode === 'foot' && !p.sujeto && !p.down) { // a puñetazos: se acerca, guarda la distancia y busca el hueco
               q.pelea -= dt; const d = Math.hypot(p.x - c.x, p.z - c.z); mirando(c, p.x, p.z); q.pausa = (q.pausa ?? .4) - dt; if (d > .95) acerca(c, q.confronta, .85, 2.7, dt); else if (d < .6) { c.x -= Math.sin(c.miraA) * dt * 1.2; c.z -= Math.cos(c.miraA) * dt * 1.2; c.quieto = .3; } else { c.quieto = .3; c.av = 0; }
               if (d < 1.15 && q.pausa < 0 && sim.pega?.(c, p, { h: c.miraA, alDar: (V, ux, uz) => sim.meDan?.(c, V, ux, uz) })) { q.pausa = .55 + rnd() * 1.1 * (1.4 - q.t.valor); habla(c, 'pega'); }
@@ -238,6 +244,8 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
             }
             else if (A && p.mode === 'foot' && !p.sujeto && (c.ansia = (c.ansia ?? .25) - dt) < 0 && (c.ansia = .7) && rnd() < (c.dueno ? .6 : .4) && sim.forcejeo?.lanza(c, 'vecino')) habla(c, 'agarra'); // se te tira encima
             else if (acerca(c, q.confronta, .7, c.dueno ? 3.6 : 2.6, dt) && A?.intenta(c, 'vecino')) habla(c, 'agarra');
+          } else if (q.vuelve && c.dueno && !(q.aturdido > 0)) { // ha salvado el coche: vuelve a su puerta y se va
+            const v = c.dueno; if (!sim.loose?.includes(v)) q.vuelve = false; else if (acerca(c, { x: v.x + Math.cos(v.h) * 1.3, z: v.z - Math.sin(v.h) * 1.3 }, .5, 2.2, dt)) { q.vuelve = false; sim.recupera(c); }
           } else if (q.ayuda) {
             if (acerca(c, q.ayuda, 1.15, 2.6, dt) && !q.ayuda.dicho) {
               q.ayuda.dicho = true; habla(c, 'ayuda'); c.llama = 5;

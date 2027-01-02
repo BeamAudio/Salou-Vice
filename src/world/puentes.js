@@ -163,18 +163,19 @@ export function creaPuentes(lista, M, trazado = []) {
     return h[a] + (h[b] - h[a]) * (u - i);
   };
   // altura de la calzada levantada en (x, z) o null. (dx, dz): direccion de quien pregunta; si se da, tiene que ir a lo largo
-  const enPunto = (x, z, dx, dz) => {
+  // ya: altura de quien pregunta; donde se cruzan dos tableros, cada cual pisa el suyo y no el de debajo
+  const enPunto = (x, z, dx, dz, ya) => {
     const l = rejilla.get(clave(Math.floor(x / 32), Math.floor(z / 32)));
     if (!l) return null;
     let y = null, cerca = 1e9;
     for (const s of l) {
       const ux = s.bx - s.ax, uz = s.bz - s.az, l2 = ux * ux + uz * uz || 1e-6;
       const t = ((x - s.ax) * ux + (z - s.az) * uz) / l2;
-      if (t < -0.05 || t > 1.05) continue;
+      const k0 = Math.min(1, Math.max(0, t)); if (Math.abs(t - k0) * Math.sqrt(l2) > Math.max(.05 * Math.sqrt(l2), 2.5)) continue; // en la parte de fuera de una curva no queda cuña sin suelo
       const k = Math.min(1, Math.max(0, t)), d = Math.hypot(x - s.ax - ux * k, z - s.az - uz * k);
-      if (d > s.ancho || d >= cerca) continue; // con dos calzadas vecinas manda la mas proxima
+      if (d > s.ancho || d >= cerca && !(ya != null && y !== null && s.ha + (s.hb - s.ha) * k > y + 1.2)) continue; // con dos calzadas vecinas manda la mas proxima
       if (dx != null && Math.abs(ux * dx + uz * dz) < 0.85 * Math.sqrt(l2) * Math.hypot(dx, dz)) continue;
-      cerca = d; y = s.ha + (s.hb - s.ha) * k;
+      const yk = s.ha + (s.hb - s.ha) * k; if (ya != null) { if (yk > ya + 1.6 || y !== null && yk < y - 1.2) continue; } cerca = d; y = yk;
     }
     return y !== null && y > H(x, z) + 0.02 ? y : null;
   };

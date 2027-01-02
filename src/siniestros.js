@@ -29,7 +29,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
   const servicios = creaServicios({ scene, M, W, sim, gps, dano });
   sim.servicios = servicios;
   const compartido = creaCompartido({ scene, sim, p, destroz, dano });
-  let vAntes = 0, vehAntes = null, revisa = 0, calma = 0;
+  let vAntes = 0, vehAntes = null, revisa = 0, calma = 0; const hist = [];
 
   return {
     destroz, dano, servicios, vida, compartido,
@@ -48,8 +48,11 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
       calma -= dt;
       // un frenazo en seco sin pisar el freno es un choque
       if (p.mode === 'car' && p.veh === vehAntes && !p.veh.viaje && calma <= 0) {
-        const perdida = Math.abs(vAntes) - Math.abs(p.v);
-        if (perdida > 3.5) {
+        const t2 = p.veh.type, dos = t2 === 'moto' || t2 === 'vespa' || t2 === 'patin' || t2 === 'bici';
+        // en dos ruedas el golpe puede repartirse en varios pasos: cuenta lo perdido en la ultima decima sin estar frenando
+        if (dos) { hist.push([t, Math.abs(p.v), vAntes]); while (hist.length && t - hist[0][0] > .13) hist.shift(); } else hist.length = 0;
+        const perdida = dos && hist.length ? Math.max(...hist.map(h => h[1])) - Math.abs(p.v) : Math.abs(vAntes) - Math.abs(p.v); if (dos && perdida > 3.5) vAntes = Math.sign(vAntes || 1) * (perdida + Math.abs(p.v));
+        if (perdida > 3.5) { hist.length = 0;
           calma = .6; const f = Math.min(1, (perdida - 3) / 14), s = vAntes >= 0 ? 1 : -1, dx = Math.sin(p.h) * s, dz = Math.cos(p.h) * s;
           dano.golpe(p.veh, f, dx, dz); if (f > .15) destroz.choque(p, f);
           const otro = sim.traffic.find(c => Math.hypot(c.x - p.x - dx * 3, c.z - p.z - dz * 3) < 3.5);
@@ -60,9 +63,8 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
             dado = dado || [...sim.loose, ...(sim.patrullas?.() || [])].find(v => v !== p.veh && v.mesh && Math.hypot(v.x - ax, v.z - az) < 3);
             if (dado) dano.golpe(dado, f, -dx, -dz);
           }
-          const dos = p.veh.type === 'moto' || p.veh.type === 'vespa' || p.veh.type === 'patin';
-          if (dos && f > .3) { // en dos ruedas se sale volando
-            const v = p.veh; sim.exit(true); p.v = p.vx = p.vz = 0; p.derribado = 1.4; p.golpe = { x: dx * Math.abs(vAntes) * .75, z: dz * Math.abs(vAntes) * .75, salto: 1 }; v.tumbada = true; v.mesh.rotation.z = 1.35; v.mesh.position.y += .25; toast('Te has caído'); herir(p.x, p.z, 0, Math.round(10 + f * 35));
+          if (dos && perdida > 4.2) { // en dos ruedas se sale volando
+            const v = p.veh; sim.exit(true); p.v = p.vx = p.vz = 0; p.derribado = 1.4; const V = Math.abs(vAntes); p.derribado = 1.9; p.golpe = { x: dx * V * .85, z: dz * V * .85, up: Math.min(5.5, 1.6 + V * .22), salto: 1 }; sim.lanzaMoto(v, { x: dx * V * .45, y: Math.min(5, 1.2 + V * .2), z: dz * V * .45 }, azar.flujo('efectos')() - .5); calma = 1.2; herir(p.x, p.z, 0, Math.round(10 + f * 35));
           } else if (f > .9 && p.veh.type !== 'bus') { // choque brutal: sales despedido y el coche se queda donde esta
             sim.exit(true); p.derribado = 1.6; p.golpe = { x: dx * Math.abs(vAntes) * .55, z: dz * Math.abs(vAntes) * .55, salto: 1 }; toast('Has salido despedido'); herir(p.x, p.z, 0, Math.round(f * 45));
           } else if (f > .55) herir(p.x, p.z, 0, Math.round(f * 40));

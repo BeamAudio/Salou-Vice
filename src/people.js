@@ -1,5 +1,5 @@
 import { persona } from './caracter.js';
-import { posturas } from './fisica/posturas.js';
+import { encarnado } from './fisica/ligero.js';
 import { PARTES } from './fisica/muneco.js';
 import { rota, mulq, conj, suma, resta } from './fisica/mat.js';
 // Personas realistas (Microsoft Rocketbox, licencia MIT) con esqueleto en GPU: una textura de huesos para todas
@@ -15,7 +15,7 @@ const SWIM = ['#d8364a', '#1f6fc2', '#f0b429', '#1c8f6a', '#1d2330', '#e8e6df', 
 const CAPS = ['#16181d', '#b3202c', '#e9e6de', '#1f3d75', '#6a5138', '#2f5a3c'];
 const BAGS = ['#17181b', '#5f4126', '#26354f', '#7d1f26', '#c9c2b0'];
 // avance por zancada -> radianes de fase por metro
-// (unos 1,25 m por ciclo andando y 2,71 corriendo: lo que avanzan las posturas calculadas de src/fisica/posturas.js)
+// (unos 1,25 m por ciclo andando y 2,71 corriendo)
 export const stride = v => 5.08 + (2.32 - 5.08) * Math.max(0, Math.min(1, (v - 2.2) / 1.6));
 function unpack(txt) {
   const raw = gunzipSync(bytes(txt)), n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
@@ -90,7 +90,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       dep.customProgramCacheKey = () => 'gente-sombra';
       const mk = (q, sh) => { const m = new THREE.InstancedMesh(q, mat, max); m.setColorAt(0, _c.set('#fff')); m.customDepthMaterial = dep; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = true; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); return m; };
       const mesh = mk(g, !(typeof window !== 'undefined' && window.SV_Q === 0)), lo = mk(g2, false);
-      const K = { ...p, mesh, row, lo, row2 }; this.posturasDe(K); K.sit = this.sitPose(K); K.poses = { moto: this.ridePose(K, 'moto'), vespa: this.ridePose(K, 'vespa'), silla: this.ridePose(K, 'silla'), patin: this.ridePose(K, 'patin'), bici: this.ridePose(K, 'bici') }; for (let i = 0; i < 8; i++) K.poses['bici' + i] = this.ridePose(K, 'bici', i / 8); return K;
+      const K = { ...p, mesh, row, lo, row2 }; return K;
     });
     this.street = this.kinds.filter(k => !k.use); this.beach = this.kinds.filter(k => k.use);
     // accesorios: gorra con marca inventada y riñonera
@@ -138,18 +138,6 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     for (const K of this.kinds) K.mesh.castShadow = q > 0;
   }
   mueve(scene) { for (const m of this.todos) scene.add(m); } // las mismas personas, en otra escena (un interior)
-  // gira en el espacio del cuerpo una rama del esqueleto alrededor de su articulacion
-  turn(K, A, o, bones, jb, rot) {
-    const j = K.joints[jb], q = o + jb * 12, x = A[q] * j[0] + A[q + 1] * j[1] + A[q + 2] * j[2] + A[q + 3], y = A[q + 4] * j[0] + A[q + 5] * j[1] + A[q + 6] * j[2] + A[q + 7], z = A[q + 8] * j[0] + A[q + 9] * j[1] + A[q + 10] * j[2] + A[q + 11];
-    const R = new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationFromEuler(rot)).multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z)).elements;
-    for (const b of bones) { const s = o + b * 12, M = A.slice(s, s + 12); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) A[s + r * 4 + c] = R[r] * M[c] + R[4 + r] * M[4 + c] + R[8 + r] * M[8 + c] + (c === 3 ? R[12 + r] : 0); }
-  }
-  // las posturas de quieto, andar y correr, calculadas por reglas (src/fisica/posturas.js) y llevadas a este esqueleto
-  posturasDe(K) {
-    const P = posturas(), L = this.B * 12, E = [['idle', P.quieto], ['walk', P.anda], ['run', P.corre]], total = E.reduce((s, [, c]) => s + c.posturas.length, 0);
-    K.anim = new Float32Array(total * L); K.clips = {}; let f = 0;
-    for (const [n, c] of E) { K.clips[n] = { f, N: c.posturas.length, dur: 4 }; for (const q of c.posturas) this.viste(K, n_ => q[n_], K.anim, f++ * L, 0, 0, 0); }
-  }
   // coloca los huesos de K segun las partes de un cuerpo, respecto a (cx, cy, cz)
   viste(K, parte, D, o, cx, cy, cz) {
     for (const [nombre, b] of Object.entries(this.bi)) {
@@ -160,34 +148,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
       const e = _m.elements; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) D[o + b * 12 + r * 4 + k] = e[k * 4 + r];
     }
   }
-  sitPose(K) {
-    const A = K.anim.slice(K.clips.idle.f * this.B * 12, (K.clips.idle.f + 1) * this.B * 12), i = this.bi, E = (x, y = 0, z = 0) => new THREE.Euler(x, y, z);
-    const arm = s => [i[s + '_UpperArm'], i[s + '_Forearm'], i[s + '_Hand']], leg = s => [i[s + '_Thigh'], i[s + '_Calf'], i[s + '_Foot'], i[s + '_Toe0']];
-    const all = [...Array(this.B).keys()], L = [...leg('L'), ...leg('R')], up = all.filter(b => !L.includes(b) && b !== i.Pelvis && b !== i.Bip01);
-    this.turn(K, A, 0, up, i.Spine, E(-.42));
-    for (const [s, d] of [['L', 1], ['R', -1]]) { this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(-1.78, d * .16)); this.turn(K, A, 0, leg(s).slice(1), i[s + '_Calf'], E(d > 0 ? .95 : .45)); this.turn(K, A, 0, arm(s), i[s + '_UpperArm'], E(.62, 0, d * .22)); }
-    this.turn(K, A, 0, [i.Head], i.Head, E(.3));
-    const j = K.joints[i.Pelvis], q = i.Pelvis * 12, y = A[q + 4] * j[0] + A[q + 5] * j[1] + A[q + 6] * j[2] + A[q + 7]; for (let b = 0; b < this.B; b++) A[b * 12 + 7] -= y - .13;
-    return A;
-  }
-  // postura al manillar: sentado echado hacia delante (moto), erguido (vespa) o de pie (patinete)
-  ridePose(K, tipo, vuelta = 0) {
-    const f = K.clips.idle.f * this.B * 12, A = K.anim.slice(f, f + this.B * 12), i = this.bi, E = (x, y = 0, z = 0) => new THREE.Euler(x, y, z);
-    const arm = s => [i[s + '_UpperArm'], i[s + '_Forearm'], i[s + '_Hand']], leg = s => [i[s + '_Thigh'], i[s + '_Calf'], i[s + '_Foot'], i[s + '_Toe0']];
-    const all = [...Array(this.B).keys()], L = [...leg('L'), ...leg('R')], up = all.filter(b => !L.includes(b) && b !== i.Pelvis && b !== i.Bip01);
-    const P = { silla: { tronco: -.06, muslo: -1.5, ab: .12, rodilla: 1.45, pie: 0, brazo: -.55, codo: -.7, y: .56, z: -.12 }, moto: { tronco: .38, muslo: -1.34, ab: .24, rodilla: 1.55, pie: -.2, brazo: -1.12, codo: -.25, y: .98, z: -.26 }, vespa: { tronco: .08, muslo: -1.5, ab: .1, rodilla: 1.32, pie: .1, brazo: -.82, codo: -.45, y: .9, z: -.34 }, patin: { tronco: .08, muslo: 0, ab: .03, rodilla: 0, pie: 0, brazo: -.78, codo: -.4, y: 0, z: -.07 }, bici: { tronco: .42, muslo: -.85, ab: .05, rodilla: 1.05, pie: .1, brazo: -1.02, codo: -.3, y: 1.0, z: -.27 } }[tipo];
-    this.turn(K, A, 0, up, i.Spine, E(P.tronco));
-    for (const [s, d] of [['L', 1], ['R', -1]]) {
-      const pedal = tipo === 'bici' ? Math.cos(vuelta * TAU + (d > 0 ? 0 : Math.PI)) : 0; // una pierna arriba y la otra abajo
-      if (P.muslo) { this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(P.muslo - .48 * pedal, d * P.ab)); this.turn(K, A, 0, leg(s).slice(1), i[s + '_Calf'], E(P.rodilla + .68 * pedal)); this.turn(K, A, 0, leg(s).slice(2), i[s + '_Foot'], E(P.pie)); } else this.turn(K, A, 0, leg(s), i[s + '_Thigh'], E(d > 0 ? -.14 : .1));
-      this.turn(K, A, 0, arm(s), i[s + '_UpperArm'], E(P.brazo, 0, -d * .05)); this.turn(K, A, 0, arm(s).slice(1), i[s + '_Forearm'], E(P.codo));
-    }
-    this.turn(K, A, 0, [i.Head], i.Head, E(-P.tronco * .7));
-    const j = K.joints[i.Pelvis], q = i.Pelvis * 12, y = A[q + 4] * j[0] + A[q + 5] * j[1] + A[q + 6] * j[2] + A[q + 7];
-    const dy = tipo === 'patin' ? .18 : P.y - y; for (let b = 0; b < this.B; b++) { A[b * 12 + 7] += dy; A[b * 12 + 11] += P.z; }
-    return A;
-  }
-  begin(ex = 0, ez = 0) { this.ex = ex; this.ez = ez; this.n = 0; for (const k of this.kinds) k.mesh.count = k.lo.count = 0; for (const k in this.acc) this.acc[k].count = 0; }
+  begin(ex = 0, ez = 0) { const ya = performance.now(); this.dt = Math.max(0, Math.min(.1, (ya - (this.ya || ya)) / 1000)); this.ya = ya; this.ex = ex; this.ez = ez; this.n = 0; for (const k of this.kinds) k.mesh.count = k.lo.count = 0; for (const k in this.acc) this.acc[k].count = 0; }
   traits(look, beach, estilo = null) {
     if (estilo) {
       const base = this.traits(estilo.uniforme ? UNIFORME * estilo.uniforme + look : (estilo.look ?? look), beach);
@@ -213,82 +174,27 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     T = { K, tint: K.use ? pick(SWIM, r(2)) : P.ropa, h: P.talla, cap: K.cap && P.gorra ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && P.bolso ? pick(BAGS, r(8)) : null, pelo: P.peinado && look !== this.mio && !(K.cap && P.gorra) ? 'pelo_' + P.peinado : null, colorPelo: P.pelo, t: r(9) * 40 };
     this.looks.set(id, T); return T;
   }
-  mix(out, o, A, f, w, first) { // suma ponderada de dos fotogramas contiguos
-    const L = this.B * 12, i = Math.floor(f.x), a = (f.f + i % f.N) * L, b = (f.f + (i + 1) % f.N) * L, k = f.x - i, u = (1 - k) * w, v = k * w;
-    if (first) for (let q = 0; q < L; q++) out[o + q] = A[a + q] * u + A[b + q] * v; else for (let q = 0; q < L; q++) out[o + q] += A[a + q] * u + A[b + q] * v;
-  }
   place(k, b, T, inst, x, y, z, color) {
     const m = this.acc[k], D = this.data, s = this.cur + b * 12, j = T.K.joints[b];
     this.m2.set(D[s], D[s + 1], D[s + 2], D[s + 3], D[s + 4], D[s + 5], D[s + 6], D[s + 7], D[s + 8], D[s + 9], D[s + 10], D[s + 11], 0, 0, 0, 1);
     this.m3.multiplyMatrices(inst, this.m2).multiply(this.m2.makeTranslation((b === this.bi.R_Hand || b === this.bi.L_Hand ? j[0] : 0) + x, j[1] + y, j[2] + z)); m.setMatrixAt(m.count, this.m3); m.setColorAt(m.count++, _c.set(color));
   }
-  // v en m/s; aim: apunta con el brazo derecho
-  add(x, y, z, h, phase, v, look, fallen = 0, sit = 0, beach = 0, aim = 0, roll = 0, baila = null, movil = false, arma = '', nada = false, estilo = null) {
-    if (this.n >= this.max) return; const T = this.traits(look, beach ? 1 : 0, estilo), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, t = performance.now() / 1000 + T.t;
-    const monta = typeof sit === 'string';
-    if (sit && !fallen) D.set(monta ? K.poses[sit] : K.sit, o);
-    else {
-      const w = fallen ? 0 : Math.min(1, v / .7), r = Math.max(0, Math.min(1, (v - 2.3) / 1.5)), C = K.clips, ph = ((phase / TAU) % 1 + 1) % 1, f = (c, u) => ({ f: c.f, N: c.N, x: u * c.N });
-      let first = true; if (w < 1) { const p = (t / C.idle.dur) % 2, e = C.idle; this.mix(D, o, K.anim, { f: e.f, N: e.N, x: (p < 1 ? p : 2 - p) * (e.N - 1.001) }, 1 - w, first); first = false; }
-      if (w > 0 && r < 1) { this.mix(D, o, K.anim, f(C.walk, ph), w * (1 - r), first); first = false; }
-      if (w > 0 && r > 0) this.mix(D, o, K.anim, f(C.run, ph), w * r, first);
-    }
-    const i = this.bi; if (aim && !fallen) this.turn(K, D, o, [i.R_UpperArm, i.R_Forearm, i.R_Hand], i.R_UpperArm, new THREE.Euler(-1.35, .1, 0));
-    if (aim && !fallen && (arma === 'pistola' || arma === 'escopeta')) { // la otra mano acompaña: dos manos al arma
-      const s = Math.sign(K.joints[i.R_Hand][0]) || 1;
-      this.turn(K, D, o, [i.L_UpperArm, i.L_Forearm, i.L_Hand], i.L_UpperArm, new THREE.Euler(-1.2, s * (arma === 'escopeta' ? .45 : .55), 0));
-      this.turn(K, D, o, [i.L_Forearm, i.L_Hand], i.L_Forearm, new THREE.Euler(arma === 'escopeta' ? -.15 : -.3, s * .25, 0));
-    }
-    if (this.manos && !fallen) for (const [l, d] of [['L', 1], ['R', -1]]) { this.turn(K, D, o, [i[l + '_UpperArm'], i[l + '_Forearm'], i[l + '_Hand']], i[l + '_UpperArm'], new THREE.Euler(-2.7, 0, d * .35)); } // manos arriba
-    if (movil && !fallen) { // codo doblado y mano a la oreja
-      const E = (x, y, z) => new THREE.Euler(x, y, z);
-      this.turn(K, D, o, [i.R_UpperArm, i.R_Forearm, i.R_Hand], i.R_UpperArm, E(-.5, 0, -.35));
-      this.turn(K, D, o, [i.R_Forearm, i.R_Hand], i.R_Forearm, E(-2.15, 0, .35));
-    }
-    if (baila !== null) { // brazos al ritmo (baila = pulsos de la musica)
-      const a = Math.sin(baila * Math.PI), b = Math.sin(baila * Math.PI + 2.1), E = (x, y, z) => new THREE.Euler(x, y, z);
-      for (const [l, q, d] of [['L', a, 1], ['R', b, -1]]) { this.turn(K, D, o, [i[l + '_UpperArm'], i[l + '_Forearm'], i[l + '_Hand']], i[l + '_UpperArm'], E(-.75 - q * .65, 0, d * (.25 + q * .15))); this.turn(K, D, o, [i[l + '_Forearm'], i[l + '_Hand']], i[l + '_Forearm'], E(-1.05 - q * .45, 0, 0)); }
-      y += Math.abs(a) * .05; h += Math.sin(baila * Math.PI * .5) * .3;
-    }
-    if (nada) { // crol: los brazos giran enteros alternos y las piernas baten; parado, manos que reman
-      const E = (x, y = 0, z = 0) => new THREE.Euler(x, y, z), avanza = v > .4, c = avanza ? phase * .9 : t * 2.4;
-      for (const [l, d] of [['L', 1], ['R', -1]]) {
-        const giro = avanza ? -((c + (d > 0 ? 0 : Math.PI)) % TAU) : -.9 + Math.sin(c + (d > 0 ? 0 : Math.PI)) * .35;
-        this.turn(K, D, o, [i[l + '_UpperArm'], i[l + '_Forearm'], i[l + '_Hand']], i[l + '_UpperArm'], E(giro, 0, -d * (avanza ? .15 : .7)));
-        this.turn(K, D, o, [i[l + '_Thigh'], i[l + '_Calf'], i[l + '_Foot'], i[l + '_Toe0']], i[l + '_Thigh'], E(Math.sin(c * (avanza ? 3 : 1.6) + (d > 0 ? 0 : Math.PI)) * .35));
-      }
-      this.turn(K, D, o, [i.Head], i.Head, E(avanza ? -.85 : 0));
-    }
-    const s = monta ? .98 : T.h, M = this.m1.makeRotationY(h); if (roll) M.multiply(this.m2.makeRotationZ(roll)); M.scale(this.v.set(s, s, s)); M.setPosition(x, y + (fallen ? .14 : 0), z);
-    if (fallen) { this.m2.makeRotationX(-Math.PI / 2 * fallen); M.multiply(this.m2); }
-    if (nada) { // tumbado boca abajo girando por el pecho (parado, casi vertical), a ras de agua
-      M.multiply(this.m2.makeTranslation(0, 1.15, 0)).multiply(this.m2.makeRotationX(v > .4 ? 1.22 : .22)).multiply(this.m2.makeTranslation(0, -1.15, 0));
-      M.elements[13] += (v > .4 ? 0 : -.22) + Math.sin(t * 2.4) * .03;
-    }
-    const far = Math.abs(x - this.ex) + Math.abs(z - this.ez) > this.loDist, m = far ? K.lo : K.mesh, c = m.count++; m.setMatrixAt(c, M); m.setColorAt(c, _c.set(T.tint)); (far ? K.row2 : K.row).array[c] = row;
-    const casco = sit === 'moto' || sit === 'vespa';
-    if (casco) this.place('helmet', i.Head, T, M, 0, .075, .012, CAPS[look % CAPS.length]);
-    else if (T.cap) { this.place('cap', i.Head, T, M, 0, .115, .018, T.cap); if (T.logo) this.place('logo', i.Head, T, M, 0, .115, .018, '#ffffff'); }
-    else if (T.pelo && this.acc[T.pelo]) this.place(T.pelo, i.Head, T, M, 0, .06, 0, T.colorPelo);
-    if (T.barba && this.acc[T.barba] && !fallen) this.place(T.barba, i.Head, T, M, 0, .04, 0, T.colorPelo);
-    if (T.poli && !fallen) this.place(T.poli, i.Spine2 ?? i.Spine1 ?? i.Spine, T, M, 0, 0, 0, '#ffffff');
-    if ((arma === 'pistola' || arma === 'escopeta') && !fallen) this.place(arma, i.R_Hand, T, M, 0, -.075, .015, '#ffffff');
-    if (arma === 'cigarro' && !fallen) this.place('cigarro', i.R_Hand, T, M, 0, -.09, .02, '#ffffff');
-    if (movil && !fallen && arma !== 'cigarro') this.place('movil', i.Head, T, M, -.095, .045, .02, '#ffffff');
-    if (T.bag && !sit) this.place('bag', i.Pelvis, T, M, 0, .06, 0, T.bag);
-  }
   // dibuja un muneco fisico: cada hueso sigue a la parte del cuerpo que le toca, sin animacion
   muneco(m, look, beach = 0, estilo = null, props = null) {
-    if (this.n >= this.max) return;
-    const T = this.traits(look, beach ? 1 : 0, estilo), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, c = m.posicion();
+    if (this.n >= this.max || !m?.cuerpos.pelvis) return;
+    // quien no tiene cuerpo rigido (lejos, sentado, en moto, bailando) lo lleva ligero: la guia manda y la inercia responde
+    const off = m.corre, lejos_ = m.cuerpos.pelvis.p ? Math.abs(m.cuerpos.pelvis.p.x - this.ex) + Math.abs(m.cuerpos.pelvis.p.z - this.ez) : 0;
+    if (m.cuerpos.pelvis.p && !m.ligero) m = encarnado(m, this.dt, { cada: lejos_ < 26 ? 1 : lejos_ < 55 ? 2 : lejos_ < 95 ? 3 : 5, turno: look });
+    const T = this.traits(look, beach ? 1 : 0, estilo), K = T.K, row = this.n++, o = this.cur = row * this.B * 12, D = this.data, c0 = m.posicion(), c = off ? { x: c0.x + off.x, y: c0.y + (off.y || 0), z: c0.z + off.z } : c0;
     // el cuerpo fisico no tiene pies: se toma el tobillo de quien lo guia, pero colgado de la pierna de verdad (si no, al
     // tropezar o caer los pies se quedaban clavados en el suelo)
     const pie = {}; if (m.guia) for (const s of ['I', 'D']) { const g = m.guia.cuerpos['pierna' + s], f = m.guia.cuerpos['pie' + s], b = m.cuerpos['pierna' + s]; if (!g || !f || !b) continue; const q = mulq(b.rotation(), conj(g.q)); pie['pie' + s] = { p: suma(b.translation(), rota(q, resta(f.p, g.p))), q: mulq(q, f.q) }; }
-    this.viste(K, n => pie[n] || m.cuerpos[n], D, o, c.x, c.y, c.z);
-    const mesh = K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m.makeTranslation(c.x, c.y, c.z)); mesh.setColorAt(i, _c.set(T.tint)); K.row.array[i] = row;
+    this.viste(K, n => pie[n] || m.cuerpos[n], D, o, c0.x, c0.y, c0.z);
+    const far = Math.abs(c.x - this.ex) + Math.abs(c.z - this.ez) > this.loDist, mesh = far ? K.lo : K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m.makeTranslation(c.x, c.y, c.z)); mesh.setColorAt(i, _c.set(T.tint)); (far ? K.row2 : K.row).array[i] = row;
     const bi = this.bi; _m.makeTranslation(c.x, c.y, c.z);
     if (props?.sinCabeza) { const a = o + bi.Head * 12, q = (m.cuerpos.pecho.p || m.cuerpos.pecho.translation()); D.fill(0, a, a + 12); D[a + 3] = q.x - c.x; D[a + 7] = q.y - c.y + .12; D[a + 11] = q.z - c.z; return; } // visto desde dentro: sin cabeza, que taparia la camara
-    if (T.cap) { this.place('cap', bi.Head, T, _m, 0, .115, .018, T.cap); if (T.logo) this.place('logo', bi.Head, T, _m, 0, .115, .018, '#ffffff'); }
+    if (props?.casco) this.place('helmet', bi.Head, T, _m, 0, .075, .012, CAPS[look % CAPS.length]);
+    else if (T.cap) { this.place('cap', bi.Head, T, _m, 0, .115, .018, T.cap); if (T.logo) this.place('logo', bi.Head, T, _m, 0, .115, .018, '#ffffff'); }
     else if (T.pelo && this.acc[T.pelo]) this.place(T.pelo, bi.Head, T, _m, 0, .06, 0, T.colorPelo);
     if (T.barba && this.acc[T.barba]) this.place(T.barba, bi.Head, T, _m, 0, .04, 0, T.colorPelo);
     if (T.poli) this.place(T.poli, bi.Spine2 ?? bi.Spine1 ?? bi.Spine, T, _m, 0, 0, 0, '#ffffff');

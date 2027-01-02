@@ -373,6 +373,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     apunta(h, { alza = 0, t = .12, largo = false } = {}) { if (!sigue || golpeo) return; if (!mira) mira = {}; mira.h = h; mira.alza = alza; mira.t = Math.max(mira.t || 0, t); mira.largo = largo ? .3 : .5; mira.delante = largo ? .26 : -.02; },
     // el arma empuja hacia atras y hacia arriba: las manos saltan y vuelven solas a la mira
     retroceso(h, J) { if (!sigue) return; for (const [l, k] of [['D', 1], ['I', .6]]) cuerpos['ante' + l].applyImpulseAtPoint({ x: -Math.sin(h) * J * k, y: J * .9 * k, z: -Math.cos(h) * J * k }, punta(l), true); cuerpos.pecho.applyImpulse({ x: -Math.sin(h) * J * 1.6, y: 0, z: -Math.cos(h) * J * 1.6 }, true); orden.pecho = null; },
+    alza(l, p, fuerza = 130) { manos[l] = p && { p, fuerza, rigidez: 520, freno: 22 }; }, // una mano a un sitio: dar el alto, dejar un cono
     agarra(p, fuerza = 200) { manos.I = p && { p: p.I || p, fuerza, rigidez: 700, freno: 26 }; manos.D = p && { p: p.D || p, fuerza, rigidez: 700, freno: 26 }; },
     // al agua: { x, z, h, v, sup(x, z) }; null para salir
     nada(o) { if (!o) { nado = null; manos.I = manos.D = null; brazada = null; return; } if (!nado) { sigue = null; golpeo = mira = null; for (const n in cuerpos) { const b = cuerpos[n]; b.setGravityScale(1, true); b.collider(0).setCollisionGroups(GRUPO_ANDA); } nado = { ph: 0 }; } Object.assign(nado, o); },

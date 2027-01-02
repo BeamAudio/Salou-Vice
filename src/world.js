@@ -177,7 +177,7 @@ export class World {
   // h (rumbo) y ya (altura actual) deciden si se esta sobre un puente o pasando por debajo
   groundY(x, z, h, ya) {
     const M = this.M; let y = M.H(x, z);
-    const t = M.puente?.(x, z, h == null || ya != null ? null : Math.sin(h), h == null || ya != null ? null : Math.cos(h));
+    const t = M.puente?.(x, z, h == null || ya != null ? null : Math.sin(h), h == null || ya != null ? null : Math.cos(h), ya);
     if (t != null && (ya != null ? ya > t - 1.6 : h != null)) y = t;
     const r = M.nearRoad(x, z, 12, e => e.cls !== 10);
     if (r) {
