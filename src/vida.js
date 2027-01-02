@@ -45,7 +45,7 @@ export function creaVida({ scene, M, W, sim, p, sonido }) {
 
   // ---- escenas de calle: cada una coloca a su gente y la dirige mientras estas cerca
   const escenas = [];
-  const persona = (x, z, h, extra) => { const c = { x, z, h, v: 0, phase: rnd() * 9, look: rnd() * 9999 | 0, gone: 0, fijo: true, ...extra }; sim.peds.push(c); return c; };
+  const persona = (x, z, h, extra) => { const c = { x, z, h, v: 0, phase: rnd() * 9, look: rnd() * 9999 | 0, gone: 0, fijo: true, ...extra }; if (!sim.ocupado?.(x, z, 185)) sim.peds.push(c); return c; };
   const libre = (x, z) => M.inBuilding(x, z) < 0 && M.H(x, z) > .2;
   const enAcera = (rad, cls = e => e.cls >= 3 && e.cls !== 10) => { for (let i = 0; i < 6; i++) { const a = rnd() * TAU, d = 25 + rnd() * rad, r = M.nearRoad(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 40, cls); if (!r) continue; const o = r.e.hw + 1.6, x = r.x - r.dz * o, z = r.z + r.dx * o; if (libre(x, z) && M.urban(x, z)) return { x, z, h: Math.atan2(r.dz, -r.dx), dx: r.dx, dz: r.dz }; } return null; };
   const nueva = (tipo, x, z, gente, paso, dibuja) => escenas.push({ tipo, x, z, gente, paso, dibuja, t: 0 });
@@ -55,7 +55,7 @@ export function creaVida({ scene, M, W, sim, p, sonido }) {
     const h = sim.hora ?? 13, dia = h >= 9 && h < 21;
     if (hay('musico') < 1 && h >= 11 && h < 24 && rnd() < .2) { const q = enAcera(90, e => e.cls >= 11); if (q) { const m = persona(q.x, q.z, q.h, { musico: true }); const corro = [0, 1, 2, 3].map(i => { const a = q.h + (i - 1.5) * .5; return persona(q.x + Math.sin(a) * 2.6, q.z + Math.cos(a) * 2.6, a + Math.PI, {}); }); nueva('musico', q.x, q.z, [m, ...corro], (e, dt) => { m.h = q.h + Math.sin(e.t * 2) * .25; if ((e.nota = (e.nota || 0) - dt) < 0) { e.nota = .45; sonido('nota', q.x, q.z, .6); } }); } }
     if (hay('barrendero') < 1 && h >= 7 && h < 15 && rnd() < .3) { const q = enAcera(100); if (q) { const c = persona(q.x, q.z, 0, { chaleco: true }); nueva('barrendero', q.x, q.z, [c], (e, dt) => { const d = Math.sin(e.t * .06) * 18, x = q.x + q.dx * d, z = q.z + q.dz * d; if (libre(x, z)) { const v = Math.hypot(x - c.x, z - c.z) / Math.max(dt, .001); c.h = Math.atan2(x - c.x, z - c.z); c.x = x; c.z = z; c.av = Math.min(1, v); c.phase += v * dt * 2; } }); } }
-    if (sim.peds.filter(c => c.perro).length < (dia ? 3 : 1) && rnd() < .4) { const c = sim.peds.find(c => c.ped && !c.fijo && !c.perro && !c.grupo && Math.hypot(c.x - p.x, c.z - p.z) > 25); if (c) { c.perro = { x: c.x, z: c.z, h: c.h }; c.v = Math.min(c.v, 1.1); } }
+    if (sim.peds.filter(c => c.perro).length < (dia ? 3 : 1) && rnd() < .4) { const c = sim.peds.find(c => c.ped && !c.de && !c.fijo && !c.perro && !c.grupo && Math.hypot(c.x - p.x, c.z - p.z) > 25); if (c) { c.perro = { x: c.x, z: c.z, h: c.h }; c.v = Math.min(c.v, 1.1); } }
     if (hay('terraza') < 3 && (h >= 9 && h < 24) && sim.lugares && rnd() < .5) {
       const q = sim.lugares.comer.find(r => Math.hypot(r.lx - p.x, r.lz - p.z) < 110 && !escenas.some(e => e.id === r.i));
       if (q) { const d = sim.lugares.puerta(q), fuera = d.h + Math.PI, s = Math.sin(fuera), k = Math.cos(fuera), gente = [], n = 2 + (h >= 13 && h < 16 || h >= 20 ? 3 : 0);
@@ -77,6 +77,7 @@ export function creaVida({ scene, M, W, sim, p, sonido }) {
   function coches(dt, sirenas) {
     const aparca = [];
     for (const c of sim.traffic) {
+      if (c.de) continue;
       let orilla = 0;
       for (const s of sirenas) { const dx = s.x - c.x, dz = s.z - c.z, f = dx * Math.sin(c.h) + dz * Math.cos(c.h); if (f < 2 && f > -45 && Math.abs(dx * Math.cos(c.h) - dz * Math.sin(c.h)) < 7) { orilla = 2; c.v = Math.min(c.v, 3); } }
       const calle = c.e.cls >= 5 && c.e.cls <= 7 && c.e.len > 25 && c.s > 8 && c.s < c.e.len - 14;

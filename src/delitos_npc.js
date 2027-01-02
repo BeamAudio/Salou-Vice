@@ -178,7 +178,7 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
   // API explicita conservada para pruebas deterministas (siempre silenciosa en HUD)
   function generaPeaton() {
     const p = sim.p;
-    const cand = sim.peds.filter(c => !c.down && !c.beach && !c.fijo && !c.sit && !c.delito && Math.hypot(c.x - p.x, c.z - p.z) > 16 && Math.hypot(c.x - p.x, c.z - p.z) < 120);
+    const cand = sim.peds.filter(c => !c.de && !c.down && !c.beach && !c.fijo && !c.sit && !c.delito && Math.hypot(c.x - p.x, c.z - p.z) > 16 && Math.hypot(c.x - p.x, c.z - p.z) < 120);
     if (!cand.length) return null;
     const c = cand[Math.floor(rnd() * cand.length)];
     const noche = hora() >= 22 || hora() < 6;
@@ -211,7 +211,7 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
 
   function generaCoche() {
     const p = sim.p;
-    const cand = sim.traffic.filter(v => !v.dead && !v.infractor && v.type !== 'bici' && v.type !== 'patin' && v.v > 4 && Math.hypot(v.x - p.x, v.z - p.z) > 20 && Math.hypot(v.x - p.x, v.z - p.z) < 150);
+    const cand = sim.traffic.filter(v => !v.de && !v.dead && !v.infractor && v.type !== 'bici' && v.type !== 'patin' && v.v > 4 && Math.hypot(v.x - p.x, v.z - p.z) > 20 && Math.hypot(v.x - p.x, v.z - p.z) < 150);
     if (!cand.length) return null;
     const v = cand[Math.floor(rnd() * cand.length)];
     const rojo = rnd() < .4;

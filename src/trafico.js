@@ -107,6 +107,7 @@ export function creaTrafico(M, red) {
     }
     for (const [n, tu] of turnos) { const q = tu.filter(o => !o.dead && ((fin(o) === n && o.e.len - o.s < raya(o, n) + .5) || (o.desde && o.cruzado === n && o.s < raya(o, n) + 3))); q.length ? turnos.set(n, q) : turnos.delete(n); }
     for (const c of L) {
+      if (c.de) { c.id || (c.id = ++serie); c.sim = sim; c.con || (c.con = TIPOS.vecino); continue; } // lo conduce otro jugador
       c.id || (c.id = ++serie); c.sim = sim; c.con || (c.con = c.taxi ? { quien: 'taxi', ...TIPOS.taxi, f: .95 + rnd() * .12 } : conductor(c.type, sim.hora ?? 13, sim._ultAf));
       // averiado por un golpe: parado con las luces puestas hasta que se le pase o lo recoja la grua
       if (c.averiado > 0 || c.dano > .7) { c.averiado -= dt; c.v = 0; c.stuck = 0; continue; }
@@ -159,6 +160,8 @@ export function creaTrafico(M, red) {
       const delante = (x, z, ancho, v, l) => { const dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < mira + 6 && Math.abs(dx * fz - dz * fx) < ancho) obstaculo(f - mio / 2 - l, v); };
       if (c.huyeDe > 0) c.huyeDe -= dt;
       if (!(c.esquiva > 0 || c.huyeDe > 0)) delante(p.x, p.z, p.mode === 'car' ? 1.8 : 2, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.2 : .5);
+      // los demas jugadores tambien estan en la calle: se frena por ellos
+      if (!(c.esquiva > 0 || c.huyeDe > 0)) for (const { q } of sim.ajenos?.values?.() || []) if (!q.dentro && !q.pa && q.m < 2) delante(q.x, q.z, q.m ? 1.8 : 2, q.m ? Math.max(0, q.s * Math.cos(q.h - c.h)) : 0, q.m ? 2.2 : .5);
       // quien lleva rato parado detras de alguien quieto en la calzada toca el claxon y lo rodea, si no viene nadie
       c.esquiva = Math.max(0, (c.esquiva || 0) - dt);
       if (c.pitoCd > 0) c.pitoCd -= dt;

@@ -45,7 +45,7 @@ export function creaHistoria({ cine = () => null, alHablar = null, E, sim, M, p,
     const c = cap(), C = cine(); if (C?.activa) return;
     if (estrellas() > 0) return panel(c.q, 'Con la policía detrás, ni hablar. Despístalos y vuelve.', []);
     if (!npc && !c.vehiculo) return; encara(); alHablar?.();
-    if (c.vehiculo && !npc) { npc = { x: p.x - Math.cos(p.h) * 2.1, z: p.z + Math.sin(p.h) * 2.1, h: p.h + Math.PI / 2, v: 0, phase: 0, look: cara(), gone: 0, fijo: true }; sim.peds.push(npc); }
+    if (c.vehiculo && !npc) { npc = { x: p.x - Math.cos(p.h) * 2.1, z: p.z + Math.sin(p.h) * 2.1, h: p.h + Math.PI / 2, v: 0, phase: 0, look: cara(), gone: 0, fijo: true, privado: true }; sim.peds.push(npc); }
     const P = escena(c); if (c.final) P.push({ cam: ['vuelo', [p.x + 14, p.z + 14, 9], [p.x + 90, p.z + 120, 85], [p.x, p.z, 2], [p.x, p.z, 12]], dura: 7, titulo: 'Salou ya es tu casa', dice: [[p, 'Vine para un verano. Creo que me quedo.', YO]] });
     rueda(P, () => { avanza(); if (cap()) setTimeout(() => cine()?.pon(cartel()), c.huye ? 0 : 250); });
   }
@@ -61,7 +61,7 @@ export function creaHistoria({ cine = () => null, alHablar = null, E, sim, M, p,
     ];
     return rueda(P, () => { avanza(); const C = cine(); setTimeout(() => { if (!C?.pon(cartel(), { alAcabar })) alAcabar?.(); }, 200); });
   }
-  const ponNpc = q => { npc = { x: q.x, z: q.z, h: 0, v: 0, phase: 0, look: cara(), gone: 0, fijo: true }; const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < 1.1) { npc.x = p.x + Math.sin(p.h) * 1.5; npc.z = p.z + Math.cos(p.h) * 1.5; if (M.inBuilding(npc.x, npc.z) >= 0) { npc.x = p.x - Math.sin(p.h) * 1.5; npc.z = p.z - Math.cos(p.h) * 1.5; } } sim.peds.push(npc); };
+  const ponNpc = q => { npc = { x: q.x, z: q.z, h: 0, v: 0, phase: 0, look: cara(), gone: 0, fijo: true, privado: true }; const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < 1.1) { npc.x = p.x + Math.sin(p.h) * 1.5; npc.z = p.z + Math.cos(p.h) * 1.5; if (M.inBuilding(npc.x, npc.z) >= 0) { npc.x = p.x - Math.sin(p.h) * 1.5; npc.z = p.z - Math.cos(p.h) * 1.5; } } sim.peds.push(npc); };
   return {
     prologo, get obligada() { return !!E.historia?.obligada; }, get paso_() { return est().paso; },
     // true si aun no se puede: quien empieza juega primero la historia
@@ -81,7 +81,7 @@ export function creaHistoria({ cine = () => null, alHablar = null, E, sim, M, p,
       if (!gps.dest) guia();
       const d = Math.hypot(q.x - p.x, q.z - p.z);
       if (c.vehiculo) { if (d < 14 && p.mode === 'car' && Math.abs(p.v) < 3) { if (!this.dicho) { this.dicho = true; habla(); } } else this.dicho = false; return; }
-      if (cine()?.activa) return; if (npc && sim.peds.includes(npc) && d < 140) { npc.gone = 0; npc.fijo = true; } else if (d < 140) { const a = est().paso; npc = { x: q.x, z: q.z, h: Math.atan2(p.x - q.x, p.z - q.z), v: 0, phase: 0, look: cara(), gone: 0, fijo: true }; sim.peds.push(npc); }
+      if (cine()?.activa) return; if (npc && sim.peds.includes(npc) && d < 140) { npc.gone = 0; npc.fijo = true; } else if (d < 140) { const a = est().paso; npc = { x: q.x, z: q.z, h: Math.atan2(p.x - q.x, p.z - q.z), v: 0, phase: 0, look: cara(), gone: 0, fijo: true, privado: true }; sim.peds.push(npc); }
       if (npc && d < 12) npc.h = Math.atan2(p.x - npc.x, p.z - npc.z);
     },
   };

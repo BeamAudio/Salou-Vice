@@ -46,6 +46,7 @@ import { creaNiebla, CAJA } from './niebla.js';
 import { barcos } from './barcos.js';
 import { Sim, angDiff } from './sim.js';
 import { createNet } from './net.js';
+import { creaMundoRed } from './mundo_red.js';
 import { creaVoz } from './voz.js';
 import { ROPA, GORRAS, PELOS, COLORES_PELO, BARBAS, normalizaEstilo } from './personaje.js';
 import { stride } from './people.js';
@@ -414,11 +415,11 @@ function updateRemote(dt) {
     if (!r) { remote.set(id, r = { tag: tagSprite(clean(s.n)), sh: s.sh | 0, go: Array.isArray(s.go) ? [s.go[0] | 0, s.go[1] | 0] : [0, 0], mc: s.mc | 0, dn: s.dn | 0 }); toast(clean(s.n) + ' ha entrado'); }
     const k = Math.min(1, dt * 9), far = Math.hypot(s.x - q.x, s.z - q.z) > 60;
     q.x += (s.x - q.x) * (far ? 1 : k); q.y += ((+s.y || 0) - q.y) * (far ? 1 : k); q.z += (s.z - q.z) * (far ? 1 : k); q.h += angDiff(+s.h || 0, q.h) * k;
-    q.m = s.m | 0; q.s = Math.abs(+s.s || 0); q.hp = +s.hp; q.look = s.lk | 0; q.estilo = s.es && typeof s.es === 'object' ? { ...normalizaEstilo(s.es), ...(s.es.uniforme === 1 ? { uniforme: 1 } : {}) } : null; q.phase += q.s * dt * stride(q.s); q.aim = Math.max(0, (q.aim || 0) - dt); q.name = clean(s.n); q.lv = Math.max(1, Math.min(99, s.lv | 0));
+    q.m = s.m | 0; q.s = Math.abs(+s.s || 0); q.hp = +s.hp; q.look = s.lk | 0; q.estilo = s.es && typeof s.es === 'object' ? { ...normalizaEstilo(s.es), ...(s.es.uniforme === 1 ? { uniforme: 1 } : {}) } : null; q.phase += q.s * dt * stride(q.s); q.aim = Math.max(0, (q.aim || 0) - dt); q.name = clean(s.n); q.lv = Math.max(1, Math.min(99, s.lv | 0)); q.st = Math.max(0, Math.min(5, s.st | 0));
     q.dentro = String(s.in || '').slice(0, 40);
     if (q.dentro) { const ix = +s.ix || 0, iz = +s.iz || 0, d = Math.hypot(ix - (q.ix ?? ix), iz - (q.iz ?? iz)); q.ix = (q.ix ?? ix) + (ix - (q.ix ?? ix)) * k; q.iz = (q.iz ?? iz) + (iz - (q.iz ?? iz)) * k; q.ih = (q.ih || 0) + angDiff(+s.ih || 0, q.ih || 0) * k; q.iv = Math.min(3, d * 6); q.iphase = (q.iphase || 0) + q.iv * dt * stride(q.iv); q.baila = !!s.bl; q.m = 0; }
     const aqui = !!q.dentro && juego.dentro?.sala.clave === q.dentro, escena = aqui ? juego.dentro.sala.s : scene; if (r.tag.parent !== escena) escena.add(r.tag);
-    if (r.tag.userData.talk !== !!q.hablando || r.tag.userData.lv !== q.lv) { r.tag.userData.talk = !!q.hablando; r.tag.userData.lv = q.lv; pintaTag(r.tag.userData.canvas, q.name + ' · ' + q.lv, !!q.hablando); r.tag.material.map.needsUpdate = true; }
+    if (r.tag.userData.talk !== !!q.hablando || r.tag.userData.lv !== q.lv || r.tag.userData.st !== q.st) { r.tag.userData.talk = !!q.hablando; r.tag.userData.lv = q.lv; r.tag.userData.st = q.st; pintaTag(r.tag.userData.canvas, q.name + ' · ' + q.lv + (q.st ? ' ' + '★'.repeat(q.st) : ''), !!q.hablando); r.tag.material.map.needsUpdate = true; }
     const kind = q.m && s.vt !== 'tram' ? ['car', 'boat', 'plane'][q.m - 1] : null;
     const vt = kind === 'car' ? ([...CARTYPES, ...BIKETYPES, 'bus', 'kart'].includes(s.vt) ? s.vt : 'sedan') : kind === 'boat' ? (['lancha', 'velero', 'golondrina', 'moto'].includes(s.vt) ? s.vt : 'lancha') : 'small';
     const sig = kind ? kind + vt + s.vc : '';
@@ -432,7 +433,7 @@ function updateRemote(dt) {
     q.pa = Array.isArray(s.pa) && typeof s.pa[0] === 'string' && s.pa[1] > 0 && s.pa[1] < 5 && q.m === 0 && !q.dentro ? [s.pa[0], s.pa[1] | 0] : null;
     if (Number.isFinite(s.sb)) { const u = Math.max(0, Math.min(1, s.sb)); q.sb = q.sb === undefined ? u : q.sb + (u - q.sb) * Math.min(1, dt * 12); } else q.sb = undefined;
     sim.ajenos.set(id, { q, mesh: kind === 'car' || kind === 'boat' ? r.mesh : null });
-    siniestros.compartido.recibe(id, s, kind === 'car' ? r.mesh : null, dt);
+    siniestros.compartido.recibe(id, s, kind === 'car' ? r.mesh : null);
     if (aqui) { r.tag.position.set(q.ix, 2.25, q.iz); r.tag.scale.set(1.3, .29, 1); r.tag.visible = true; }
     else { r.tag.position.set(q.x, q.y + (q.m && !(q.m === 1 && esMoto(vt)) ? (vt === 'bus' ? 4.3 : 3.2) : 2.5), q.z); r.tag.scale.set(3.2, .7, 1); r.tag.visible = !q.dentro && Math.hypot(q.x - p.x, q.z - p.z) < 350; }
     if ((s.sh | 0) !== r.sh) { r.sh = s.sh | 0; q.aim = .7; tracer(q.x, q.y + 1.3, q.z, q.h); if (Math.hypot(q.x - p.x, q.z - p.z) < 90) bang(); if (s.tg === net.myId && p.hp > 0) damage(20, id, q.name); }
@@ -454,7 +455,7 @@ function sendState(dt) {
   const n2 = v => Math.round(v * 100) / 100;
   const b = p.subida && !p.subida.anda ? p.subida : null, suyo = b && b.plaza === 0 ? b.v : null, V = p.veh || suyo, o = suyo || p; // subiendo al tuyo, los demas ven ya el coche con la puerta moviendose
   const va = p.va ? [p.va.id, p.va.plaza] : b && !suyo ? [b.v.id, b.plaza] : null;
-  net.send({ pv: VERSION, ts: Math.round(ahoraMs()), tf: fuenteHora(), n: myName, lk: p.look, ...(p.muneco ? { cd: 1 } : {}), ...(b ? { sb: n2(b.u) } : {}), ...(va ? { pa: va } : {}), m: suyo ? (suyo.kind === 'boat' ? 2 : 1) : Math.max(0, ['foot', 'car', 'boat', 'plane'].indexOf(p.mode)), vt: V?.type === 'tramc' ? 'tram' : V?.type || '', vc: V?.color || '', x: n2(o.x), y: n2(o.y ?? p.y), z: n2(o.z), h: n2(o.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, ...(me.go ? { go: me.go } : {}), mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(juego.patrullas, juego.estrellas) });
+  net.send({ pv: VERSION, ts: Math.round(ahoraMs()), tf: fuenteHora(), n: myName, lk: p.look, ...(p.muneco ? { cd: 1 } : {}), ...(b ? { sb: n2(b.u) } : {}), ...(va ? { pa: va } : {}), m: suyo ? (suyo.kind === 'boat' ? 2 : 1) : Math.max(0, ['foot', 'car', 'boat', 'plane'].indexOf(p.mode)), vt: V?.type === 'tramc' ? 'tram' : V?.type || '', vc: V?.color || '', x: n2(o.x), y: n2(o.y ?? p.y), z: n2(o.z), h: n2(o.h), pt: n2(p.pitch), rl: n2(p.roll), s: n2(p.v), hp: p.hp | 0, sh: me.sh, tg: me.tg, ...(me.go ? { go: me.go } : {}), mc: me.mc, msg: me.msg, dn: me.dn, kb: me.kb, k: me.kills, ...(p.estilo ? { es: p.estilo } : {}), ...(voz.estaHablando() ? { vz: 1 } : {}), ...juego.red(), ...siniestros.compartido.estado(), ...(juego.estrellas ? { st: juego.estrellas } : {}) });
 }
 
 // ------------------------------------------------------------------ combate
@@ -544,7 +545,7 @@ $('gpsX').addEventListener('click', () => { gps.quita(); $('gps').classList.add(
 let guiaT = 0;
 sim.patrullas = () => juego?.patrullas || [];
 sim.dice = (c, t) => chatter?.dice(c, t);
-sim.sirenas = () => [...(juego?.patrullas || []).filter(c => ['persigue', 'aviso', 'corta', 'bloqueo'].includes(c.modo)), ...siniestros.servicios.activos.filter(a => a.fase === 'va').map(a => ({ x: a.px, z: a.pz, h: a.h, modo: 'aviso' }))];
+sim.sirenas = () => [...(sim.mundo?.sirenas() || []), ...(juego?.patrullas || []).filter(c => ['persigue', 'aviso', 'corta', 'bloqueo'].includes(c.modo)), ...siniestros.servicios.activos.filter(a => a.fase === 'va').map(a => ({ x: a.px, z: a.pz, h: a.h, modo: 'aviso' }))];
 const juego = creaJuego({ repara: v => siniestros.dano.repara(v), dana: (v, n) => { v.dano = 0; siniestros.dano.golpe(v, Math.min(1, n), 0, 1); v.dano = n; }, scene, camera, M, W, sim, p, gps, transito, toast, store, geo,
   vista: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get modo() { return camMode; }, set modo(v) { camMode = v; } },
   net, rotulo: (...a) => marcador?.rotulo(...a), dice: (q, t) => chatter?.dice(q, t), ac: () => ac, hora: () => env.hour, calidad: () => quality, viaja: (vx, vz) => { ride = null; sim.teleport(vx, vz); } });
@@ -687,9 +688,12 @@ function drenaGolpesFis() {
   }
   golpesFis.length = 0;
 }
+// el mundo compartido: despues de simular lo propio se coloca lo que llevan los demas
+const mundo = sim.mundo = creaMundoRed({ sim, net, W, M, scene, p, pers: juego.pers, estrellas: () => juego.estrellas, destroz: siniestros.destroz, servicios: siniestros.servicios, yaJuega: () => playing, dentro: () => !!juego.dentro });
+nucleo.registra({ name: 'mundo', order: 55, step(h) { mundo.paso(h); } });
 nucleo.registra({ name: 'fisica', order: 60, step(h) { sim.fis?.paso(h, sim.loose); drenaGolpesFis(); } });
 nucleo.registra({ name: 'danos', order: 80, step(h, t) { siniestros.paso(h, t); if (p.hp > 0 && p.hp < 100 && juego.E.energia > 25) p.hp = Math.min(100, p.hp + h * .6); } });
-nucleo.registra({ name: 'red', order: 100, step(h) { if (playing) { sendState(h); if (!juego.dentro) niebla.paso(p.x, p.z, p.mode === 'plane' ? Math.max(0, p.y - M.H(p.x, p.z)) : 0); } } });
+nucleo.registra({ name: 'red', order: 100, step(h) { if (playing) { sendState(h); mundo.envia(h); if (!juego.dentro) niebla.paso(p.x, p.z, p.mode === 'plane' ? Math.max(0, p.y - M.H(p.x, p.z)) : 0); } } });
 nucleo.eventos.on('atropello', n => juego.delito(n));
 nucleo.eventos.on('accidente', () => { toast('¡Accidente!'); sim.exit(true); respawn(); });
 nucleo.eventos.on('golpe', () => navigator.vibrate?.(40));
@@ -960,5 +964,5 @@ function boot(data) {
   precalienta({ renderer, scene, camera, W, post, crowd: sim.crowd, sun }).then(empiezaYa, empiezaYa);
 }
 hot?.snapshot?.(() => ({ pos: [p.x, p.z], k: me.kills, playing, n: myName }));
-window.__sv = { cine, golpea: () => fire(), armas, CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, voz, p, renderer, travel: (x, z) => { ride = null; $('bigmap').classList.add('hide'); juego.interrumpe(); sim.teleport(x, z); camYaw = p.h; }, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
+window.__sv = { mundo, cine, golpea: () => fire(), armas, CLIMA, get tiempo() { return tiempo; }, cronometro, nucleo, HORNO, get hornero() { return hornero; }, camera, siniestros, juego, transito, gps, mapa, sim, M, W, net, voz, p, renderer, travel: (x, z) => { ride = null; $('bigmap').classList.add('hide'); juego.interrumpe(); sim.teleport(x, z); camYaw = p.h; }, play, cam: (y, pi, m) => { camYaw = y; camPitch = pi; if (m !== undefined) camMode = m; lastDrag = performance.now(); } };
 setTimeout(() => hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {}), 30);

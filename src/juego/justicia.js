@@ -15,7 +15,7 @@ export function creaJusticia(jg) {
     const nx = Math.sin(q.h), nz = Math.cos(q.h); let puestos_ = 0;
     for (const [a, b] of [[4.5, 2.2], [-4.5, 2.2], [9.5, 2.4], [-9.5, 2.4], [14, 2.4], [-14, 2.4]]) {
       const cx = q.x - nx * b + nz * a, cz = q.z - nz * b - nx * a; if (puestos_ > 1 || jg.M.inBuilding(cx, cz) >= 0) continue;
-      const v = jg.sim.vehicle('car', 'suv', '#f4f6f8', cx, cz, q.h + Math.PI / 2); patrulla(v.mesh, nombrePueblo(q)); aparcados.push(v); puestos_++;
+      const v = jg.sim.vehicle('car', 'suv', '#f4f6f8', cx, cz, q.h + Math.PI / 2); patrulla(v.mesh, nombrePueblo(q)); v.rid = 'com' + aparcados.length; v.k = 0; aparcados.push(v); puestos_++;
     }
   }
   // el agente (o la patrulla) mas cercano habla

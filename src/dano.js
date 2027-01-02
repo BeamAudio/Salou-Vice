@@ -108,7 +108,7 @@ export function creaDano({ scene, M, sim, sonido, toast, delito, herir, alExplot
     for (const o of cerca) {
       if (!o?.mesh || o === v || o.quemado) continue;
       const dx = o.mesh.position.x - q.x, dz = o.mesh.position.z - q.z, d = Math.hypot(dx, dz);
-      if (d > 9.5 || d < .2) continue;
+      if (!(d <= 9.5 && d >= .2)) continue; // (tambien descarta posiciones invalidas)
       const u = d || 1, k = 1 - d / 9.5;
       golpe(o, .45 + k * .65, -dx / u, -dz / u);
       if (o.dano >= .95 && !o.fuego) o.fuego = 2.5;

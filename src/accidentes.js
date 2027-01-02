@@ -56,7 +56,7 @@ export function creaAccidentes(sim) {
   function arranca(c) { c.vacio = false; c.averiado = .4; c.chocado = (sim.reloj || 0) + 25; if (c.fis) { sim.fis.quitaCoche(c.fis); c.fis = null; c.sinFisica = (sim.reloj || 0) + 8; } if (c.dano > .6) c.dano = .6; }
   return { partes, accidente,
     paso(dt) {
-      const p = sim.p, t = sim.reloj || 0, L = sim.traffic.filter(c => !c.dead && Math.abs(c.x - p.x) < 140 && Math.abs(c.z - p.z) < 140), R = new Map();
+      const p = sim.p, t = sim.reloj || 0, L = sim.traffic.filter(c => !c.dead && !c.de && Math.abs(c.x - p.x) < 140 && Math.abs(c.z - p.z) < 140), R = new Map();
       for (const c of L) { const k = Math.floor(c.x / 12) * 4099 + Math.floor(c.z / 12); let l = R.get(k); if (!l) R.set(k, l = []); l.push(c); }
       for (const a of L) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of R.get((Math.floor(a.x / 12) + i) * 4099 + Math.floor(a.z / 12) + j) || []) {
         if (b.id <= a.id || a.fis && b.fis) continue; const s = solapa(a, b, .12); if (!s) continue; const [ax, az] = vel(a), [bx, bz] = vel(b), rel = (ax - bx) * s.n[0] + (az - bz) * s.n[1];

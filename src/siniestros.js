@@ -15,7 +15,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
   let nota = 0;
   const RUIDO = { golpe: [.18, 700, .5], choque: [.45, 1100, .9], cristal: [.5, 5200, .5], explosion: [1.4, 380, 1.3] };
   function sonido(clase, x, z, vol = 1) {
-    const a = ac(); if (!a) return; const d = Math.hypot(x - p.x, z - p.z); if (d > 180) return;
+    const a = ac(); if (!a) return; const d = Math.hypot(x - p.x, z - p.z); if (!(d <= 180 && vol >= 0)) return;
     if (clase === 'claxon') return d < 90 && tono(415, .35, .09 * vol / (1 + d / 20));
     if (clase === 'nota') return d < 45 && tono(NOTAS[nota++ % NOTAS.length], .5, .12 / (1 + d / 8), 'triangle');
     const [dur, f, g] = RUIDO[clase], n = a.sampleRate * dur | 0, b = a.createBuffer(1, n, a.sampleRate), q = b.getChannelData(0);
@@ -38,7 +38,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
   });
   const servicios = creaServicios({ scene, M, W, sim, gps, dano });
   sim.servicios = servicios;
-  const compartido = creaCompartido({ scene, sim, p, destroz, dano });
+  const compartido = creaCompartido({ p, destroz, dano });
   let vAntes = 0, vxAntes = 0, vzAntes = 0, vehAntes = null, revisa = 0, calma = 0, ultGolpeFis = -1;
   const hist = [];
 
@@ -93,7 +93,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
             delito(1);
           } else { // un coche aparcado o una patrulla
             const ax = p.x + dx * 3, az = p.z + dz * 3; let dado = null;
-            for (const ch of W.near(ax, az)) { const q = ch.parked.find(q => Math.hypot(q.x - ax, q.z - az) < 2.8); if (q) { W.takeParked(ch, q); dado = sim.vehicle('car', q.type, q.color, q.x, q.z, q.h); delito(1); break; } }
+            for (const ch of W.near(ax, az)) { const q = ch.parked.find(q => Math.hypot(q.x - ax, q.z - az) < 2.8); if (q) { W.takeParked(ch, q); dado = sim.vehicle('car', q.type, q.color, q.x, q.z, q.h); dado.rid = 'q' + Math.round(q.x * 2) + ',' + Math.round(q.z * 2); dado.k = 0; delito(1); break; } }
             dado = dado || [...sim.loose, ...(sim.patrullas?.() || [])].find(v => v !== p.veh && v.mesh && Math.hypot(v.x - ax, v.z - az) < 3);
             if (dado) dano.golpe(dado, f, -dx, -dz);
           }
@@ -115,7 +115,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
       if ((revisa -= dt) < 0) {
         revisa = 1.5;
         for (const v of dano.conDano) { const q = v.mesh.position; if (v.dano >= .95 && Math.hypot(q.x - p.x, q.z - p.z) < 200) servicios.llama('bomberos', v, q.x, q.z); }
-        for (const c of [...sim.peds, ...(sim.agentes || [])]) if (c.down && !c.salvado && (c.muerto || (c.espera || 0) > 3.5) && Math.hypot(c.x - p.x, c.z - p.z) < 100) { c.herido = true; c.herida ??= Math.min(1, (c.muneco?.ultimoImpacto || 4) / 14); servicios.llama('ambulancia', c, c.x, c.z); break; }
+        for (const c of [...sim.peds, ...(sim.agentes || [])]) if (!c.de && c.down && !c.salvado && (c.muerto || (c.espera || 0) > 3.5) && Math.hypot(c.x - p.x, c.z - p.z) < 100) { c.herido = true; c.herida ??= Math.min(1, (c.muneco?.ultimoImpacto || 4) / 14); servicios.llama('ambulancia', c, c.x, c.z); break; }
       }
       for (const c of sim.peds) if (c.herido && !c.salvado && c.gone < 90) c.gone = Math.min(c.gone, 4); // esperan a la ambulancia
       servicios.paso(dt, t);

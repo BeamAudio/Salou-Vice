@@ -5,6 +5,7 @@ import { stride } from './people.js';
 import { angDiff } from './angulo.js';
 import { rolDe } from './mente.js';
 import { CLIMA } from './tiempo.js';
+import { ahoraS } from './core/reloj.js';
 
 const rnd = () => azar.flujo('peatones')();
 // clase de grupo: cuantos acompañantes y cuanto corren
@@ -66,7 +67,7 @@ function aLaAcera(sim, c, guia, dt) { const f = fueraDe(sim, guia, c.x, c.z); if
 function puedeCruzar(sim, c, n, t, impaciente = false) {
   const red = sim.red, calles = red.rodados(n); if (calles.length < 2 || calles.length < 3 && c.e.cls < 9) return true;
   if (sim._sirenas?.some(s => Math.hypot(s.x - c.x, s.z - c.z) < 26 && (c.x - s.x) * Math.sin(s.h) + (c.z - s.z) * Math.cos(s.h) > 0)) return false;
-  const col = red.color(c.e, n, t);
+  const col = red.color(c.e, n, ahoraS());
   if (col !== null && col === 0) return true;
   const lluvia = CLIMA.lluvia || 0;
   const margen = impaciente ? 11 : 18 + lluvia * 4;
@@ -142,6 +143,7 @@ export function pasoPeatones(sim, dt, t) {
   };
 
   for (const c of sim.peds) {
+    if (c.de) continue; // lo mueve otro jugador
     if (c.down) { c.gone += dt; c.av = 0; c.gesto = 0; continue; }
     if (c.disputa) continue; // conductor de un accidente: lo lleva src/accidentes.js
     if (c.cojeaT > 0) { c.cojeaT -= dt; if (c.cojeaT <= 0) c.cojea = 0; else c.cojea = Math.min(1, c.cojeaT / 14); }
@@ -290,7 +292,7 @@ export function pasoPeatones(sim, dt, t) {
   // separacion fisica final para que nadie se solape en multitudes densas
   const pushK = Math.min(.5, dt * 6);
   for (let i = 0; i < sim.peds.length; i++) {
-    const a = sim.peds[i]; if (a.down || a.beach || a.cola || a.fijo || a.sit) continue;
+    const a = sim.peds[i]; if (a.de || a.down || a.beach || a.cola || a.fijo || a.sit) continue;
     const ix = Math.floor(a.x / CS), iz = Math.floor(a.z / CS);
     for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
       const buck = grid.get(keyC(ix + ox, iz + oz));

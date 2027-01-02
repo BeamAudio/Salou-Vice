@@ -1,3 +1,4 @@
+import { ahoraS } from './core/reloj.js';
 import { CADA } from './tranvia_horario.js';
 // Autobuses reales (horario de la Generalitat) y el futuro TramCamp: recorridos, paradas, vehiculos en marcha y viajes
 import * as THREE from 'three';
@@ -80,7 +81,7 @@ export function creaTransito({ scene, M, W, sim }) {
     const s = a.m.s, vista = 12 + a.m.v * a.m.v / 2; let tope = Infinity;
     for (const c of a.v.cruces) {
       if (c.s < s - .5 || c.s > s + vista) continue;
-      const col = sim.red.color(c.e, c.n, sim.reloj || 0);
+      const col = sim.red.color(c.e, c.n, ahoraS());
       if (col === 2 || col === 1 && c.s - s > a.m.v * a.m.v / 5) tope = Math.min(tope, c.s);
       // en la rotonda manda quien ya gira: se espera a que no venga nadie por la izquierda, o a que pase un rato
       else if (col === null && (a.cede || 0) < 12 && (sim.trafico?.hayCerca ? sim.trafico.hayCerca(c.x, c.z, 13, o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 13 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2, sim.traffic) : sim.traffic.some(o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 13 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2))) tope = Math.min(tope, c.s);

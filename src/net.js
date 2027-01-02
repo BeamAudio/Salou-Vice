@@ -4,10 +4,11 @@ import { sincroniza, horaDeLaWeb, oyeHora } from './core/reloj.js';
 export function createNet(onStatus) {
   const peers = new Map();
   const id = Math.random().toString(36).slice(2, 10);
-  let send = () => {}, mode = 'solo', avisado = false, sigCb = null;
+  let send = () => {}, mode = 'solo', avisado = false, sigCb = null, mundoCb = null;
   const put = (pid, s) => {
     if (s && typeof s === 'object' && s.sig === 1) { sigCb?.(pid, s); return; }
     const v = lee(s);
+    if (v === 'ok' && s.w === 1) { mundoCb?.(pid, s); return; }
     if (v === 'mas-nuevo' && !avisado) { avisado = true; onStatus(mode, 'mas-nuevo'); }
     if (v !== 'ok' || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return;
     let q = peers.get(pid);
@@ -15,6 +16,8 @@ export function createNet(onStatus) {
     oyeHora(net.myId, pid, s.ts, s.tf); q.t = performance.now(); q.to = s;
   };
   const set = m => { mode = m; onStatus(m); };
+  // con mala cobertura lo del mundo se salta en vez de hacer cola (el siguiente envio ya lo trae al dia)
+  const atasco = (so, s) => s.w === 1 && so.bufferedAmount > 48000;
   const params = new URLSearchParams(location.search), sala = (params.get('sala') || 'general').replace(/[^\w-]/g, '').slice(0, 24);
 
   function ws() {
@@ -23,7 +26,7 @@ export function createNet(onStatus) {
     let opened = false, so;
     try { so = new WebSocket(url + '?sala=' + sala); } catch { return mqtt(); }
     const to = setTimeout(() => { if (!opened) so.close(); }, 4000);
-    so.onopen = () => { opened = true; clearTimeout(to); set('servidor'); send = s => so.readyState === 1 && so.send(JSON.stringify(s)); };
+    so.onopen = () => { opened = true; clearTimeout(to); set('servidor'); send = s => so.readyState === 1 && !atasco(so, s) && so.send(JSON.stringify(s)); };
     so.onmessage = e => { try { const m = JSON.parse(e.data); if (m.you) { net.myId = m.you; sincroniza(m.hora); } else if (m.bye) peers.delete(m.id); else put(m.id, m.s); } catch {} };
     so.onclose = () => { send = () => {}; if (!opened) mqtt(); else { set('solo'); setTimeout(ws, 3000); } };
   }
@@ -45,7 +48,7 @@ export function createNet(onStatus) {
         do { if (i >= buf.length) return; d = buf[i++]; len += (d & 127) * mul; mul *= 128; } while (d & 128 && i < 5);
         if (buf.length < i + len) return;
         const type = buf[0] >> 4, body = buf.subarray(i, i + len); buf = buf.slice(i + len);
-        if (type === 2) { so.send(packet(0x82, [0, 1, ...str(base + '+'), 0])); ping = setInterval(() => so.readyState === 1 && so.send(new Uint8Array([0xc0, 0])), 30000); set('internet'); send = s => so.readyState === 1 && so.send(packet(0x30, [...str(base + id), ...enc.encode(JSON.stringify(s))])); }
+        if (type === 2) { so.send(packet(0x82, [0, 1, ...str(base + '+'), 0])); ping = setInterval(() => so.readyState === 1 && so.send(new Uint8Array([0xc0, 0])), 30000); set('internet'); send = s => so.readyState === 1 && !atasco(so, s) && so.send(packet(0x30, [...str(base + id), ...enc.encode(JSON.stringify(s))])); }
         if (type === 3 && len < 8192) { const tl = body[0] << 8 | body[1], pid = dec.decode(body.subarray(2, 2 + tl)).slice(base.length); if (pid !== id) try { put(pid, JSON.parse(dec.decode(body.subarray(2 + tl)))); } catch {} }
       }
     };
@@ -57,6 +60,7 @@ export function createNet(onStatus) {
     send: s => send(s),
     sendSig: (to, msg) => send({ pv: 1, sig: 1, to, ...msg }),
     onSig: fn => { sigCb = fn; },
+    onMundo: fn => { mundoCb = fn; },
     prune() { const now = performance.now(); if (mode !== 'sala') for (const [k, q] of peers) if (now - q.t > 6000) peers.delete(k); }
   };
   horaDeLaWeb(); setInterval(horaDeLaWeb, 9e5);

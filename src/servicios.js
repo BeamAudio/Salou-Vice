@@ -11,10 +11,10 @@ import { creaAndante } from './fisica/paso.js';
 import { triaje, rodea } from './agente_mente.js';
 
 const TIPOS = { bomberos: { color: '#c3111c', tipo: 'van', fis: 'bomberos', s: 1.25, t: 8, punta: 17, motor: 1.9, freno: 4.2 }, ambulancia: { color: '#f4f6f8', tipo: 'van', fis: 'ambulancia', s: 1.06, t: 7, punta: 21, motor: 2.7, freno: 5.4 }, grua: { color: '#e8b100', tipo: 'van', fis: 'grua', s: 1.1, t: 6, punta: 14, motor: 2.2, freno: 4.6 } };
-const SANITARIO = { ropa: '#e9d21c', gorra: null, bolso: '#c3111c' };
+export const SANITARIO = { ropa: '#e9d21c', gorra: null, bolso: '#c3111c' };
 const rnd = () => azar.flujo('servicios')();
 // rodilla en tierra junto a quien esta en el suelo; las manos trabajan sobre el
-const arrodillado = (t, f) => { const a = Math.sin(t * 5.2 + f), b = Math.sin(t * .7 + f); return { cad: [0, .46, -.05], yaw: b * .12, inclina: .62 + a * .05, ladeo: 0, pies: [[.14, .1, .34], [-.14, .1, -.38]], manos: [[.10, .24 + Math.max(0, a) * .07, .62], [-.10, .24 + Math.max(0, a) * .07, .60]] }; };
+export const arrodillado = (t, f) => { const a = Math.sin(t * 5.2 + f), b = Math.sin(t * .7 + f); return { cad: [0, .46, -.05], yaw: b * .12, inclina: .62 + a * .05, ladeo: 0, pies: [[.14, .1, .34], [-.14, .1, -.38]], manos: [[.10, .24 + Math.max(0, a) * .07, .62], [-.10, .24 + Math.max(0, a) * .07, .60]] }; };
 
 export function creaServicios({ scene, M, W, sim, gps, dano }) {
   const activos = [], pide = [], atendidos = new WeakSet(), sanitarios = sim.sanitarios = [];
@@ -104,7 +104,7 @@ export function creaServicios({ scene, M, W, sim, gps, dano }) {
   }
 
   // ---- sanitarios
-  const heridos = () => [...sim.peds, ...(sim.agentes || [])].filter(c => c.down && !c.salvado && (c.herido || c.muerto || (c.espera || 0) > 2.5));
+  const heridos = () => [...sim.peds, ...(sim.agentes || [])].filter(c => !c.de && c.down && !c.salvado && (c.herido || c.muerto || (c.espera || 0) > 2.5));
   function bajan(s) { for (const plaza of [0, 1]) { const q = { sanitario: true, s, plaza, x: s.px, z: s.pz, h: s.h, phase: 0, v: 0, av: 0, look: 4200 + (rnd() * 900 | 0), estilo: SANITARIO, sale: 1.0 + plaza * .18, f: rnd() * 6, pose: creaPosado(), miedo: 0, gone: 0 }; s.equipo.push(q); sanitarios.push(q); } }
   function guiaDe(q, o, x, y, z, h) { q.pose.posa(o, { x, y, z, h }); if (!q.cuerpo && sim.fis && Math.hypot(x - sim.p.x, z - sim.p.z) < 38 && sim.hazHueco()) q.cuerpo = sim.fis.muneco({ x, z, y, h, guia: q.pose, desde: q.pose }); else if (q.cuerpo?.guiado && q.cuerpo.guia !== q.pose) q.cuerpo.encarna(q.pose); }
   const anda = (q, dt) => { q.andante ||= creaAndante(q.look); q.andante.actualiza(dt, { x: q.x, z: q.z, h: q.h, v: q.av, susto: q.miedo > .5 ? 1 : 0 }, (x, z) => W.groundY(x, z)); if (q.cuerpo?.guiado && q.cuerpo.guia !== q.andante) { q.cuerpo.encarna(q.andante); q.cuerpo.choca(true); } else if (!q.cuerpo && sim.fis && Math.hypot(q.x - sim.p.x, q.z - sim.p.z) < 30 && sim.hazHueco()) q.cuerpo = sim.fis.muneco({ x: q.x, z: q.z, h: q.h, guia: q.andante, desde: q.andante }); };

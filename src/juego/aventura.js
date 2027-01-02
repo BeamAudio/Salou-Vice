@@ -92,7 +92,7 @@ export function creaAventura(jg, net) {
     } else if (ev.tipo === 'carrera' && ev.t0 !== null) {
       ev.t0 += dt; const q = ev.ruta[ev.paso]; if (dist(p, q) < (p.mode === 'foot' ? 7 : 11)) { ev.paso++; ev.meta?.quita(); ev.marcas = ev.marcas.filter(b => b !== ev.meta); ev.meta = null; if (ev.paso >= 6) { const n = Math.max(50, Math.round(1200 - ev.t0 * 5)); toast(`Meta en ${reloj(ev.t0)}${n > pts ? ' · tu mejor vuelta' : ''}`); pts = Math.max(pts, n); ev.t0 = null; gps.quita(); ev.marcas[0]?.ve(true); } else control(); }
     } else if (ev.tipo === 'coche' && ev.donde) {
-      if (!ev.coche && dist(p, ev.donde) < 220) { ev.coche = sim.vehicle('car', 'sport', '#f2c21a', ev.donde.x, ev.donde.z, Math.atan2(ev.donde.dx, ev.donde.dz)); }
+      if (!ev.coche && dist(p, ev.donde) < 220) { ev.coche = sim.vehicle('car', 'sport', '#f2c21a', ev.donde.x, ev.donde.z, Math.atan2(ev.donde.dx, ev.donde.dz)); ev.coche.privado = true; } // cada uno el de su encargo
       if (ev.coche && p.veh === ev.coche) { if (!ev.sube) { ev.sube = true; gps.pon(ev.c.x, ev.c.z, 'Entrega el deportivo', p); toast('¡Es este! Tráelo sin destrozarlo'); } if (d < 11 && Math.abs(p.v) < 6 && !pts) { pts = Math.max(100, Math.round(1100 - e.va * 2 - (ev.coche.dano || 0) * 500)); sim.exit(true); const c = ev.coche, i = sim.loose.indexOf(c); if (i >= 0) { sim.loose.splice(i, 1); scene.remove(c.mesh); } ev.coche = null; ev.donde = null; toast('Entregado'); } }
     }
   }

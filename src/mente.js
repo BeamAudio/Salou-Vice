@@ -226,7 +226,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
       if (p.mode === 'foot' && p.armado && !p.down) this.pasa('arma', p.x, p.z, true);
       if (p.mode === 'car' && Math.abs(p.v) > 5) { const r = M.nearRoad(p.x, p.z, 12, e => e.cls < 9); if (!r || r.d > r.e.hw + 1) this.pasa('acera', p.x, p.z, true); }
       L.forEach((c, i) => {
-        if (c.disputa) return;
+        if (c.disputa || c.de) return;
         if (c.down) { if (!c.avisado) { c.avisado = true; this.pasa('derribado', c.x, c.z); } return; }
         const q = c.mente ||= creaEstado(c.look);
         if (q.empujaCd > 0) q.empujaCd -= dt;

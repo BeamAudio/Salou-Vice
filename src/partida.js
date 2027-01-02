@@ -15,4 +15,4 @@ export const foto = (E, look) => ({ v: VERSION_PARTIDA, d: E.dinero, e: E.energi
 // el hospital cobra hasta 30 euros, nunca mas de lo que hay
 export const cobroHospital = dinero => Math.max(0, Math.min(dinero, 30));
 // un cargo distinto de la falta mas leve acaba en comisaria
-export const esGrave = cargos => cargos.some(c => c.startsWith('delito') && c !== 'delito1');
+export const esGrave = cargos => cargos.some(c => c === 'agente' || c === 'disparo' || c.startsWith('delito') && c !== 'delito1');

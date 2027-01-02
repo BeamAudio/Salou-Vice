@@ -12,6 +12,8 @@ export const INFRACCION = {
   alcohol2: { t: 'Alcoholemia alta', eur: 1000, pts: 6 },
   penal: { t: 'Delito contra la seguridad vial', eur: 1200, pts: 6, penal: true },
   sinpuntos: { t: 'Conducir sin puntos', eur: 900, pts: 0, penal: true },
+  agente: { t: 'Atentado contra un agente', eur: 1500, pts: 0, penal: true },
+  disparo: { t: 'Disparos en la vía pública', eur: 2500, pts: 0, penal: true },
   delito1: { t: 'Desobediencia', eur: 200, pts: 0 },
   delito2: { t: 'Lesiones o robo', eur: 800, pts: 0, penal: true },
   delito3: { t: 'Delito grave', eur: 2500, pts: 0, penal: true },
@@ -22,7 +24,7 @@ export function creaLey(E, guarda, toast) {
   const ley = {
     // cobra una infraccion: lo que no se puede pagar queda como deuda
     sanciona(clave) {
-      const i = INFRACCION[clave]; let eur = i.penal ? i.eur : Math.round(i.eur * PRONTO);
+      const i = INFRACCION[clave] || INFRACCION.delito1; let eur = i.penal ? i.eur : Math.round(i.eur * PRONTO);
       const paga = Math.min(E.dinero, eur); E.dinero -= paga; if (paga < eur) E.deuda += i.eur - paga; // sin pagar a tiempo no hay descuento
       E.puntos = Math.max(0, E.puntos - i.pts); if (i.penal) E.antecedentes++;
       guarda();
