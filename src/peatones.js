@@ -6,6 +6,7 @@ import { angDiff } from './angulo.js';
 import { rolDe } from './mente.js';
 import { CLIMA } from './tiempo.js';
 import { ahoraS } from './core/reloj.js';
+import { reengancha } from './pisar.js';
 
 const rnd = () => azar.flujo('peatones')();
 // clase de grupo: cuantos acompañantes y cuanto corren
@@ -70,7 +71,7 @@ function puedeCruzar(sim, c, n, t, impaciente = false) {
   const col = red.color(c.e, n, ahoraS());
   if (col !== null && col === 0) return true;
   const lluvia = CLIMA.lluvia || 0;
-  const margen = impaciente ? 11 : 18 + lluvia * 4;
+  const margen = impaciente === 'apurado' ? 7 : impaciente ? 11 : 18 + lluvia * 4;
   let libre = true;
   for (const o of sim.traffic) if (o.v > 1.2 && Math.abs(o.x - c.x) < margen && Math.abs(o.z - c.z) < margen && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > 0) { libre = false; break; }
   if (col !== null) return impaciente && libre; // si tiene poca paciencia y no viene nadie cerca, cruza igual
@@ -78,19 +79,20 @@ function puedeCruzar(sim, c, n, t, impaciente = false) {
 }
 
 export function pasoPeatones(sim, dt, t) {
-  const M = sim.M, p = sim.p, presentes = new Set(sim.peds);
+  const M = sim.M, p = sim.p, presentes = sim._presentes ||= new Set(); presentes.clear(); for (let i = 0; i < sim.peds.length; i++) presentes.add(sim.peds[i]);
   const hora = sim.hora ?? 12;
   const ritmoHora = hora >= 7 && hora < 12 ? 1.12 : hora >= 13 && hora < 17 ? .88 : hora >= 21 || hora < 4 ? .95 : 1.0;
 
   // rejilla espacial O(N) reutilizada tanto para esquivar peatones/caidos como para evitar solapes y girar al charlar
-  const grid = new Map(), caidos = [], CS = 1.6;
+  const grid = sim._rejPeds ||= new Map(), vacios = sim._rejVacios ||= [], caidos = sim._caidos ||= [], esq = sim._esq ||= [0, 0], CS = 1.6;
+  for (const b of grid.values()) { b.length = 0; vacios.push(b); } grid.clear(); caidos.length = 0;
   const keyC = (ix, iz) => ((ix + 8192) << 14) ^ (iz + 8192);
   for (let i = 0; i < sim.peds.length; i++) {
     const a = sim.peds[i];
     if (a.down) { caidos.push(a); continue; }
     if (a.beach || a.cola || a.fijo || a.sit) continue;
     const ck = keyC(Math.floor(a.x / CS), Math.floor(a.z / CS));
-    let b = grid.get(ck); if (!b) grid.set(ck, b = []); b.push(a);
+    let b = grid.get(ck); if (!b) grid.set(ck, b = vacios.pop() || []); b.push(a);
   }
 
   // vector de esquiva social anticipatoria (pasa por la derecha, rodea caidos, deja paso a otros peatones y al jugador)
@@ -139,7 +141,7 @@ export function pasoPeatones(sim, dt, t) {
         }
       }
     }
-    return [sx, sz];
+    esq[0] = sx; esq[1] = sz; return esq;
   };
 
   for (const c of sim.peds) {
@@ -159,8 +161,11 @@ export function pasoPeatones(sim, dt, t) {
     const limpK = c.cojea > 0 ? (1 - c.cojea * .42) : 1;
     c.gesto = 0;
 
+    // nadie se para en mitad de la calzada: si le pilla cruzando, primero llega a la otra acera
+    if (c.paso && c.quieto > 0 && !c.susto && !c.fijo && !(c.aturdido > 0) && !c.mente?.confronta) c.quieto = 0;
     if (c.fijo || c.quieto > 0) {
       if (c.quieto > 0 && !c.susto) {
+        if (c.ped && !c.fijo && !c.va && !c.sit && !c.paso && !(c.mente && (c.mente.confronta || c.mente.curiosea || c.mente.ayuda || c.mente.vuelve))) aLaAcera(sim, c, c, dt);
         c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 6);
         c.av = c.curV;
         if (c.mente?.confronta || c.mente?.enfado > .35) c.gesto = .85;
@@ -173,16 +178,24 @@ export function pasoPeatones(sim, dt, t) {
       const tx = Math.sin(c.huye) + ex * .6, tz = Math.cos(c.huye) + ez * .6;
       c.miraA = null;
       anda(c, dt, Math.atan2(tx, tz), (c.delito === 'hurto' ? 4.9 : 4.4) * limpK, M);
-      if ((c.susto -= dt) <= 0) { const r = M.nearRoad(c.x, c.z, 30, e => e.cls >= 3 && e.cls !== 10); if (r) { Object.assign(c, { ped: true, e: r.e, dir: rnd() < .5 ? 1 : -1, side: c.side || 1, v: VEL_ROL[rol] * (.85 + rnd() * .3), sigue: null }); c.s = c.dir > 0 ? r.s : r.e.len - r.s; } else c.gone = 6; }
+      if ((c.susto -= dt) <= 0) { c.va = null; if (reengancha(sim, c)) c.v = VEL_ROL[rol] * (.85 + rnd() * .3); else c.gone = 6; }
       continue;
     }
     // un coche rapido encima: paso atras lateral hacia la acera
     if ((c.ped || c.sigue) && !c.salto) for (const o of sim.traffic) if (o.v > 3.5 && Math.abs(o.x - c.x) < 4.8 && Math.abs(o.z - c.z) < 4.8) { const fx = Math.sin(o.h), fz = Math.cos(o.h), f = (c.x - o.x) * fx + (c.z - o.z) * fz, l = (c.x - o.x) * fz - (c.z - o.z) * fx; if (f > 0 && f < 4.8 && Math.abs(l) < 1.55) { c.salto = .36; c.saltoH = Math.atan2(fz * Math.sign(l || 1), -fx * Math.sign(l || 1)); c.miraA = Math.atan2(o.x - c.x, o.z - c.z); } }
     if (c.salto > 0) { c.salto -= dt; c.x += Math.sin(c.saltoH) * 3.4 * dt; c.z += Math.cos(c.saltoH) * 3.4 * dt; c.av = 2.6; if (c.salto <= 0) c.salto = 0; continue; }
+    // va derecho a un sitio cercano (su coche, un banco, alguien) por donde ya ha comprobado que se puede
+    if (c.va) {
+      const v = c.va, d = Math.hypot(v.x - c.x, v.z - c.z);
+      if ((v.t -= dt) < 0) c.va = null;
+      else if (d > (v.cerca ?? .7)) { const h = Math.atan2(v.x - c.x, v.z - c.z), [ex, ez] = esquiva(c, h), k = Math.min(1, d * .6); anda(c, dt, Math.atan2(Math.sin(h) + ex * k, Math.cos(h) + ez * k), Math.min(v.v || c.v || 1.3, Math.max(.6, d * 2)) * limpK, M); }
+      else { c.va = null; c.curV = c.av = 0; v.llega?.(c); }
+      continue;
+    }
     if (c.sigue) {
       const L = c.sigue;
       if (!presentes.has(L) || L.down || L.susto > 0) {
-        const r = M.nearRoad(c.x, c.z, 30, e => e.cls >= 3 && e.cls !== 10); c.sigue = null; if (r) { Object.assign(c, { ped: true, e: r.e, dir: L.dir || 1, side: L.side || 1, v: VEL_ROL[rol] }); c.s = c.dir > 0 ? r.s : r.e.len - r.s; } else c.gone = 6; continue;
+        c.sigue = null; c.v = VEL_ROL[rol]; if (!reengancha(sim, c)) c.gone = 6; continue;
       }
       let gx, gz, mira;
       if (L.charla > 0) {
@@ -203,6 +216,7 @@ export function pasoPeatones(sim, dt, t) {
     // velocidad propia por arquetipo (deportistas corren de forma realista)
     if (!c.vBaseRol) { c.vBaseRol = 1; c.v = rol === 'deportista' ? 2.65 + rnd() * .65 : VEL_ROL[rol] * (.82 + rnd() * .34); }
     // paradas naturales: charlar cara a cara en grupo con gestos, mirar escaparates, hacer fotos o apresurarse de repente
+    if (c.paso) c.charla = 0;
     if (c.charla > 0) {
       c.charla -= dt; aLaAcera(sim, c, c, dt);
       c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 7);
@@ -211,7 +225,7 @@ export function pasoPeatones(sim, dt, t) {
       if (c.miraA !== undefined && c.miraA !== null) c.h += angDiff(c.miraA, c.h) * Math.min(1, dt * 4);
       continue;
     }
-    if (rol !== 'deportista' && (c.ganas = (c.ganas ?? 14 + rnd() * 48) - dt) < 0) {
+    if (!c.paso && rol !== 'deportista' && (c.ganas = (c.ganas ?? 14 + rnd() * 48) - dt) < 0) {
       c.ganas = rol === 'turista' ? 18 + rnd() * 40 : 28 + rnd() * 72;
       const ev = rnd();
       // un trabajador o vecino a veces mira la hora y aprieta el paso porque llega tarde
@@ -225,7 +239,7 @@ export function pasoPeatones(sim, dt, t) {
       } else {
         c.charla = c.grupo ? 7 + rnd() * 13 : rol === 'turista' ? 3.5 + rnd() * 5.5 : 2.5 + rnd() * 4.5;
         const buck = grid.get(keyC(Math.floor(c.x / CS), Math.floor(c.z / CS))) || [];
-        const amigo = buck.find(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 2.2);
+        const amigo = buck.find(o => o !== c && !o.paso && !o.va && !o.sigue && Math.hypot(o.x - c.x, o.z - c.z) < 2.2);
         if (amigo) {
           c.conAmigo = true;
           c.miraA = Math.atan2(amigo.x - c.x, amigo.z - c.z);
@@ -243,10 +257,12 @@ export function pasoPeatones(sim, dt, t) {
     const impaciente = ((c.mente?.t?.paciencia ?? .5) < .30 || c.prisaExtra > 0) && rol !== 'turista';
     // se para en el bordillo, no en el centro del cruce; para doblar la esquina sigue por la acera sin bajar a la calzada
     if (!c.paso && c.borde === undefined) c.borde = bordillo(sim, c.e, n);
-    const alCruce = queda < (c.borde ?? 1.3) && !c.paso, salta = () => { sim.next(c); const o = c.dir > 0 ? c.e.a : c.e.b; c.s = Math.max(c.s, bordillo(sim, c.e, o)); c.borde = undefined; };
+    const alCruce = queda < (c.borde ?? 1.3) && !c.paso, salta = () => { sim.next(c); const o = c.dir > 0 ? c.e.a : c.e.b; c.s = Math.max(c.s, bordillo(sim, c.e, o)); c.borde = undefined; c.giro = true; };
     if (alCruce && !hayQueCruzar) { salta(); continue; }
     if (alCruce) {
-      if (puedeCruzar(sim, c, n, t, impaciente) || (c.aguarda = (c.aguarda || 0) + dt) > (impaciente ? 16 : 36)) { c.paso = true; c.aguarda = 0; c.miraA = null; salta(); }
+      // quien lleva mucho esperando apura mas el hueco, pero nunca se tira delante de un coche; y si no hay manera, se vuelve
+      if (puedeCruzar(sim, c, n, t, impaciente) || (c.aguarda = (c.aguarda || 0) + dt) > (impaciente ? 16 : 36) && puedeCruzar(sim, c, n, t, 'apurado')) { c.paso = true; c.aguarda = 0; c.miraA = null; salta(); }
+      else if (c.aguarda > 70) { c.dir = -c.dir; c.s = queda; c.pasos = null; c.borde = undefined; c.aguarda = 0; continue; }
       else {
         const g0 = sim.target(c);
         c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 8);
@@ -270,7 +286,14 @@ export function pasoPeatones(sim, dt, t) {
     let g = sim.target(c);
     const vObj = c.v * (rol === 'deportista' ? 1 : ritmoHora) * prisaCruce * limpK;
     const lejos = Math.hypot(g.x - c.x, g.z - c.z);
-    if (lejos > 1.6 && lejos < 30) {
+    // se ha quedado lejos de por donde iba (un recado, un empujon): no cruza media calle para volver, sigue desde donde esta
+    if (lejos >= 30 || !c.paso && !c.giro && lejos > 7) { if (!reengancha(sim, c)) c.gone = 6; continue; }
+    if (lejos <= 1.6) c.giro = false;
+    // contra una pared sin avanzar: media vuelta
+    if (t - (c.andaT ?? -9) > .5) { c.atasco = 0; c.ax = c.x; c.az = c.z; }
+    c.andaT = t;
+    if ((c.atasco += dt) > 3) { if (Math.hypot(c.x - c.ax, c.z - c.az) < .7) { c.dir = -c.dir; c.s = Math.max(0, c.e.len - c.s); c.pasos = null; c.paso = false; c.borde = undefined; c.giro = true; } c.atasco = 0; c.ax = c.x; c.az = c.z; }
+    if (lejos > 1.6) {
       const baseH = Math.atan2(g.x - c.x, g.z - c.z);
       const [ex, ez] = esquiva(c, baseH);
       anda(c, dt, Math.atan2(Math.sin(baseH) + ex, Math.cos(baseH) + ez), vObj, M);

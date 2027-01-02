@@ -766,7 +766,7 @@ function quadro(now) {
     hornero?.apaga(); tiempo?.calla(); post.render(sala, camera, .7, 0); juego.despues(dt, T); hud(dt, peers); return;
   }
   let real = null; if (playing && !ride && p.mode !== 'copiloto' && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
-  sim.drawPeople(peers, camMode === 2 || !!ride, camera.position);
+  sim.drawPeople(peers, camMode === 2 || !!ride, camera.position, camera);
   p.armado = p.mode === 'foot' && armas.actual !== 'manos'; p.arma = p.mode === 'foot' ? armas.actual : '';
   (chatter || (chatter = createChatter(camera, $('chatter'), habla))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: tiempo?.lluvia > .3, playa: !!M.playa(p.x, p.z) });
   { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }

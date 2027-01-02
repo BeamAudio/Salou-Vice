@@ -28,7 +28,10 @@ export function creaMundoRed({ sim, net, W, M, scene, p, pers, estrellas, destro
   const usados = new Map();  // rid -> { id, t } (lo conduce otro: nadie mas lo vuelve a crear hasta t)
   const fantasmas = new Map(), medicos = new Map(); // ambulancias y sanitarios de otros
   const ajenosControl = new Map();
-  let serie = 0, seq = 0, turno = 0, reloj = 0, tomados = new Set(), cola = [];
+  let serie = 0, seq = 0, turno = 0, reloj = 0, tomados = new Set(), cola = [], mandados = 0;
+  // lo que dice la gente se oye en todos los equipos
+  const diAqui = sim.dice;
+  sim.dice = (c, t) => { if (!c.de) c.dicho = { t, h: performance.now() }; if (!(Math.hypot(c.x - p.x, c.z - p.z) > 35)) diAqui?.(c, t); };
   let entrada = 0;
   const ahora = () => performance.now();
   const yo = () => net.myId;
@@ -91,7 +94,9 @@ export function creaMundoRed({ sim, net, W, M, scene, p, pers, estrellas, destro
     d.k = []; for (const k of pers.controles) for (const m of k.conos) d.k.push([d1(m.position.x), d1(m.position.z)]);
     d.s = servicios.activos.filter(s => s.mesh || s.fase !== 'vuelve').map(s => [marca(s), s.clase, d1(s.px), d1(s.pz), h2(s.h), d1(s.v), s.fase]);
     d.m = servicios.sanitarios.map(q => [marca(q), d1(q.x), d1(q.z), h2(q.h), d1(q.av || 0), q.look, q.rodilla ? 1 : 0]);
-    if (turno % 18 === 1) { d.z = [...destroz.rotos.keys()].slice(-350); d.t = [...tomados].slice(-350); }
+    d.h = []; for (const c of sim.peds) if (mio(c) && c.dicho && !c.dicho.ido && ahora() - c.dicho.h < 1500) { c.dicho.ido = true; d.h.push([marca(c), String(c.dicho.t).slice(0, 120)]); }
+    if (turno % 18 === 1) d.z = [...destroz.rotos.keys()].slice(-350);
+    if (turno % 18 === 1 || tomados.size !== mandados) { mandados = tomados.size; d.t = [...tomados].slice(-350); } // un coche que alguien se lleva desaparece ya
     return d;
   }
   function envia(dt) {
@@ -99,7 +104,7 @@ export function creaMundoRed({ sim, net, W, M, scene, p, pers, estrellas, destro
     if (!yaJuega() || !net.peers.size || net.mode === 'sala') return;
     if (dentro()) return; // dentro de un local la calle esta parada: que la lleven otros
     entrada ||= Math.round(ahoraMs());
-    const d = compone(), u = [p.veh?.rid, p.subida?.v?.rid].filter(Boolean);
+    const d = compone(), u = [p.veh?.rid, p.subida?.v?.rid, ...(sim.consumidos?.keys() || [])].filter(Boolean);
     // se parte en mensajes pequeños (el rele tiene un tope); una lista larga va en varios trozos
     const trozos = [{}]; let largo = 0;
     for (const [k, L] of Object.entries(d)) { trozos.at(-1)[k] ||= []; for (const e of L) { const n = JSON.stringify(e).length + 1; if (largo + n > TROZO) { trozos.push({ [k]: [] }); largo = 0; } trozos.at(-1)[k].push(e); largo += n; } }
@@ -157,6 +162,7 @@ export function creaMundoRed({ sim, net, W, M, scene, p, pers, estrellas, destro
       }
       for (const [rid, e] of espejos) if (e.peer === id && e.kind === kind && !visto.has(rid)) suelta(rid, e, posDe(id));
     }
+    if (d.h) for (const s of d.h) { const e = espejos.get(s?.[0]); if (e && e.kind === 'p' && typeof s[1] === 'string' && dist(e.obj, p) < 28) diAqui?.(e.obj, s[1].slice(0, 120)); }
     if (d.f) patrullas(id, o, d.f);
     if (d.k) conos(id, d.k);
     if (d.s) vehiculos(id, d.s);
@@ -209,8 +215,8 @@ export function creaMundoRed({ sim, net, W, M, scene, p, pers, estrellas, destro
     if (e.kind !== 'a' && e.kind !== 'l' && mio > VISTA[e.kind] * 1.2) { borra(e.kind, o); espejos.delete(rid); return; } // ya no se ve: fuera, que no se acumulen
     // me la quedo si la tengo encima (y el no tanto), o si aqui le ha pasado algo que alli no
     if (e.kind !== 'a' && !dentro()) {
-      const rodando = p.mode === 'car' || p.mode === 'boat', cerca = e.kind === 'c' ? rodando ? Math.max(14, Math.abs(p.v) * 1.3) : 5 : e.kind === 'p' ? rodando ? Math.max(9, Math.abs(p.v) * .8) : 4 : 7;
-      if (mio < cerca && mio < suyo - 2 && t - e.desde > 900) return adopta(rid, e);
+      const rodando = p.mode === 'car' || p.mode === 'boat', cerca = e.kind === 'c' ? rodando ? Math.max(14, Math.min(34, Math.abs(p.v) * .8)) : 5 : e.kind === 'p' ? rodando ? Math.max(9, Math.abs(p.v) * .8) : 4 : 7;
+      if (mio < cerca && mio < suyo - (rodando ? 8 : 2) && t - e.desde > 1500) return adopta(rid, e);
     }
     if (e.kind === 'p' && (o.down || o.muneco) && !e.cae || e.kind === 'c' && o.averiado > 0 && !e.averia) return adopta(rid, e);
     if (e.kind === 'a' && (o.down || o.muneco) && !e.cae) { e.cae = true; }
@@ -324,6 +330,7 @@ export function creaMundoRed({ sim, net, W, M, scene, p, pers, estrellas, destro
   return {
     paso, envia,
     espejos, otros, fantasmas, medicos,
+    toma(o) { const e = o?.de && espejos.get(o.rid); if (e) adopta(o.rid, e); }, // hablar con alguien lo trae a este equipo
     dibuja(C) {
       for (const q of medicos.values()) {
         if (Math.hypot(q.x - p.x, q.z - p.z) > 90) continue;

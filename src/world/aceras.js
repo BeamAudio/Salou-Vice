@@ -2,6 +2,7 @@
 // (sin pisar la calzada) y los dos lados de una misma calle se unen por un paso de peatones (con su coste de espera).
 import { caminoMinimo } from './grafo.js';
 import { andable, recta } from './rutas.js';
+import { aceraMala } from '../pisar.js';
 
 const PASO = 14; // metros de mas que "cuesta" cruzar: esperar y mirar
 
@@ -42,7 +43,7 @@ export function creaAceras(M) {
       // a lo largo de la acera
       const otro = t.a === nd ? t.b : t.a;
       nodos.set(String(otro), otro);
-      out.push([`${otro}|${i}|${s}`, t.len]);
+      out.push([`${otro}|${i}|${s}`, t.len * (aceraMala(M, t, +s) ? 6 : 1)]);
       // dentro del cruce
       for (const [destinoLado, coste] of cruce(nd).get(`${i}:${s}`) || []) out.push([`${nodo}|${destinoLado.replace(':', '|')}`, coste + .1]);
       return out;

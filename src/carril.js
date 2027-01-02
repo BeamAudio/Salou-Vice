@@ -4,6 +4,7 @@ import { azar } from './core/semilla.js';
 import { DRIVE } from './map.js';
 import { rutaCoche, ciclable } from './world/rutas.js';
 import { creaAceras } from './world/aceras.js';
+import { ladoDe, pisable } from './pisar.js';
 import { angDiff } from './angulo.js';
 import { dirige } from './world/direccion.js';
 
@@ -42,7 +43,7 @@ export const CARRIL = {
       if (c.e.anillo !== undefined) { const fuera = opts.filter(o => o.e.anillo === undefined); if (fuera.length && rnd() < .5) { c.e = fuera[0].e; c.dir = fuera[0].dir; c.s = 0; return true; } }
     }
     let tot = 0; for (const o of opts) tot += o.w; let r = rnd() * tot;
-    for (const o of opts) if ((r -= o.w) <= 0) { c.e = o.e; c.dir = o.dir; c.s = 0; if (ped && !c.pideRuta) { c.pideRuta = true; (this.porRutar ||= []).push(c); } return true; }
+    for (const o of opts) if ((r -= o.w) <= 0) { if (ped) c.side = ladoDe(this.M, o.e, o.dir > 0 ? Math.min(6, o.e.len / 2) : Math.max(o.e.len - 6, o.e.len / 2), c.x, c.z, (c.side || 1) * c.dir * o.dir); c.e = o.e; c.dir = o.dir; c.s = 0; if (ped && !c.pideRuta) { c.pideRuta = true; (this.porRutar ||= []).push(c); } return true; }
     c.e = opts[0].e; c.dir = opts[0].dir; c.s = 0; return true;
   },
   // destino lejano de la red de calles: el coche toma la ruta mas corta hasta el (ver next)
@@ -51,7 +52,8 @@ export const CARRIL = {
     const k = c.intentos = ((c.intentos || 0) + 1) % 4; {
       // de preferencia hacia delante: nadie sale de casa para volverse en la primera esquina
       const a = c.h === undefined || k > 2 ? rnd() * TAU : Math.PI / 2 - c.h + (rnd() - .5) * 3, d = 450 + rnd() * 650;
-      const q = this.M.nearRoad(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, 90, e => e.cls < 8);
+      const fin = c.npc && k === 1 && c.destino; // quien tiene a donde ir, va
+      const q = this.M.nearRoad(fin ? fin.x : c.x + Math.cos(a) * d, fin ? fin.z : c.z + Math.sin(a) * d, 90, e => e.cls < 8);
       if (!q) return null;
       const destino = q.e.one || rnd() < .5 ? q.e.b : q.e.a;
       if (destino === origen) return null;
@@ -69,9 +71,10 @@ export const CARRIL = {
   },
   // el peaton tiene un destino a unas calles y va por las aceras (src/world/aceras.js); al llegar elige otro
   sigueRutaPie(c) {
-    c.pideRuta = false;
-    if (c.pasos?.length || !c.e || rnd() < .15) return;
-    const a = rnd() * TAU, d = 150 + rnd() * 300, q = this.M.nearRoad(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, 80, e => e.cls >= 3 && e.cls !== 10);
+    c.pideRuta = false; c.enRuta = false;
+    const m = c.meta; if (c.pasos?.length || !c.e || !m && rnd() < .15) return;
+    // con un objetivo se va hacia el por las aceras; sin el, a cualquier sitio de por alli
+    const a = rnd() * TAU, d = 150 + rnd() * 300, q = this.M.nearRoad(m ? m.x : c.x + Math.cos(a) * d, m ? m.z : c.z + Math.sin(a) * d, 80, pisable);
     if (!q) return;
     this.aceras ||= creaAceras(this.M);
     c.pasos = this.aceras.ruta(c.dir > 0 ? c.e.b : c.e.a, c.e, c.side || 1, rnd() < .5 ? q.e.a : q.e.b, { maxNodos: 2500 });

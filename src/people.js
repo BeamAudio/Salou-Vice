@@ -140,8 +140,12 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
   mueve(scene) { for (const m of this.todos) scene.add(m); } // las mismas personas, en otra escena (un interior)
   // coloca los huesos de K segun las partes de un cuerpo, respecto a (cx, cy, cz)
   viste(K, parte, D, o, cx, cy, cz) {
-    for (const [nombre, b] of Object.entries(this.bi)) {
-      const h = this.hueso(K, nombre, b), c = (/Foot|Toe/.test(nombre) && parte('pie' + h.parte.slice(-1))) || parte(h.parte), p = c.p || c.translation(), q = c.q || c.rotation();
+    // cada parte del cuerpo se le pregunta a la fisica una vez, no una por hueso (hay 60 huesos y 15 partes)
+    const leidas = this._leidas ||= new Map(); leidas.clear();
+    const lee = n => { let v = leidas.get(n); if (v === undefined) { const c = parte(n); leidas.set(n, v = c ? { p: c.p || c.translation(), q: c.q || c.rotation() } : null); } return v; };
+    this.huesos_ ||= Object.entries(this.bi);
+    for (const [nombre, b] of this.huesos_) {
+      const h = this.hueso(K, nombre, b), { p, q } = (/Foot|Toe/.test(nombre) && lee('pie' + h.parte.slice(-1))) || lee(h.parte);
       _q.set(q.x, q.y, q.z, q.w); _v.set(h.art[0], h.art[1], h.art[2]).applyQuaternion(_q); _v.x += p.x - cx; _v.y += p.y - cy; _v.z += p.z - cz;
       _q.multiply(h.q);
       const j = K.joints[b]; _m.compose(_v, _q, _u).multiply(_t.makeTranslation(-j[0], -j[1], -j[2]));

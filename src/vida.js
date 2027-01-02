@@ -4,6 +4,9 @@ import { tiempoSim } from './core/reloj.js';
 // paseando al perro, musicos con su corro, barrenderos, camareros, heladeros y socorristas; los coches van a un destino,
 // aparcan, reparten en doble fila, tocan el claxon y se apartan de las sirenas.
 import * as THREE from 'three';
+import { directo, reengancha } from './pisar.js';
+import { objetivo } from './agenda.js';
+import { CLIMA } from './tiempo.js';
 
 const rnd = () => azar.flujo('vida')(), TAU = Math.PI * 2;
 
@@ -27,20 +30,23 @@ export function creaVida({ scene, M, W, sim, p, sonido }) {
     const h = sim.hora ?? 13, r = rnd(), lejos = (rad) => { const a = rnd() * TAU; return { x: c.x + Math.cos(a) * rad, z: c.z + Math.sin(a) * rad }; };
     const sitio = t => { const L = puntos.filter(q => q.t === t && Math.hypot(q.x - c.x, q.z - c.z) < 140); return L[rnd() * L.length | 0]; };
     const resto = () => { const L = sim.lugares?.comer.filter(q => Math.hypot(q.lx - c.x, q.lz - c.z) < 220); const q = L?.[rnd() * L.length | 0]; return q && { ...sim.lugares.puerta(q) }; };
-    const comidas = h >= 13 && h < 16 || h >= 20 && h < 23;
+    const que = objetivo(c.look, h, CLIMA.lluvia || 0);
     let q = null, hace = 'entra';
-    if (comidas && r < .45) { q = resto(); hace = 'terraza'; }
-    else if (r < .6 && (q = sitio(5))) hace = 'parada';
-    else if (r < .75 && (q = sitio(6))) hace = 'banco';
-    else if (h >= 9 && h < 19 && r < .9) for (let i = 0; i < 6 && !q; i++) { const a = lejos(60 + rnd() * 120); if (M.playa(a.x, a.z) && M.H(a.x, a.z) > .3) { q = a; hace = 'playa'; } }
-    return q ? { x: q.x, z: q.z, h: q.h, hace, paciencia: 90 } : { ...lejos(150 + rnd() * 150), hace: 'entra', paciencia: 120 };
+    if (que === 'comer') { q = resto(); hace = 'terraza'; }
+    else if (que === 'bus') { q = sitio(5); hace = 'parada'; }
+    else if (que === 'descanso' || que === 'paseo' && r < .5) { q = sitio(6); hace = 'banco'; }
+    else if (que === 'playa') for (let i = 0; i < 8 && !q; i++) { const a = lejos(60 + rnd() * 160); if (M.playa(a.x, a.z) && M.H(a.x, a.z) > .3) { q = a; hace = 'playa'; } }
+    else if (que === 'fiesta') { q = sim.fiesta?.find(d => Math.hypot(d.x - c.x, d.z - c.z) < 350) || null; }
+    return q ? { x: q.x, z: q.z, h: q.h, hace, que, paciencia: 150 } : { ...lejos(150 + rnd() * 150), hace: 'entra', que, paciencia: 150 };
   }
   function llega(c) {
-    const m = c.meta; c.meta = null;
-    if (m.hace === 'banco' || m.hace === 'terraza') { c.quieto = 25 + rnd() * 60; c.sit = 'silla'; c.x = m.x + (rnd() - .5); c.z = m.z + (rnd() - .5); if (m.h !== undefined) c.h = m.h; }
-    else if (m.hace === 'parada') { c.quieto = 30 + rnd() * 90; c.x = m.x + (rnd() - .5) * 2.4; c.z = m.z + (rnd() - .5) * 1.2; }
-    else if (m.hace === 'playa') { c.quieto = 200; c.beach = true; c.ped = false; c.sit = rnd() < .6; c.h = rnd() * TAU; }
-    else if (Math.hypot(c.x - p.x, c.z - p.z) > 18) c.gone = 9; // entra en un portal
+    const m = c.meta;
+    if (m.hace === 'playa') { if (!M.playa(c.x, c.z)) return; c.meta = null; c.quieto = 200; c.beach = true; c.ped = false; c.sit = rnd() < .6; c.h = rnd() * TAU; return; }
+    if (m.hace === 'entra') { c.meta = null; if (Math.hypot(c.x - p.x, c.z - p.z) > 45 && !sim.observado?.(c, 45)) c.gone = 9; return; } // entra en un portal, sin que nadie lo vea esfumarse
+    // los ultimos metros, andando: nadie aparece de golpe en el banco
+    const x = m.x + (rnd() - .5), z = m.z + (rnd() - .5); if (!directo(M, c.x, c.z, x, z, 2)) return;
+    c.meta = null;
+    c.va = { x, z, t: 20, cerca: .5, llega: () => { c.actividad = true; if (m.hace === 'parada') c.quieto = 30 + rnd() * 90; else { c.quieto = 25 + rnd() * 60; c.sit = 'silla'; if (m.h !== undefined) c.h = m.h; } } };
   }
 
   // ---- escenas de calle: cada una coloca a su gente y la dirige mientras estas cerca
@@ -78,20 +84,26 @@ export function creaVida({ scene, M, W, sim, p, sonido }) {
     const aparca = [];
     for (const c of sim.traffic) {
       if (c.de) continue;
-      let orilla = 0;
+      let orilla = 0; if (c.npc) c.edad += dt;
       for (const s of sirenas) { const dx = s.x - c.x, dz = s.z - c.z, f = dx * Math.sin(c.h) + dz * Math.cos(c.h); if (f < 2 && f > -45 && Math.abs(dx * Math.cos(c.h) - dz * Math.sin(c.h)) < 7) { orilla = 2; c.v = Math.min(c.v, 3); } }
-      const calle = c.e.cls >= 5 && c.e.cls <= 7 && c.e.len > 25 && c.s > 8 && c.s < c.e.len - 14;
+      const calle = c.e.cls >= (c.npc ? 3 : 5) && c.e.cls <= 7 && c.e.len > (c.npc ? 20 : 25) && c.s > (c.npc ? 5 : 8) && c.s < c.e.len - (c.npc ? 9 : 14);
+      const llegando = c.npc ? c.edad > 200 || !c.destino || c.edad > 15 && Math.hypot(c.destino.x - c.x, c.destino.z - c.z) < 80 : (c.viaje = (c.viaje ?? 40 + rnd() * 500) - dt) < 0;
       // llega a su destino: se arrima y, una vez fuera del carril, deja de ser trafico y queda aparcado
-      if ((c.viaje = (c.viaje ?? 40 + rnd() * 500) - dt) < 0 && calle && c.type !== 'patin') { orilla = 2.3; c.v = Math.min(c.v, 2.5); if (c.orilla > 2) aparca.push(c); }
+      if (llegando && calle && c.type !== 'patin') { orilla = 2.3; c.v = Math.min(c.v, 2.5); if (c.orilla > 2) aparca.push(c); }
       c.orilla = (c.orilla || 0) + (orilla - (c.orilla || 0)) * Math.min(1, dt * 1.2);
       if (c.stuck > 4 && c.motivo === 'coche' && (c.pita = (c.pita ?? rnd() * 4) - dt) < 0) { c.pita = 6 + rnd() * 10; sonido('claxon', c.x, c.z, .7); }
     }
     for (const c of aparca) {
-      sim.traffic.splice(sim.traffic.indexOf(c), 1); Object.assign(c, { kind: 'car', v: 0, y: c.mesh.position.y }); sim.loose.push(c); aparcados.push(c);
-      const x = c.x - Math.cos(c.h) * 1.4, z = c.z + Math.sin(c.h) * 1.4; if (libre(x, z)) persona(x, z, c.h - Math.PI / 2, { fijo: false, ped: false, quieto: 4, chofer: true });
+      // sin montarse encima de otro aparcado: si el sitio esta ocupado, sigue hasta el siguiente hueco
+      const junto = o => o !== c && Math.abs(o.x - c.x) < 4.5 && Math.abs(o.z - c.z) < 4.5 && Math.hypot(o.x - c.x, o.z - c.z) < 4.2;
+      if (sim.loose.some(junto) || W.near?.(c.x, c.z)?.some(ch => ch.parked?.some(junto))) continue;
+      sim.traffic.splice(sim.traffic.indexOf(c), 1); if (c.fis) { sim.fis?.quitaCoche(c.fis); c.fis = null; }
+      sim.agenda?.gasta(c); const que = c.que, fin = c.destino; // el coche aparcado es otra cosa para los demas equipos
+      Object.assign(c, { kind: 'car', v: 0, y: c.mesh.position.y, npc: false }); sim.loose.push(c); aparcados.push(c);
+      sim.agenda?.baja(c, c.look, que, fin);
     }
     // los aparcados desaparecen cuando ya no se ven
-    for (let i = aparcados.length - 1; i >= 0; i--) { const c = aparcados[i], k = sim.loose.indexOf(c); if (k < 0) { aparcados.splice(i, 1); continue; } if (Math.hypot(c.x - p.x, c.z - p.z) > 220 || aparcados.length > 14 && i === 0 && Math.hypot(c.x - p.x, c.z - p.z) > 60) { scene.remove(c.mesh); sim.loose.splice(k, 1); aparcados.splice(i, 1); } }
+    for (let i = aparcados.length - 1; i >= 0; i--) { const c = aparcados[i], k = sim.loose.indexOf(c); if (k < 0) { aparcados.splice(i, 1); continue; } if (Math.hypot(c.x - p.x, c.z - p.z) > 220 && !sim.observado?.(c, 150) || aparcados.length > 14 && i === 0 && Math.hypot(c.x - p.x, c.z - p.z) > 60) { scene.remove(c.mesh); sim.loose.splice(k, 1); aparcados.splice(i, 1); } }
   }
 
   return {
@@ -100,18 +112,20 @@ export function creaVida({ scene, M, W, sim, p, sonido }) {
     rumbo(c, q) { const m = c.meta || (c.destino && c.destino); if (!m) return 1; const x = q.x - c.x, z = q.z - c.z, mx = m.x - c.x, mz = m.z - c.z, k = (x * mx + z * mz) / (Math.hypot(x, z) * Math.hypot(mx, mz) || 1); return k > .5 ? 6 : k > 0 ? 2 : .25; },
     paso(dt, sirenas) {
       if ((revisa -= dt) < 0) { revisa = 2; puntos = bancos(); monta();
-        for (const c of sim.traffic) if (!c.destino || Math.hypot(c.destino.x - c.x, c.destino.z - c.z) < 60) { const a = rnd() * TAU; c.destino = { x: c.x + Math.cos(a) * 500, z: c.z + Math.sin(a) * 500 }; }
+        for (const c of sim.traffic) if (!c.npc && (!c.destino || Math.hypot(c.destino.x - c.x, c.destino.z - c.z) < 60)) { const a = rnd() * TAU; c.destino = { x: c.x + Math.cos(a) * 500, z: c.z + Math.sin(a) * 500 }; }
         for (let i = escenas.length - 1; i >= 0; i--) { const e = escenas[i]; if (Math.hypot(e.x - p.x, e.z - p.z) > 170 || e.t > 240 && Math.hypot(e.x - p.x, e.z - p.z) > 60) { for (const c of e.gente) c.gone = 9; escenas.splice(i, 1); } }
       }
       const h = sim.hora ?? 13;
       for (const c of sim.peds) {
         if (c.down || c.susto > 0) { c.sit = false; c.quieto = 0; continue; }
-        if (c.quieto > 0) { c.quieto -= dt; c.av = 0; if (c.quieto <= 0) { c.sit = false; if (c.chofer) c.gone = 9; else if (!c.beach) c.meta = meta(c); } continue; }
-        if (!c.ped || c.sigue || c.fijo) continue;
+        if (c.quieto > 0) { c.quieto -= dt; c.av = 0; if (c.quieto <= 0) { c.sit = false; if (c.actividad) { c.actividad = false; if (c.coche) c.vuelveCoche = true; } } continue; }
+        if (!c.ped || c.sigue || c.fijo || c.va || c.de || c.acompana > 0) continue;
         if (c.corre === undefined) { c.corre = (h >= 7 && h < 11 || h >= 18 && h < 21) && !c.grupo && rnd() < .08; if (c.corre) c.v = 3 + rnd() * .6; c.borracho = (h >= 3 && h < 6) && rnd() < .25; }
         if (c.borracho) { c.x += Math.cos(c.h) * Math.sin(tiempoSim() * 1000 / 600 + c.look) * dt * .8; c.z -= Math.sin(c.h) * Math.sin(tiempoSim() * 1000 / 600 + c.look) * dt * .8; }
         if (c.corre) continue;
-        if (!c.meta) c.meta = meta(c); else if ((c.meta.paciencia -= dt) < 0) c.meta = null; else if (Math.hypot(c.meta.x - c.x, c.meta.z - c.z) < (c.meta.hace === 'entra' ? 25 : 14)) llega(c);
+        if (!c.meta) { c.meta = meta(c); c.pasos = null; if (c.e && !c.enRuta) { c.enRuta = true; (sim.porRutar ||= []).push(c); } }
+        else if ((c.meta.paciencia -= dt) < 0) c.meta = null;
+        else if (!((c.meta.espera -= dt) > 0) && Math.hypot(c.meta.x - c.x, c.meta.z - c.z) < (c.meta.hace === 'entra' ? 25 : 14)) { c.meta.espera = 1; llega(c); }
       }
       for (let i = escenas.length - 1; i >= 0; i--) { const e = escenas[i]; e.t += dt; if (e.gente.some(c => c.susto > 0 || c.down)) { for (const c of e.gente) c.fijo = false; escenas.splice(i, 1); continue; } e.paso?.(e, dt); }
       coches(dt, sirenas);

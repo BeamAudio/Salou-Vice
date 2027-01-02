@@ -3,6 +3,7 @@
 import { azar } from './core/semilla.js';
 import { caracter, rolDe, persona } from './caracter.js';
 import { reaccionFama } from './fama.js';
+import { enCalzada, directo } from './pisar.js';
 
 const rnd = () => azar.flujo('mente')();
 const TURNOS = 8; // cada persona piensa una vez cada 8 pasos: 130 cabezas cuestan lo que 16
@@ -70,7 +71,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
   const M = sim.M, sucesos = []; let turno = 0, callados = 0;
   // ¿hay linea de vista? Muestras cada 2,5 m: un edificio en medio la corta
   const ve = (ax, az, bx, bz) => { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 2.5); for (let k = 1; k < n; k++) if (M.inBuilding(ax + (bx - ax) * k / n, az + (bz - az) * k / n) >= 0) return false; return true; };
-  const habla = (c, tema, forzar = false) => { if (!forzar && (callados > 0 || Math.hypot(c.x - sim.p.x, c.z - sim.p.z) > 22)) return; callados = forzar ? 1.8 : 3.2; const L = DICE[tema] || DICE.mira; dice(c, L[rnd() * L.length | 0]); };
+  const habla = (c, tema, forzar = false) => { if (!forzar && (callados > 0 || Math.hypot(c.x - sim.p.x, c.z - sim.p.z) > 22 && !sim.observado?.(c, 22))) return; callados = forzar ? 1.8 : 3.2; const L = DICE[tema] || DICE.mira; dice(c, L[rnd() * L.length | 0]); };
   const suelta = c => { c.cola = null; c.sit = false; c.beach = false; c.charla = 0; c.quieto = 0; c.fijo = false; };
   const mirando = (c, x, z) => {
     const a = Math.atan2(x - c.x, z - c.z);
@@ -131,7 +132,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
 
   // va hacia un sitio y se queda a "para" metros mirando; devuelve true cuando ha llegado
   function acerca(c, m, para, v, dt) {
-    const dx = m.x - c.x, dz = m.z - c.z, d = Math.hypot(dx, dz); mirando(c, m.x, m.z); c.quieto = .3; c.av = 0;
+    const dx = m.x - c.x, dz = m.z - c.z, d = Math.hypot(dx, dz); mirando(c, m.x, m.z); c.quieto = .3; c.av = 0; c.paso = false; c.va = null;
     if (d <= para) return true;
     const k = Math.min(d - para, v * dt) / d, x = c.x + dx * k, z = c.z + dz * k; if (M.inBuilding(x, z) >= 0) return true;
     c.x = x; c.z = z; c.av = v; c.curV = v; c.phase += v * dt * 3.4; return false;
@@ -162,6 +163,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
       else if (lluvia() > .25) tema = 'saludo_lluvia';
       else if ((hora >= 22 || hora < 5) && q.rol === 'nocturno') tema = 'saludo_nocturno';
       habla(c, DICE[tema] ? tema : 'saludo_residente', true);
+      if (!servicio) sim.agenda?.charlaCon(c);
       return true;
     },
     // ayudar a un peaton caido a incorporarse
@@ -267,8 +269,13 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
               if (!q.dejaPaso) { q.dejaPaso = true; if (q.t.civico > .6) habla(c, 'aparta'); }
             } else {
               const ang = (c.look % 12) * .5236, r = 6.2 + (c.look % 4) * 1.1;
-              acerca(c, { x: q.curiosea.x + Math.sin(ang) * r, z: q.curiosea.z + Math.cos(ang) * r }, .9, 1.35, dt);
-              mirando(c, q.curiosea.x, q.curiosea.z);
+              const C = q.curiosea;
+              if (C.px === undefined) { // el corro se hace en la acera, y solo se acerca quien puede sin cruzar
+                let x = C.x + Math.sin(ang) * r, z = C.z + Math.cos(ang) * r; const v = enCalzada(M, x, z, .8);
+                if (v) { const s = Math.sign((x - v.x) * -v.dz + (z - v.z) * v.dx) || 1; x = v.x - v.dz * s * (v.e.hw + 1.6); z = v.z + v.dx * s * (v.e.hw + 1.6); }
+                C.px = x; C.pz = z; C.ok = directo(M, c.x, c.z, x, z);
+              }
+              if (!C.ok || acerca(c, { x: C.px, z: C.pz }, .9, 1.35, dt)) { c.quieto = .3; c.av = 0; mirando(c, C.x, C.z); }
             }
             if ((q.curiosea.t -= dt) < 0) q.curiosea = null;
           }
@@ -304,13 +311,13 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
         const mania = c.hojea > 0 || c.susto > 0 || q.confronta || q.ayuda ? null : (q.P ||= persona(c.look)).mania; if (c.hojea > 0) c.hojea -= paso;
         if (mania && dj < 45 && rnd() < .012) { if (mania === 'movil') c.hojea = 5 + rnd() * 9; else if (mania === 'canta') habla(c, 'canta'); else if (mania === 'reloj') { c.quieto = Math.max(c.quieto || 0, 1.1); c.gesto = .3; c.miraA = c.h; } else if (mania === 'estira' && !c.v) c.gesto = .5; else if (mania === 'mira' && !(c.quieto > 0)) { c.quieto = 1.5 + rnd() * 2.5; c.miraA = c.h + (rnd() < .5 ? 1 : -1) * 1.1; } }
         // saludos espontaneos entre conocidos que se cruzan en la acera
-        if (!(c.susto > 0) && !(c.quieto > 0) && !c.tension && !c.delito && !q.confronta && !q.ayuda && !(q.saludoNpcCd > 0) && q.t.sociable > .58 && lluvia() < .2 && dj < 36 && rnd() < .022) {
+        if (!(c.susto > 0) && !(c.quieto > 0) && !c.paso && !c.va && !c.tension && !c.delito && !q.confronta && !q.ayuda && !(q.saludoNpcCd > 0) && q.t.sociable > .58 && lluvia() < .2 && dj < 36 && rnd() < .022) {
           const G = sim.andando;
           if (G && G.size) {
             const bi = Math.floor(c.x / 8), bj = Math.floor(c.z / 8);
             const buck = G.get(bi * 16384 + bj);
             if (buck) for (const o of buck) {
-              if (o === c || o.down || o.susto > 0 || o.quieto > 0 || o.tension || o.delito || o.sigue === c || c.sigue === o) continue;
+              if (o === c || o.down || o.paso || o.va || o.susto > 0 || o.quieto > 0 || o.tension || o.delito || o.sigue === c || c.sigue === o) continue;
               const d2 = (o.x - c.x) ** 2 + (o.z - c.z) ** 2;
               if (d2 > 1.0 && d2 < 5.2) {
                 const ang = Math.atan2(o.x - c.x, o.z - c.z);
