@@ -84,8 +84,8 @@ export function creaLugares(jg) {
   // comisaria de los Mossos de Salou y Vila-seca, en la calle Salvador Espriu
   const mossos = puesto('policia', "Mossos d'Esquadra", 'Carrer de Salvador Espriu', 0, 0, MOSSOS);
   const puestos = [mossos, ...Object.values(POLI), ...Object.values(SALUD)];
-  // de donde salen los servicios: ambulancias de los centros de salud, gruas de la policia local y bomberos del parque de Cambrils (poligono Belianes)
-  const fuego = jg.geo(41.0852, 1.0605); jg.sim.bases = { ambulancia: Object.values(SALUD), grua: Object.values(POLI), bomberos: [{ n: 'Parc de Bombers de Cambrils', x: fuego[0], z: fuego[1] }], policia: Object.entries(POLI).map(([pueblo, q]) => ({ pueblo, n: q.n, x: q.x, z: q.z })), mossos: [{ pueblo: null, n: mossos.n, x: mossos.x, z: mossos.z }] };
+  // de donde salen los servicios: ambulancias de los centros de salud, gruas de la policia local y bomberos del parque de Cambrils (Carrer de les Ferreries con Indústria, poligono Belianes)
+  const fuego = jg.geo(41.07735, 1.04068); jg.sim.bases = { ambulancia: Object.values(SALUD), grua: Object.values(POLI), bomberos: [{ n: 'Parc de Bombers de Cambrils', x: fuego[0], z: fuego[1] }], policia: Object.entries(POLI).map(([pueblo, q]) => ({ pueblo, n: q.n, x: q.x, z: q.z })), mossos: [{ pueblo: null, n: mossos.n, x: mossos.x, z: mossos.z }] };
   // cada pueblo va a lo suyo; el que no tiene, a lo de su municipio
   const zona = () => { const lon = jg.p.x / 83916.68 + 1.14, lat = 41.0765 - jg.p.z / 111132; return lon < 1.117 ? 'Cambrils' : lat > 41.095 ? 'Vila-seca' : lon > 1.170 ? 'La Pineda' : 'Salou'; };
   const comisaria = () => POLI[zona() === 'La Pineda' ? 'Vila-seca' : zona()], centro = () => SALUD[zona() === 'Vila-seca' ? 'Salou' : zona()];
