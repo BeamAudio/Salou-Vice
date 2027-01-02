@@ -1,0 +1,36 @@
+{
+  "id": "./",
+  "name": "Salou Vice",
+  "short_name": "Salou Vice",
+  "description": "Juego 3D de mundo abierto y multijugador en la costa de Salou, Cambrils, Vilafortuny, Cap Salou, La Pineda y el aeropuerto de Reus.",
+  "lang": "es",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0a4a6e",
+  "theme_color": "#0a4a6e",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
