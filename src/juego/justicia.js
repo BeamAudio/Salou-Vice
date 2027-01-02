@@ -60,6 +60,8 @@ export function creaJusticia(jg) {
     habla('Buenas. Documentación y permiso, por favor.');
     if (ficha.conocido()) { habla('Un momento… a usted lo estábamos buscando.'); jg.estrellas = 1; return multa(); }
     if (!jg.E.puntos) return habla(jg.ley.sanciona('sinpuntos'));
+    const T_ = jg.p.veh?.type, falta = T_ === 'patin' || T_ === 'bici' ? null : esMoto(T_) ? 'moto' : 'coche';
+    if (falta && !jg.eco.carnet(falta)) { const n = Math.min(100, Math.max(0, jg.E.dinero)); jg.E.dinero -= n; jg.guarda(); habla('Sin permiso no puede conducir. ' + (n ? 'Son ' + n + ' euros, y el' : 'El') + ' vehículo se queda aquí.'); if (jg.p.veh) jg.sim.exit(true); return; }
     const a = jg.ley.alcoholemia();
     if (a) { habla('Ha dado ' + jg.E.alcohol.toFixed(2).replace('.', ',') + '. ' + jg.ley.sanciona(a) + ' El vehículo se queda aquí.'); if (jg.p.veh) jg.sim.exit(true); }
     else { habla('Todo en regla. Buen viaje.'); }
@@ -85,7 +87,7 @@ export function creaJusticia(jg) {
   function conduciendoSinPermiso(dt) {
     sinPermiso -= dt; const v = jg.p.veh; if (sinPermiso > 0 || jg.estrellas || !v) return;
     const falta = jg.p.mode === 'car' ? (v.type === 'patin' ? null : esMoto(v.type) ? 'moto' : 'coche') : jg.p.mode === 'boat' ? 'barco' : jg.p.mode === 'plane' ? 'avion' : null;
-    if (!falta || jg.eco.carnet(falta) || v.viaje || Math.abs(jg.p.v) < 3) return;
+    if (!falta || jg.eco.carnet(falta) || v.viaje || Math.abs(jg.p.v) < 3 || pers.controles.some(k => k.montado && Math.hypot(k.x - jg.p.x, k.z - jg.p.z) < 50)) return; // en un control, el permiso se pide al parar
     sinPermiso = 5; if (pers.coches.some(c => Math.hypot(c.x - jg.p.x, c.z - jg.p.z) < 18)) { sinPermiso = 180; delito(1, { visto: true, clave: 'sinpermiso' }); habla('¿Y su permiso? No puede conducir.'); }
   }
   function pasoEncargo() {
