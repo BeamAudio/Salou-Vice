@@ -56,10 +56,15 @@ export function creaDeporte(scene, M, sim) {
     const bandaU = q.l / 2, bandaV = q.w / 2;
     if (Math.abs(b.v) > bandaV) { b.v = Math.sign(b.v) * bandaV; b.dv *= -.6; }
     if (Math.abs(b.u) > bandaU) {
-      if (futbol && Math.abs(b.v) < 3.66 && b.y < 2.44) { G.goles[b.u > 0 ? 0 : 1]++; G.fiesta = 2; b.u = (b.u > 0 ? 1 : -1) * 2; b.v = b.du = b.dv = 0; b.y = 1; } // saca quien ha encajado
+      if (futbol && Math.abs(b.v) < 3.66 && b.y < 2.44) {
+        G.goles[b.u > 0 ? 0 : 1]++; G.fiesta = 2.6;
+        if (G.jugT > 0) { sim.avisa?.(`¡GOL! (${G.goles[0]}-${G.goles[1]})`); G.jugT = 0; }
+        b.u = (b.u > 0 ? 1 : -1) * 2; b.v = b.du = b.dv = 0; b.y = 1;
+      } // saca quien ha encajado
       else { b.u = Math.sign(b.u) * bandaU; b.du *= -.6; }
     }
     if (G.fiesta > 0) G.fiesta -= dt;
+    if (G.jugT > 0) G.jugT -= dt;
     G.toque -= dt;
     // quien esta mas cerca de la pelota en cada equipo va a por ella; los demas guardan su sitio
     const cerca = [null, null]; for (const j of G.gente) { if (j.portero) continue; const d = Math.hypot(j.u - b.u, j.v - b.v); if (!cerca[j.e] || d < cerca[j.e].d) cerca[j.e] = { j, d }; }
@@ -92,8 +97,12 @@ export function creaDeporte(scene, M, sim) {
     if (p.mode === 'foot') {
       const [pu, pv] = local(q, p.x, p.z);
       if (Math.hypot(pu - b.u, pv - b.v) < .8 && b.y < 2 && G.toque <= 0) {
-        G.toque = .3; const [u1, v1] = local(q, p.x + Math.sin(p.h) * 9, p.z + Math.cos(p.h) * 9), fuerte = Math.min(16, 6 + Math.abs(p.v) * 2.2);
-        if (!futbol && Math.hypot(u1 - Math.sign(u1) * gol, v1) < 8 && Math.abs(pu - Math.sign(u1) * gol) < 9) { b.y = 1.9; lanza(b, Math.sign(u1) * gol, 0, 3.05, 6); } else lanza(b, u1, v1, futbol ? .5 : 1, fuerte);
+        G.toque = .3; G.jugT = 4.5;
+        const [u1, v1] = local(q, p.x + Math.sin(p.h) * 9, p.z + Math.cos(p.h) * 9), fuerte = Math.min(16, 6 + Math.abs(p.v) * 2.2);
+        if (!futbol && !voley && Math.hypot(u1 - Math.sign(u1) * gol, v1) < 8 && Math.abs(pu - Math.sign(u1) * gol) < 9) {
+          b.y = 1.9; lanza(b, Math.sign(u1) * gol, 0, 3.05, 6);
+          G.goles[u1 > 0 ? 0 : 1]++; G.fiesta = 2; sim.avisa?.(`¡CANASTA! (${G.goles[0]}-${G.goles[1]})`); G.jugT = 0;
+        } else lanza(b, u1, v1, futbol ? .5 : 1, fuerte);
       }
     }
     const [x, z] = mundo(q, b.u, b.v); G.balon.position.set(x, M.H(x, z) + b.y + .1, z); G.balon.rotation.x += Math.hypot(b.du, b.dv) * dt / G.r;

@@ -4,6 +4,7 @@ import { azar } from './core/semilla.js';
 // peatones y tipos de conductor. Sim crea y retira los coches; aqui se conducen.
 import { esMoto } from './flota.js';
 import { angDiff } from './angulo.js';
+import { CLIMA } from './tiempo.js';
 
 const rnd = () => azar.flujo('trafico')();
 // v: fraccion del limite; T: segundos de distancia; a: aceleracion; b: frenada comoda
@@ -126,12 +127,13 @@ export function creaTrafico(M, red) {
       // el hueco libre por delante y la velocidad de lo que hay alli
       let hueco = 200, vd = 0, motivo = '';
       const obstaculo = (h, v, m = 'x') => { if (h < hueco) { hueco = h; vd = v; motivo = m; } };
-      const mira = 10 + c.v * 3;
+      const mira = Math.max(36, 10 + c.v * 3);
       // coches: en la rejilla, dentro de un pasillo por delante
       for (let i = Math.floor((c.x - 24 + fx * 16) / 16); i <= Math.floor((c.x + 24 + fx * 16) / 16); i++) for (let j = Math.floor((c.z - 24 + fz * 16) / 16); j <= Math.floor((c.z + 24 + fz * 16) / 16); j++) {
         for (const o of rejilla.get((i + 2048) * 4096 + j + 2048) || []) {
           if (o === c || c.desata > 0 || (enAnillo_.has(c.e) && enAnillo_.get(o.e)?.A === enAnillo_.get(c.e).A)) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
-          if (f <= 0 || f > mira || lat > (esMoto(c.type) || esMoto(o.type) ? 1.1 : 1.8)) continue;
+          const peligro = o.averiado > 0 || o.dano > .7 || o.quemado;
+          if (f <= 0 || f > (peligro ? 36 : mira) || lat > (esMoto(c.type) || esMoto(o.type) ? 1.1 : peligro ? 2.2 : 1.8)) continue;
           const giro = Math.cos(o.h - c.h); if (giro < -.5) continue; // el del otro sentido va por su carril
           // en mi camino: mismo tramo y sentido por delante, el tramo al que voy, o el que ya va por el
           const enCamino = (o.e === c.e && o.dir === c.dir) || (c.sig && o.e === c.sig.e && o.dir === c.sig.dir) || (o.sig && o.sig.e === c.e && o.cruzado === undefined && o.s > o.e.len - 2);
@@ -142,7 +144,7 @@ export function creaTrafico(M, red) {
             const mutuo = (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > 0;
             if (mutuo && c.id < o.id) continue;
           }
-          if (o.averiado > 0 || o.dano > .7) { if (c.esquiva > 0) continue; c.tapado = true; c.lento = { v: 0, largo: 5, quien: o.id }; }
+          if (peligro) { if (c.esquiva > 0) continue; c.tapado = true; c.lento = { v: 0, largo: 5.5, quien: o.id }; }
           else if (o.type === 'bici' || o.type === 'patin') { if (c.pasa === o.id) continue; if (enCamino && f < 22 && c.type !== 'bici') c.lento = { v: o.v, largo: 2, quien: o.id }; }
           obstaculo(f - (mio + largo(o)) / 2, Math.max(0, o.v * giro), 'coche');
         }
@@ -181,10 +183,12 @@ export function creaTrafico(M, red) {
       for (const o of sim.obstaculos) if (Math.abs(o.x - c.x) < 45 && Math.abs(o.z - c.z) < 45) {
         if (o.bus && o.parado) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = dx * -fz + dz * fx; if (f > 0 && f < 30 && Math.abs(lat) < 2.3 && Math.cos(o.h - c.h) > .8) c.lento = { v: 0, largo: 12, quien: o.id ?? 'bus' }; if (c.esquiva > 0 && f > -8) continue; } const ox = Math.sin(o.h) * o.L, oz = Math.cos(o.h) * o.L; if (o.parado && Math.hypot(o.x - c.x, o.z - c.z) < 14 && c.v < .6) c.tapado = true; // bus en su parada: se le adelanta
         delante(o.x, o.z, 1.9, 0, 1); delante(o.x + ox, o.z + oz, 1.9, 0, 1); delante(o.x - ox, o.z - oz, 1.9, 0, 1); }
-      // pasos de peatones con alguien cruzando o a punto
+      const lluvia = CLIMA.lluvia > .25 ? CLIMA.lluvia : 0;
+      // pasos de peatones con alguien cruzando o a punto (mas margen con lluvia o autobus)
+      const margenPaso = c.e.hw + (lluvia ? 1.15 : .75);
       for (const q of red.pasos.get(c.e.i) || []) {
         const s = c.dir > 0 ? q.s : c.e.len - q.s, d = s - c.s; if (d < 2 || d > mira) continue;
-        if (sim.peatonEn(q.x, q.z, c.e.hw + .6)) obstaculo(d - mio / 2 - 1.5, 0, 'paso');
+        if (sim.peatonEn(q.x, q.z, margenPaso)) obstaculo(d - mio / 2 - 1.5, 0, 'paso');
       }
       // el cruce del final del tramo: semaforo, ceda o turno
       const n = fin(c), rest = c.e.len - c.s, stop = raya(c, n), d = rest - stop - mio / 2;
@@ -207,17 +211,18 @@ export function creaTrafico(M, red) {
         }
       }
       c.cede = Math.max(0, Math.min(1, (c.cede || 0) + (cedeSirena ? dt * 2.5 : -dt * 1.1)));
-      // IDM
-      let v0 = Math.min(topeVehiculo(c), red.limite(c.e) * con.v * con.f);
+      // IDM (adaptado a lluvia: menor velocidad punta y mayor distancia de seguridad)
+      let v0 = Math.min(topeVehiculo(c), red.limite(c.e) * con.v * con.f * (lluvia ? .82 : 1));
       if (c.huyeDe > 0) v0 = Math.max(v0 * 1.5, 14); // se escapa de quien le queria quitar el coche
       c.hueco = hueco; if (cedeSirena) v0 = Math.min(v0, 2.2);
       if (rest < 28 && c.sig) { const g = Math.abs(angDiff(red.rumbo(c.sig.e, c.sig.dir, false), red.rumbo(c.e, c.dir, true))); if (g > .55) v0 = Math.min(v0, Math.max(3.2, 9.2 - g * 3.1 + Math.max(0, rest - stop) * .28)); }
       // tambien se frena antes de las curvas de la propia calle
       const curva = sim.delante ? Math.abs(angDiff(sim.delante(c, 6 + c.v * 1.4).h, sim.delante(c, 1).h)) : 0;
       if (curva > .35) v0 = Math.min(v0, Math.max(3.5, 10 - curva * 4.5));
-      c.motivo = cedeSirena ? 'sirena' : motivo; const dv = c.v - vd, s = Math.max(.3, hueco), ss = 1.8 + Math.max(0, c.v * con.T + c.v * dv / (2 * Math.sqrt(con.a * con.b)));
+      const tSeg = con.T * (lluvia ? 1.28 : 1), bCom = con.b * (lluvia ? .82 : 1);
+      c.motivo = cedeSirena ? 'sirena' : motivo; const dv = c.v - vd, s = Math.max(.3, hueco), ss = 1.8 + Math.max(0, c.v * tSeg + c.v * dv / (2 * Math.sqrt(con.a * bCom)));
       const ac = con.a * (c.huyeDe > 0 ? 2.2 : 1) * (1 - (c.v / Math.max(.1, v0)) ** 4 - (hueco < 200 ? (ss / s) ** 2 : 0));
-      c.v = Math.max(0, c.v + Math.max(-12, ac) * dt); if (hueco < .3) c.v = 0;
+      c.v = Math.max(0, c.v + Math.max(lluvia ? -9.5 : -12, ac) * dt); if (hueco < .3) c.v = 0;
       // atascado mucho rato y lejos de la vista: se retira
       if (c.v < .2 && !c.esquiva && !cedeSirena) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 45 && Math.hypot(c.x - p.x, c.z - p.z) > 60) c.dead = true; } else { c.stuck = 0; c.espera = 0; }
       c.s += c.v * dt; c.rodado = (c.rodado || 0) + c.v * dt;

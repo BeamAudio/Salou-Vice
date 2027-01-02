@@ -21,7 +21,7 @@ export function creaPlaya(scene, M, sim, deporte) {
       for (let i = Math.floor((p.x - 110) / 5); i <= (p.x + 110) / 5; i++) for (let j = Math.floor((p.z - 110) / 5); j <= (p.z + 110) / 5; j++) {
         const x = i * 5 + azar(i, j) * 3, z = j * 5 + azar(j, i) * 3; if (!M.playa(x, z) || M.inBuilding(x, z) >= 0) continue;
         const v = azar(i + 9, j + 4);
-        if (voley < 1 && v > .985 && [[-7, 0], [7, 0], [0, -4], [0, 4]].every(([a, b]) => M.playa(x + a, z + b))) { voley++; deporte.extra.push({ tipo: 'voley', x, z, ux: 1, uz: 0, l: 16, w: 8 }); pon(redes, x, z, 0); pon(postes, x, z - 4.1, 0); pon(postes, x, z + 4.1, 0); continue; }
+        if (voley < 2 && v > .978 && deporte.extra.every(e => Math.hypot(e.x - x, e.z - z) > 55) && [[-7, 0], [7, 0], [0, -4], [0, 4]].every(([a, b]) => M.playa(x + a, z + b))) { voley++; deporte.extra.push({ tipo: 'voley', x, z, ux: 1, uz: 0, l: 16, w: 8 }); pon(redes, x, z, 0); pon(postes, x, z - 4.1, 0); pon(postes, x, z + 4.1, 0); continue; }
         if (torres.length < 2 && v < .02 && torres.every(t => Math.hypot(t[0] - x, t[1] - z) > 80)) { torres.push([x, z]); pon(torre, x, z, 0); pon(patas, x, z, .785, ROJO); continue; }
         // banistas donde el agua empieza
         if (banistas.length < 24 && azar(i + 1, j + 8) < .14) for (let a = 0; a < 6.28; a += .8) { const bx = x + Math.cos(a) * 16, bz = z + Math.sin(a) * 16; if (M.H(bx, bz) < -.35 && M.H(bx, bz) > -2.2) { banistas.push({ x: bx, z: bz, h: azar(i, a) * 6.28, look: (azar(j, i) * 9999) | 0, f: azar(i, i + j) * 9 }); break; } }
@@ -35,8 +35,12 @@ export function creaPlaya(scene, M, sim, deporte) {
       const h = sim.hora ?? 13, hay = h >= 9 && h < 20;
       if (hay !== dia || Math.hypot(p.x - px, p.z - pz) > 45) { px = p.x; pz = p.z; dia = hay; rehaz(p, hay); }
     },
-    dibuja(C, t) { // en el agua, meciendose
-      for (const b of banistas) { const x = b.x + Math.sin(t * .4 + b.f) * 1.2, z = b.z + Math.cos(t * .33 + b.f) * 1.2; sim.cuerpoDe(b, C, x, z, b.h + Math.sin(t * .2 + b.f), b.look, { y: -1.15 + Math.sin(t * 1.7 + b.f) * .1, modo: 'nada', beach: 1 }); }
+    dibuja(C, t) { // en el agua, meciendose con el oleaje real
+      for (const b of banistas) {
+        const x = b.x + Math.sin(t * .4 + b.f) * 1.2, z = b.z + Math.cos(t * .33 + b.f) * 1.2;
+        const ola = sim.mar?.altura ? Math.max(-.6, sim.mar.altura(x, z)) - 1.15 : -1.15 + Math.sin(t * 1.7 + b.f) * .1;
+        sim.cuerpoDe(b, C, x, z, b.h + Math.sin(t * .2 + b.f), b.look, { y: ola, modo: 'nada', beach: 1 });
+      }
     },
   };
 }

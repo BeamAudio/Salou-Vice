@@ -60,6 +60,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
   }
   let tono = .45, quieto = 0, enPie = 0, t = 0, sube = -1, muerto = false;
   let tropiezo = 0, intentosSube = 0, ultimoImpacto = 0, vPrev = { x: vel.x, y: vel.y, z: vel.z }, fase = 'pie';
+  let zonaHerida = null, heridaT = 0, reposo = 0;
   const pelvis = cuerpos.pelvis;
 
   // par que lleva un cuerpo hacia una orientacion (musculo: muelle y amortiguador angular)
@@ -221,14 +222,30 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
   const afloja = (n, a) => { if (tonos[n] === undefined) return; tonos[n] = Math.min(tonos[n], a); for (const o of VECINAS[n] || []) tonos[o] = Math.min(tonos[o], a + .3); };
   if (guia) encarna(guia);
 
-  function paso(dt, suelo) {
+  function paso(dt, suelo, supFn = null, mojado = 0) {
     if (nado) return pasoNado(dt, suelo);
     if (sigue) return pasoGuiado(dt);
     t += dt;
+    if (heridaT > 0) heridaT = Math.max(0, heridaT - dt);
     const c = pelvis.translation(), v = pelvis.linvel(), rap = Math.hypot(v.x, v.y, v.z), piso = suelo(c.x, c.z, c.y);
     const dv = Math.hypot(v.x - vPrev.x, v.y - vPrev.y, v.z - vPrev.z);
-    if (dv > 3.2 && t > .08) ultimoImpacto = Math.max(ultimoImpacto, dv);
+    if (dv > 3.2 && t > .08) { ultimoImpacto = Math.max(ultimoImpacto, dv); reposo = 0; }
     vPrev = { x: v.x, y: v.y, z: v.z };
+    // optimizacion: un cuerpo caido sin vida y quieto durante >1.4 s solo mantiene apoyo basico en el suelo (sin resolver musculos ni limites)
+    if (muerto && rap < .08 && Math.hypot(pelvis.angvel().x, pelvis.angvel().y, pelvis.angvel().z) < .16 && c.y - piso < .55) {
+      reposo += dt;
+      if (reposo > 1.4) {
+        for (const [n, b] of Object.entries(cuerpos)) {
+          const p = b.translation(), [, , medio, radio] = PARTES[n], eje = rota(b.rotation(), { x: 0, y: 1, z: 0 }), m = b.mass(), lin = b.linvel();
+          for (const s of [-1, 1]) {
+            const r = por(eje, s * medio), punta = suma(p, r), hondo = suelo(punta.x, punta.z, c.y + .5) - (punta.y - radio);
+            if (hondo <= 0) continue;
+            b.applyImpulseAtPoint({ x: -lin.x * m * 5 * dt, y: Math.max(0, Math.min(hondo, .2) * m * 620 - lin.y * m * 42 + m * 4.9) * dt, z: -lin.z * m * 5 * dt }, punta, true);
+          }
+        }
+        return;
+      }
+    } else reposo = 0;
     const pecho = cuerpos.pecho.rotation(), erguido = rota(pecho, { x: 0, y: 1, z: 0 }).y;
     const frenteY = rota(pecho, { x: 0, y: 0, z: 1 }).y;
     if (sube < 0) bocaAbajo = frenteY < -.15;
@@ -257,13 +274,13 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     for (const u of uniones) {
       const hijo = cuerpos[u.n], padre = cuerpos[u.padre], qp = padre.rotation();
       // caido o de pie, cada miembro guarda algo de holgura natural en codos, rodillas y hombros
-      const reposo = u.n.startsWith('pierna') ? mulq(qp, enX(muerto ? .35 : !aguanta ? .82 : tropiezo > 0 ? .32 : .12))
+      const reposoPost = u.n.startsWith('pierna') ? mulq(qp, enX(muerto ? .35 : !aguanta ? .82 : tropiezo > 0 ? .32 : .12))
         : u.n.startsWith('ante') ? mulq(qp, enX(muerto ? -.18 : -.32))
         : u.n.startsWith('brazo') ? mulq(qp, enZ(u.n.endsWith('I') ? .16 : -.16))
         : qp;
       // pasada de sus limites, la articulacion vuelve con mucha mas fuerza que la del musculo
       const L = LIMITES[u.n];
-      let meta = reposo, fuerza = (u.bisagra ? 92 : 122) * tono, freno = 9.5;
+      let meta = reposoPost, fuerza = (u.bisagra ? 92 : 122) * tono, freno = 9.5;
       if (L) {
         const v3 = aVector(mulq(conj(qp), hijo.rotation())), tope = v3.map((a, i) => Math.max(L[i][0], Math.min(L[i][1], a)));
         if (tope.some((a, i) => Math.abs(a - v3[i]) > .02)) { meta = mulq(qp, deVector(tope)); fuerza = 1200; freno = 35; }
@@ -287,6 +304,12 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
         musculo('brazoD', mulq(cuerpos.pecho.rotation(), enX(bAng)), 95 * tono, 9, dt, cuerpos.pecho);
         musculo('anteI', mulq(cuerpos.brazoI.rotation(), enX(bocaAbajo ? -.45 * empuje : -.75 * empuje)), 80 * tono, 8, dt, cuerpos.brazoI);
         musculo('anteD', mulq(cuerpos.brazoD.rotation(), enX(bocaAbajo ? -.45 * empuje : -.75 * empuje)), 80 * tono, 8, dt, cuerpos.brazoD);
+      } else if (heridaT > 0 && zonaHerida && sube < 0) {
+        // reflejo realista: llevar la mano a la zona golpeada (cabeza, pecho/costillas o abdomen) mientras se recupera
+        const bAng = zonaHerida === 'cabeza' ? -2.05 : -1.05;
+        const cAng = zonaHerida === 'cabeza' ? -1.45 : -1.2;
+        musculo('brazoD', mulq(cuerpos.pecho.rotation(), enX(bAng)), 88 * tono, 9, dt, cuerpos.pecho);
+        musculo('anteD', mulq(cuerpos.brazoD.rotation(), enX(cAng)), 74 * tono, 8, dt, cuerpos.brazoD);
       }
       // pasos de recuperacion y brazos abriendo equilibrio durante un tropiezo
       if (tropiezo > 0 && rap > .45) {
@@ -308,6 +331,9 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
       musculo('anteD', mulq(cuerpos.brazoD.rotation(), enX(-.92)), 78, 10, dt, cuerpos.brazoD);
       musculo('cabeza', mulq(cuerpos.pecho.rotation(), enX(dv > 4.2 ? .72 : .55)), 150, 13, dt, cuerpos.pecho);
     }
+    // friccion segun el suelo: en asfalto mojado resbala mas, en arena se frena enseguida
+    const sup = supFn ? supFn(c.x, c.z) : 'asfalto';
+    const roceSup = sup === 'arena' ? 1.32 : sup === 'hierba' ? 1.12 : (1 - mojado * .35);
     // el terreno no es un colisionador: empuja cada extremo de cada capsula que se hunde, y roza contra el; asi las
     // piezas se asientan planas, ruedan y resbalan
     for (const [n, b] of Object.entries(cuerpos)) {
@@ -316,7 +342,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
         const r = por(eje, s * medio), punta = suma(p, r), hondo = suelo(punta.x, punta.z, c.y + .5) - (punta.y - radio);
         if (hondo <= 0) continue;
         const w = suma(lin, cruz(ang, r));
-        const fy = Math.max(0, Math.min(hondo, .2) * m * 620 - w.y * m * 40 + m * 4.9) /* casi amortiguado del todo: un cuerpo cae a plomo, no bota */, roce = Math.min(1 / Math.max(dt, 1e-3) * .2, 7.2);
+        const fy = Math.max(0, Math.min(hondo, .2) * m * 620 - w.y * m * 40 + m * 4.9) /* casi amortiguado del todo: un cuerpo cae a plomo, no bota */, roce = Math.min(1 / Math.max(dt, 1e-3) * .2, 7.2 * roceSup);
         b.applyImpulseAtPoint({ x: -w.x * m * roce * .5 * dt, y: fy * dt, z: -w.z * m * roce * .5 * dt }, punta, true);
       }
     }
@@ -331,19 +357,34 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     get fase() { return fase; },
     get bocaAbajo() { return bocaAbajo; },
     get ultimoImpacto() { return ultimoImpacto; },
+    get zonaHerida() { return zonaHerida; },
+    notaContacto(dv) { if (dv > .35) { reposo = 0; ultimoImpacto = Math.max(ultimoImpacto, dv); } },
     rumbo: rumboActual,
-    ayudaLevantar() { if (!muerto && !sigue && sube < 0) { sube = .45; quieto = 2; tono = Math.max(tono, .7); } },
+    ayudaLevantar() { if (!muerto && !sigue && sube < 0) { sube = .45; quieto = 2; tono = Math.max(tono, .7); reposo = 0; } },
     mata() { if (!muerto) { muerto = true; sube = -1; tono = .04; fase = 'muerto'; } },
     // salta hacia delante con los brazos por delante
-    abalanza(vx, vz) { if (sigue) cae(); for (const n in cuerpos) { const b = cuerpos[n], arriba = n === 'pecho' || n === 'cabeza' ? 1.15 : n.startsWith('ante') || n.startsWith('brazo') ? 1.35 : .85; b.setLinvel({ x: vx * arriba, y: 1.9, z: vz * arriba }, true); } tono = .5; tropiezo = 0; vPrev = { ...pelvis.linvel() }; },
-    // un coche embiste por las piernas: salen a la velocidad del coche, el tronco se queda atras y el cuerpo vuelca sobre el capo
-    atropella(vx, vz) {
-      if (sigue) cae(); const rap = Math.hypot(vx, vz), k = rap > 20 ? 20 / rap : 1, de = { piernaI: 1.05, piernaD: 1, musloI: .95, musloD: .95, pelvis: .72, pecho: .42, cabeza: .25 };
-      for (const n in cuerpos) { const b = cuerpos[n], v = b.linvel(), f = de[n] ?? .4; b.setLinvel({ x: v.x + (vx * k - v.x) * f, y: v.y + Math.min(2.7, rap * .17) * (f > .6 ? 1 : .6), z: v.z + (vz * k - v.z) * f }, true); }
-      tono = .12; tropiezo = 0; ultimoImpacto = Math.max(ultimoImpacto, rap * .6); vPrev = { ...pelvis.linvel() };
+    abalanza(vx, vz) { reposo = 0; if (sigue) cae(); for (const n in cuerpos) { const b = cuerpos[n], arriba = n === 'pecho' || n === 'cabeza' ? 1.15 : n.startsWith('ante') || n.startsWith('brazo') ? 1.35 : .85; b.setLinvel({ x: vx * arriba, y: 1.9, z: vz * arriba }, true); } tono = .5; tropiezo = 0; vPrev = { ...pelvis.linvel() }; },
+    // un coche embiste por las piernas (segun altura de paragolpes): deportivo recoge hacia el capo; SUV/furgoneta empuja hacia delante
+    atropella(vx, vz, alto = .55) {
+      reposo = 0; if (sigue) cae();
+      const rap = Math.hypot(vx, vz), k = rap > 20 ? 20 / rap : 1, suv = alto > .68;
+      const de = suv
+        ? { piernaI: .85, piernaD: .85, musloI: .92, musloD: .92, pelvis: 1.02, pecho: .88, cabeza: .58 }
+        : { piernaI: 1.08, piernaD: 1.02, musloI: .96, musloD: .96, pelvis: .70, pecho: .36, cabeza: .22 };
+      for (const n in cuerpos) {
+        const b = cuerpos[n], v = b.linvel(), f = de[n] ?? .45;
+        const elev = suv ? Math.min(2.2, rap * .12) : Math.min(3.1, rap * .20) * (f > .65 ? 1.1 : .55);
+        b.setLinvel({ x: v.x + (vx * k - v.x) * f, y: v.y + elev, z: v.z + (vz * k - v.z) * f }, true);
+      }
+      zonaHerida = suv ? 'pecho' : 'pierna'; heridaT = 5.5;
+      tono = .12; tropiezo = 0; ultimoImpacto = Math.max(ultimoImpacto, rap * .62); vPrev = { ...pelvis.linvel() };
     },
     golpea(nombre, impulso, opts = null) {
+      reposo = 0;
       const b = cuerpos[nombre] || pelvis;
+      if (nombre === 'cabeza') { zonaHerida = 'cabeza'; heridaT = 4.5; }
+      else if (nombre === 'pecho' || nombre === 'pelvis') { zonaHerida = 'pecho'; heridaT = 3.8; }
+      else if (nombre?.startsWith('pierna') || nombre?.startsWith('muslo')) { zonaHerida = 'pierna'; heridaT = 4.5; }
       if (sigue) {
         const floja = opts?.fuerte === false || opts?.fuerte !== true && Math.hypot(impulso.x || 0, impulso.y || 0, impulso.z || 0) < 110;
         if (floja) { afloja(nombre, .12); orden[nombre] = null; for (const o of VECINAS[nombre] || []) orden[o] = null; const im = 1 / b.mass(), v = b.linvel(); b.setLinvel({ x: v.x + Math.max(-4, Math.min(4, (impulso.x || 0) * im)), y: v.y, z: v.z + Math.max(-4, Math.min(4, (impulso.z || 0) * im)) }, true); return; }

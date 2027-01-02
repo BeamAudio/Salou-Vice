@@ -555,16 +555,16 @@ function guia() {
   $('gpsD').textContent = r.nombre + ' · ' + metros(r.queda ?? r.recto) + (r.seg > 45 && p.mode !== 'foot' ? ' · ' + Math.round(r.seg / 60) + ' min' : '');
 }
 
-let hudT = 0, street = '';
+let hudT = 0, street = '', stX = 1e9, stZ = 1e9, stHay = false;
 function hud(dt, peers) {
   if ((hudT -= dt) > 0) return; hudT = .12;
   const m = juego.dentro ? 'dentro' : ride ? 'rusa' : p.mode;
   document.body.dataset.mode = m;
   const f = m === 'foot' ? sim.findVehicle() || (W.rusas && W.rusas.cerca(p.x, p.z)) : null; sim.prepara((f?.loose || f?.car || f?.parked)?.type);
   $('bUse').textContent = m === 'foot' ? (f && (f.O || f.T) ? f.n.split(' - ')[0] : 'Subir') : 'Bajar'; $('bUse').classList.toggle('hide', m === 'foot' && !f);
-  const r = M.nearRoad(p.x, p.z, 25, e => e.name > 0); if (r) street = M.names[r.e.name];
+  if (Math.hypot(p.x - stX, p.z - stZ) > 2) { stX = p.x; stZ = p.z; const r = M.nearRoad(p.x, p.z, 25, e => e.name > 0); stHay = !!r; if (r) street = M.names[r.e.name]; }
   let zone = PLACES[0][0], zd = 1e9; for (const q of PLACES) { const d = Math.hypot(q[1] - p.x, q[2] - p.z); if (d < zd) { zd = d; zone = q[0]; } }
-  $('street').textContent = juego.dentro ? juego.dentro.sala.nombre : r ? street : M.H(p.x, p.z) < -.3 ? 'Mar Mediterrani' : zone; $('zone').textContent = zone;
+  $('street').textContent = juego.dentro ? juego.dentro.sala.nombre : stHay ? street : M.H(p.x, p.z) < -.3 ? 'Mar Mediterrani' : zone; $('zone').textContent = zone;
   $('speed').textContent = m === 'foot' || m === 'dentro' ? '' : m === 'rusa' ? Math.round(p.v * 3.6) + ' km/h · ' + Math.max(0, Math.round(p.y + 1.2 - M.H(p.x, p.z))) + ' m' : Math.round(Math.abs(p.v) * 3.6) + ' km/h' + (m === 'plane' ? ` · ${Math.round(p.y)} m · gas ${Math.round(p.thr * 100)}%` : '');
   const h = env.hour | 0, mn = (env.hour % 1) * 60 | 0; $('clock').textContent = String(h).padStart(2, '0') + ':' + String(mn - mn % 5).padStart(2, '0');
   $('hp').style.width = Math.max(0, p.hp) + '%'; document.body.dataset.sano = p.hp >= 100 ? 'si' : 'no';
@@ -654,7 +654,40 @@ nucleo.registra({ name: 'trafico', order: 50, step(h, t) {
   if ((popT -= h) < 0) { popT = .17; sim.populate(); }
   sim.stepNPC(h, t);
 } });
-nucleo.registra({ name: 'fisica', order: 60, step(h) { sim.fis?.paso(h, sim.loose); } });
+const golpesFis = [];
+const superficieFis = (x, z) => {
+  const c = M.C(x, z);
+  if (c === 1) return 'arena';
+  const r = M.nearRoad(x, z, 12, e => e.cls < 12);
+  if (r) {
+    if (r.d <= r.e.hw + .15 && r.e.cls < 11) return 'asfalto';
+    if (r.d <= r.e.hw + (W.sidewalkW?.(r.e.cls) || 2.4) + .5 && (M.urban(x, z) || r.e.cls === 11)) return 'acera';
+  }
+  if (c === 2 || c === 3 || c === 10 || c === 12 || c === 15) return 'hierba';
+  if (c === 6 || c === 7 || c === 14 || c === 16) return 'acera';
+  return 'tierra';
+};
+const motorOpts = {
+  superficie: superficieFis,
+  mojado: () => Math.min(1, Math.max(CLIMA.lluvia || 0, CLIMA.uMojado?.value || 0)),
+  onGolpe: ev => { if (golpesFis.length < 16) golpesFis.push(ev); },
+};
+function drenaGolpesFis() {
+  if (!golpesFis.length) return;
+  for (let i = 0; i < golpesFis.length; i++) {
+    const g = golpesFis[i];
+    if (g.parked?.ch && g.parked?.parked && g.mag > .22) {
+      const a = g.a?.cuerpo?.linvel?.();
+      sim.despiertaAparcado?.(g.parked.ch, g.parked.parked, a?.x || 0, a?.z || 0);
+    }
+    if (g.mag > .32 && g.a?.cuerpo) {
+      const t = g.a.cuerpo.translation();
+      siniestros.dano.chispas?.(t.x - (g.dx || 0) * .8, t.y + .15, t.z - (g.dz || 0) * .8, Math.min(8, Math.round(g.mag * 8)), g.dx || 0, g.dz || 0);
+    }
+  }
+  golpesFis.length = 0;
+}
+nucleo.registra({ name: 'fisica', order: 60, step(h) { sim.fis?.paso(h, sim.loose); drenaGolpesFis(); } });
 nucleo.registra({ name: 'danos', order: 80, step(h, t) { siniestros.paso(h, t); if (p.hp > 0 && p.hp < 100 && juego.E.energia > 25) p.hp = Math.min(100, p.hp + h * .6); } });
 nucleo.registra({ name: 'red', order: 100, step(h) { if (playing) { sendState(h); if (!juego.dentro) niebla.paso(p.x, p.z, p.mode === 'plane' ? Math.max(0, p.y - M.H(p.x, p.z)) : 0); } } });
 nucleo.eventos.on('atropello', n => juego.delito(n));
@@ -686,7 +719,7 @@ function repone(e) {
   if (fallos === 3) { prueba(() => cine.salta()); prueba(() => sim.subida.corta()); if (p.mode === 'copiloto') { p.mode = 'foot'; p.va = null; } p.subida = null; prueba(() => sim.agarre.suelta(0)); prueba(() => sim.forcejeo.suelta(0)); }
   if (fallos === 8 && sim.fis) { // el motor de fisica ha quedado inservible: se estrena otro y todo vuelve a tomar cuerpo
     const viejos = new Set([p, ...sim.peds, ...sim.agentes, ...[...sim.ajenos.values()].map(o => o.q)]); for (const c of viejos) { c.cuerpo = null; c.muneco = null; } for (const v of [...sim.loose, ...sim.traffic, ...(p.veh ? [p.veh] : []), ...(sim.patrullas?.() || [])]) { v.fis = null; v.vuela = null; } sim.cuerpos = []; sim.cuerpos_ = []; sim.munecos = []; sim.volando = []; sim._cajenos = []; sim.yo = null; p.derribado = 0;
-    sim.fis = null; prueba(() => { sim.fis = creaMotor(RAPIER, M, (x, z) => W.near(x, z), (x, z, ya) => W.groundY(x, z, null, ya)); });
+    sim.fis = null; prueba(() => { sim.fis = creaMotor(RAPIER, M, (x, z) => W.near(x, z), (x, z, ya) => W.groundY(x, z, null, ya), motorOpts); });
   }
   if (fallos === 120) prueba(() => { juego.guarda(); sessionStorage.setItem('sv_vuelve', '1'); location.reload(); });
 }
@@ -911,7 +944,7 @@ function play() {
 $('form').addEventListener('submit', e => { e.preventDefault(); play(); });
 function boot(data) {
   // el motor de fisica tarda un momento en arrancar; hasta entonces coches y gente se mueven como antes
-  RAPIER.init().then(() => { sim.R = RAPIER; sim.fis = creaMotor(RAPIER, M, (x, z) => W.near(x, z), (x, z, ya) => W.groundY(x, z, null, ya)); }, e => console.warn('sin fisica: ' + e.message));
+  RAPIER.init().then(() => { sim.R = RAPIER; sim.fis = creaMotor(RAPIER, M, (x, z) => W.near(x, z), (x, z, ya) => W.groundY(x, z, null, ya), motorOpts); }, e => console.warn('sin fisica: ' + e.message));
   if (data.pos) { sim.teleport(data.pos[0], data.pos[1]); me.kills = data.k | 0; camYaw = p.h; } else empieza(start);
    setQuality(quality); W.update(p.x, p.z, 999); sim.populate();
   const empiezaYa = () => { if (empiezaYa.ya) return; empiezaYa.ya = true; const c = $('carga'); $('loading').remove(); c.classList.add('fuera'); setTimeout(() => c.remove(), 700); $('go').disabled = false;

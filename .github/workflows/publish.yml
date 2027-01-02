@@ -1,0 +1,52 @@
+# Publica dist/index.html en la rama main (GitHub Pages) solo si pasan:
+# 1) todas las pruebas de unidad (npm test), 2) build, 3) presupuesto de tamano y 4) carga en Chromium (carga.cjs).
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: Commit message for main (GitHub Pages)
+        required: false
+        default: 'Publish realistic gameplay, physics, AI, police, activities, and street detail upgrades'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone source branch (SHA-256 safe)
+        run: git clone --depth 1 --branch source "https://github.com/$GITHUB_REPOSITORY.git" .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run full test suite
+        run: npm test
+      - name: Build single-file game
+        run: npm run build
+      - name: Check size budget
+        run: node tests/presupuesto.mjs
+      - name: Browser smoke test (Playwright Chromium)
+        run: |
+          npm --prefix /tmp/pw install --no-save playwright
+          /tmp/pw/node_modules/.bin/playwright install chromium
+          /tmp/pw/node_modules/.bin/playwright install-deps chromium
+          NODE_PATH=/tmp/pw/node_modules node tests/browser/carga.cjs
+      - name: Publish dist/index.html to main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT_MSG: ${{ github.event.inputs.message }}
+        run: |
+          git clone --depth 1 --branch main "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" /tmp/pages
+          cp dist/index.html /tmp/pages/index.html
+          git -C /tmp/pages config user.name "github-actions[bot]"
+          git -C /tmp/pages config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C /tmp/pages add index.html
+          if git -C /tmp/pages diff --cached --quiet; then
+            echo "No changes to publish."
+          else
+            git -C /tmp/pages commit -m "$COMMIT_MSG"
+            git -C /tmp/pages push origin HEAD:main
+          fi

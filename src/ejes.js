@@ -6,10 +6,28 @@ export const EJES = {
   'Carrer de Barcelona': { hw: 3.5, park: 0, acera: 1, linea: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1, gente: 1 },
   'Carrer de Ponent': { peatonal: 1, hw: 4.2, farola: 'tripode', arbol: 'magnolia', tiendas: 1, gente: 1 },
   'Carrer de València': { peatonal: 1, hw: 3.6, farola: 'tripode', arbol: 'magnolia', tiendas: 1 },
-  "Carrer de l'Església": { peatonal: 1, hw: 3.2, farola: 'tripode', tiendas: 1 }
+  "Carrer de l'Església": { peatonal: 1, hw: 3.2, farola: 'tripode', tiendas: 1 },
+  // ejes reales verificados en data/map.bin.gz (conservan su anchura real e.hw salvo si se indica)
+  'Avinguda de Carles Buïgas': { zona: [450, 380, 1350, 800], acera: 1, linea: 1, resalto: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1, gente: 1 },
+  'Passeig de Jaume I': { zona: [-700, 80, 420, 420], acera: 1, resalto: 1, farola: 'lampalta', bin: 'papnegra', arbol: 'palm', tiendas: 1, gente: 1 },
+  'Passeig de Miramar': { zona: [-2020, 80, -660, 280], acera: 1, resalto: 1, farola: 'disco', bin: 'papnegra', arbol: 'palm', tiendas: 1, gente: 1 },
+  "Avinguda del Principat d'Andorra": { zona: [300, -50, 420, 400], acera: 1, linea: 1, resalto: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1, gente: 1 },
+  'Avinguda de Pompeu Fabra': { zona: [660, 0, 1300, 680], acera: 1, resalto: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1 },
+  'Carrer de Madrid': { zona: [-120, 10, -50, 180], acera: 1, resalto: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1 },
+  'Carrer de Brussel·les': { zona: [360, 370, 900, 1080], acera: 1, resalto: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1, gente: 1 },
+  'Carrer de Saragossa': { zona: [300, -60, 790, 420], acera: 1, resalto: 1, farola: 'disco', bin: 'papnegra', arbol: 'platan', tiendas: 1, gente: 1 },
+  'Passeig de Pau Casals': { zona: [3100, -1260, 3740, 1220], acera: 1, resalto: 1, farola: 'lampalta', bin: 'papnegra', arbol: 'palm', tiendas: 1, gente: 1 },
+  'Avinguda de la Diputació': { zona: [-6350, 220, -1950, 1380], acera: 1, resalto: 1, farola: 'disco', bin: 'bin', arbol: 'palm' },
+  'Passeig Miramar': { zona: [-6920, 1120, -6300, 1380], acera: 1, resalto: 1, farola: 'fernan', bin: 'papnegra', arbol: 'palm', tiendas: 1, gente: 1 },
 };
 export function ejes(M) {
-  for (const e of M.E) { const d = EJES[M.names[e.name]]; e.eje = null; if (!d) continue; const x = e.p[0], z = e.p[1]; if (x < SALOU[0] || z < SALOU[1] || x > SALOU[2] || z > SALOU[3] || !!d.peatonal !== (e.cls === 11)) continue; e.eje = d; e.hw = d.hw; if (d.park === 0) e.park = 0; }
+  for (const e of M.E) {
+    const d = EJES[M.names[e.name]]; e.eje = null; if (!d) continue;
+    const x = e.p[0], z = e.p[1], Z = d.zona || SALOU;
+    if (x < Z[0] || z < Z[1] || x > Z[2] || z > Z[3] || !!d.peatonal !== (e.cls === 11)) continue;
+    if (!d.peatonal && e.cls >= 9) continue; // mantiene paseos y carriles bici con su geometria propia
+    e.eje = d; if (d.hw) e.hw = d.hw; if (d.park === 0) e.park = 0;
+  }
   // cruces de pavimento rosa: donde la calle comercial se encuentra con una peatonal
   M.rosas = []; for (const e of M.E) if (e.eje && e.eje.peatonal) for (const [n, s] of [[e.a, 0], [e.b, e.len]]) if ((M.nodes.get(n) || []).some(f => f.eje && !f.eje.peatonal)) { const q = M.at(e, s); M.rosas.push([q.x, q.z]); }
 }

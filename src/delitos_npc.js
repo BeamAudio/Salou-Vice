@@ -114,13 +114,27 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
       const rg = rasgosCivicos(c.look);
       if (rg.civismo > .28 && !noche) continue; // la gran mayoria de ciudadanos son pacificos
 
-      // busca un encuentro real muy proximo en la misma acera
+      // busca un encuentro real muy proximo en la misma acera usando la rejilla espacial O(1)
       let cerca = null, cd = 4.2;
-      for (let j = 0; j < peds.length; j++) {
-        const o = peds[j];
-        if (o === c || o.down || o.beach || o.sit || o.fijo || o.delito || o.tension || o.susto > 0 || o.sigue === c || c.sigue === o) continue;
-        const d = Math.hypot(o.x - c.x, o.z - c.z);
-        if (d < cd) { cd = d; cerca = o; }
+      const G = sim.andando;
+      if (G && G.size) {
+        const ix = Math.floor(c.x / 8), iz = Math.floor(c.z / 8);
+        for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+          const buck = G.get((ix + ox) * 16384 + (iz + oz)); if (!buck) continue;
+          for (let j = 0; j < buck.length; j++) {
+            const o = buck[j];
+            if (o === c || o === p || o.down || o.beach || o.sit || o.fijo || o.delito || o.tension || o.susto > 0 || o.sigue === c || c.sigue === o) continue;
+            const d = Math.hypot(o.x - c.x, o.z - c.z);
+            if (d < cd) { cd = d; cerca = o; }
+          }
+        }
+      } else {
+        for (let j = 0; j < peds.length; j++) {
+          const o = peds[j];
+          if (o === c || o.down || o.beach || o.sit || o.fijo || o.delito || o.tension || o.susto > 0 || o.sigue === c || c.sigue === o) continue;
+          const d = Math.hypot(o.x - c.x, o.z - c.z);
+          if (d < cd) { cd = d; cerca = o; }
+        }
       }
 
       // A) Hurto oportunista: peaton con bajo civismo + alta audacia junto a alguien distraido/turista y sin policia

@@ -94,7 +94,11 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
   function reacciona(c, s, d) {
     const q = c.mente, T = q.t, S = SUCESOS[s.tipo], cerca = 1 - d / Math.max(S.ve, S.oye, 1);
     q.miedo = Math.min(1, q.miedo + S.miedo * (.45 + .75 * cerca) * (1.25 - T.valor * .7));
-    if (s.mio && S.miedo > .3) q.recuerda = Math.min(1, q.recuerda + .35 + S.miedo * .5); // de quien ha sido no se olvida
+    if (s.mio && S.miedo > .3) {
+      q.recuerda = Math.min(1, q.recuerda + .35 + S.miedo * .5); // de quien ha sido no se olvida
+      if (sim.p?.mode === 'car' && sim.p?.veh) q.vioCoche = sim.p.veh.type + sim.p.veh.color;
+    }
+    if (s.tipo !== 'sirena' && s.tipo !== 'arma') q.ultimoSuceso = { tipo: s.tipo, x: s.x, z: s.z };
     // a punta de arma y de cerca, quien no es valiente se queda clavado con las manos en alto
     if (s.tipo === 'arma' && d < 7 && T.valor < .55) { suelta(c); c.quieto = 2.5; q.manos = 2.5; mirando(c, s.x, s.z); habla(c, 'manos'); return; }
     if (s.tipo === 'claxon') {
@@ -254,7 +258,20 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
             }
             if ((q.ayuda.t -= dt) < 0) q.ayuda = null;
           }
-          else if (q.curiosea) { const san = sim.sanitarios?.find(o => Math.hypot(o.x - c.x, o.z - c.z) < 4.2); if (san) { const a = Math.atan2(c.x - san.x, c.z - san.z), x = c.x + Math.sin(a) * dt * 1.5, z = c.z + Math.cos(a) * dt * 1.5; if (M.inBuilding(x, z) < 0) { c.x = x; c.z = z; } mirando(c, san.x, san.z); c.quieto = .3; if (!q.dejaPaso) { q.dejaPaso = true; if (q.t.civico > .6) habla(c, 'aparta'); } } else acerca(c, q.curiosea, 6 + (c.look % 5), 1.3, dt); if ((q.curiosea.t -= dt) < 0) q.curiosea = null; }
+          else if (q.curiosea) {
+            const san = sim.sanitarios?.find(o => Math.hypot(o.x - c.x, o.z - c.z) < 4.5);
+            if (san) {
+              const a = Math.atan2(c.x - san.x, c.z - san.z), x = c.x + Math.sin(a) * dt * 1.5, z = c.z + Math.cos(a) * dt * 1.5;
+              if (M.inBuilding(x, z) < 0) { c.x = x; c.z = z; }
+              mirando(c, san.x, san.z); c.quieto = .3;
+              if (!q.dejaPaso) { q.dejaPaso = true; if (q.t.civico > .6) habla(c, 'aparta'); }
+            } else {
+              const ang = (c.look % 12) * .5236, r = 6.2 + (c.look % 4) * 1.1;
+              acerca(c, { x: q.curiosea.x + Math.sin(ang) * r, z: q.curiosea.z + Math.cos(ang) * r }, .9, 1.35, dt);
+              mirando(c, q.curiosea.x, q.curiosea.z);
+            }
+            if ((q.curiosea.t -= dt) < 0) q.curiosea = null;
+          }
         } else q.ayuda = q.curiosea = q.confronta = null;
         if (q.manos > 0) q.manos -= dt;
         if (i % TURNOS !== turno) return;
@@ -271,9 +288,11 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
           q.vistos.add(s.n); if (q.vistos.size > 24) q.vistos.delete(q.vistos.values().next().value);
           reacciona(c, s, d); if (c.susto > 0) break;
         }
-        // reconoce a quien le asusto: se aparta antes de que pase nada
+        // reconoce a quien le asusto (a pie o en el mismo coche): se aparta antes de que pase nada
         const dj = Math.hypot(p.x - c.x, p.z - c.z);
-        if (!(c.susto > 0) && !q.confronta && !c.sujeta && q.recuerda > .3 && dj < 13 && p.mode === 'foot' && !sim.disfraz && ve(c.x, c.z, p.x, p.z)) { escapa(c, p.x, p.z, 3 + q.recuerda * 4, true); habla(c, 'recuerda'); }
+        const vehId = p.mode === 'car' && p.veh ? p.veh.type + p.veh.color : null;
+        const veCulpable = (p.mode === 'foot' && !sim.disfraz && dj < 13) || (vehId && q.vioCoche === vehId && dj < 22);
+        if (!(c.susto > 0) && !q.confronta && !c.sujeta && q.recuerda > .3 && veCulpable && ve(c.x, c.z, p.x, p.z)) { escapa(c, p.x, p.z, 3 + q.recuerda * 4, true); habla(c, 'recuerda'); }
         // te reconoce por lo que ha leido en el diario (o porque se lo han contado): cada cual a su manera, y una sola vez por noticia
         else if (!(c.susto > 0) && !q.confronta && !q.ayuda && dj < 9 && p.mode === 'foot' && !p.down && !sim.disfraz && !(q.famaCd > 0) && (q.famaCd = 2.5) && Math.cos(Math.atan2(p.x - c.x, p.z - c.z) - c.h) > .1 && ve(c.x, c.z, p.x, p.z) && reconoceFama(c, q, dj)) { /* ya ha reaccionado */ }
         // curiosidad natural: si pasa el jugador muy cerca y camina despacio, gira la cabeza un momento
@@ -299,8 +318,20 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
                 c.quieto = 2.6 + rnd() * 2; o.quieto = c.quieto;
                 c.gesto = .55; o.gesto = .55;
                 q.saludoNpcCd = 38;
-                // se cuentan lo que saben: quien no te ha visto hacer nada puede llegar a tenerte miedo de oidas
-                const qo = o.mente ||= creaEstado(o.look), sabe = Math.max(q.recuerda, qo.recuerda); if (sabe > .2) { const menos = q.recuerda < qo.recuerda ? q : qo, cree = .35 + .4 * menos.t.sociable; menos.recuerda = Math.max(menos.recuerda, sabe * cree); menos.deOidas = true; habla(c, 'rumor'); break; }
+                // se cuentan lo que saben: miedo al culpable o incidentes recientes en el barrio
+                const qo = o.mente ||= creaEstado(o.look), sabe = Math.max(q.recuerda, qo.recuerda);
+                if (sabe > .2) {
+                  const menos = q.recuerda < qo.recuerda ? q : qo, mas = menos === q ? qo : q, cree = .35 + .4 * menos.t.sociable;
+                  menos.recuerda = Math.max(menos.recuerda, sabe * cree);
+                  if (mas.vioCoche && !menos.vioCoche) menos.vioCoche = mas.vioCoche;
+                  if (mas.ultimoSuceso && !menos.ultimoSuceso) menos.ultimoSuceso = mas.ultimoSuceso;
+                  menos.deOidas = true; habla(c, 'rumor'); break;
+                }
+                if ((q.ultimoSuceso || qo.ultimoSuceso) && rnd() < .5) {
+                  const su = q.ultimoSuceso || qo.ultimoSuceso;
+                  q.ultimoSuceso = qo.ultimoSuceso = su;
+                  habla(c, 'rumor'); break;
+                }
                 habla(c, q.rol === 'turista' ? 'saludo_turista' : 'saludo_residente');
                 break;
               }
@@ -320,8 +351,11 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
           }
           if (n > 1 + q.t.valor * 4) { q.miedo = Math.max(q.miedo, .5); escapa(c, sx / n, sz / n, 3 + rnd() * 3, true); }
         }
-        // si llueve, deja de pasear y aprieta el paso
-        if (c.ped && c.v && lluvia() > .25 && !q.prisa) { q.prisa = c.v; c.v = Math.min(3, c.v * (1.5 + .5 * (1 - q.t.sociable))); c.charla = 0; if (rnd() < .18) habla(c, 'saludo_lluvia'); } else if (q.prisa && lluvia() < .1) { c.v = q.prisa; q.prisa = 0; }
+        // si llueve, deja de pasear, aprieta el paso y se pega a la fachada/soportales
+        if (c.ped && c.v && lluvia() > .25) {
+          if (!q.prisa) { q.prisa = c.v; c.v = Math.min(3, c.v * (1.5 + .5 * (1 - q.t.sociable))); c.charla = 0; if (rnd() < .18) habla(c, 'saludo_lluvia'); }
+          if (c.e && M.inBuilding(c.x + Math.cos(c.h) * (c.side || 1) * 1.4, c.z - Math.sin(c.h) * (c.side || 1) * 1.4) >= 0) c.quieto = Math.max(c.quieto || 0, rnd() < .18 ? 1.8 : 0);
+        } else if (q.prisa && lluvia() < .1) { c.v = q.prisa; q.prisa = 0; }
       });
     },
   };

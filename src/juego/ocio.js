@@ -56,32 +56,51 @@ export function creaOcio(jg) {
     if (motivo) { const pos = f.pos || 0, premio = [0, 60, 30, 15][pos] || 0; if (f.R.length) { k.carreras = (k.carreras || 0) + 1; if (pos === 1) k.ganadas = (k.ganadas || 0) + 1; } setTimeout(() => { if (premio) cobra(premio, pos + 'º en el karting'); panel(f.R.length ? 'Has quedado ' + pos + 'º de ' + (f.R.length + 1) : 'Fin de la tanda', (f.mejor ? 'Mejor vuelta: ' + crono(f.mejor) + ' · ' : '') + 'Récord: ' + (k.kart ? crono(k.kart) : '—'), [['Otra vez', () => puerta(sitios[0])]]); }, 700); }
     jg.guarda();
   }
+  const pita = (f, d = .14, v = .08) => { const a = jg.ac?.(); if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(v, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + d); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + d); };
   function pasoKart(dt) {
     if (p.veh !== c.v) return acaba(null); // se ha bajado
     const fis = c.v.fis, cuerpo = fis?.cuerpo;
-    if (c.previa > 0) { c.previa -= dt; if (cuerpo) cuerpo.setLinvel({ x: 0, y: Math.min(0, cuerpo.linvel().y), z: 0 }, true); pinta(c.previa > .6 ? String(Math.ceil(c.previa - .6)) : '¡YA!', 'Karting Salou'); if (c.previa > .6) return; }
+    if (c.previa > 0) {
+      c.previa -= dt;
+      const fase = c.previa > .6 ? Math.ceil(c.previa - .6) : 0;
+      if (fase !== c.ultFase) { c.ultFase = fase; pita(fase ? 440 : 880, fase ? .15 : .32, .1); }
+      if (cuerpo) cuerpo.setLinvel({ x: 0, y: Math.min(0, cuerpo.linvel().y), z: 0 }, true);
+      pinta(c.previa > .6 ? String(fase) : '¡YA!', 'Karting Salou');
+      if (c.previa > .6) return;
+    }
     const q = PISTA.cerca(p.x, p.z, c.s), d = Math.abs(q.lado); let ds = q.s - c.sA; if (ds > PISTA.largo / 2) ds -= PISTA.largo; if (ds < -PISTA.largo / 2) ds += PISTA.largo;
     if (q.d < 14) { c.avance += Math.max(-8, Math.min(8, ds)); c.s = c.sA = q.s; }
     c.t += dt; c.tv += dt;
     if (c.avance >= (c.n + 1) * PISTA.largo || c.n === 0 && !c.dentro && c.avance >= 0) { // pasa por meta
-      if (!c.dentro) { c.dentro = true; c.tv = 0; } else { c.n++; if (!c.mejor || c.tv < c.mejor) c.mejor = c.tv; toast('Vuelta ' + c.n + ': ' + crono(c.tv)); c.tv = 0; }
+      if (!c.dentro) { c.dentro = true; c.tv = 0; } else { c.n++; if (!c.mejor || c.tv < c.mejor) c.mejor = c.tv; pita(784, .18, .09); toast('Vuelta ' + c.n + ': ' + crono(c.tv)); c.tv = 0; }
     }
     if (cuerpo && d > KARTING.ancho + .7) { // en el cesped se pierde agarre; los neumaticos devuelven a la pista
       const v = cuerpo.linvel(), k = Math.exp(-dt * 1.5); let vx = v.x * k, vz = v.z * k;
       if (d > KARTING.ancho + 1.5) { const s = Math.sign(q.lado), nx = -q.q.dz * s, nz = q.q.dx * s, f = vx * nx + vz * nz; if (f > 0) { vx -= nx * f * 1.35; vz -= nz * f * 1.35; } vx -= nx * 2.5 * dt * 10 * Math.min(1, d - KARTING.ancho - 1.5); vz -= nz * 2.5 * dt * 10 * Math.min(1, d - KARTING.ancho - 1.5); }
       cuerpo.setLinvel({ x: vx, y: v.y, z: vz }, true);
     }
+    let rebufo = false;
     for (const r of c.R) {
       if (r.fin) { r.v = Math.max(5, r.v - dt * 4); } else { const goma = Math.max(.93, Math.min(1.07, 1 + (c.avance - r.avance) * .0012)), vm = rapidez(PISTA, r.s, r.v, 15.5) * r.arte * goma; r.v += Math.max(-9 * dt, Math.min(5 * dt, vm - r.v)); }
       let huye = 0; for (const a of [...c.R, null]) { if (a === r) continue; const av = a ? a.avance : c.avance, o = a ? a.o : q.lado, e = av - r.avance; if (e > -1 && e < 5 && Math.abs(o - r.o) < 1.5) { huye = o > r.o ? -1 : 1; if (e < 2.2) r.v = Math.min(r.v, (a ? a.v : Math.abs(p.v)) * .97 + .2); } }
       const ideal = -Math.sign(PISTA.en(r.s + 8).k) * Math.min(2, Math.abs(PISTA.en(r.s + 8).k) * 60) * -1; r.om += ((huye ? r.o + huye * 2 : ideal) - r.om) * Math.min(1, dt * 2); r.o += Math.max(-2.2 * dt, Math.min(2.2 * dt, Math.max(-2.5, Math.min(2.5, r.om)) - r.o));
       r.s += r.v * dt; r.avance += r.v * dt; const [x, z] = posa(r.m, r.s, r.o);
+      // rebufo real al rodar justo detras de un rival
+      const distAv = r.avance - c.avance;
+      if (!r.fin && distAv > 2.2 && distAv < 11.5 && Math.abs(r.o - q.lado) < 1.8 && Math.abs(p.v) > 6) rebufo = true;
       const ex = p.x - x, ez = p.z - z, e = Math.hypot(ex, ez); if (e < 1.5 && e > .01 && cuerpo) { const v = cuerpo.linvel(); cuerpo.setLinvel({ x: v.x + ex / e * 1.6, y: v.y, z: v.z + ez / e * 1.6 }, true); r.v *= .97; } // roce
       if (!r.fin && c.vueltas && r.avance >= c.vueltas * PISTA.largo) r.fin = c.t;
     }
+    if (rebufo && cuerpo) {
+      const fx = Math.sin(p.h), fz = Math.cos(p.h), m0 = fis.masa || 160;
+      cuerpo.applyImpulse({ x: fx * m0 * 2.4 * dt, y: 0, z: fz * m0 * 2.4 * dt }, true);
+    }
     if (c.vueltas && c.n >= c.vueltas) { c.pos = 1 + c.R.filter(r => r.fin).length; return acaba('fin'); }
     if (c.limite && c.t >= c.limite) return acaba('fin');
-    if (c.previa <= 0) pinta(crono(c.tv), (c.R.length ? puesto() + 'º de ' + (c.R.length + 1) + ' · vuelta ' + Math.min(c.vueltas, c.n + 1) + '/' + c.vueltas : 'Quedan ' + crono(c.limite - c.t)) + (c.mejor ? ' · mejor ' + crono(c.mejor) : '') + ' · ' + Math.round(Math.abs(p.v) * 3.6) + ' km/h');
+    const refLap = c.mejor || marcas().kart || 0;
+    const split = c.dentro && refLap && c.s > 25 && c.s < PISTA.largo - 25 ? c.tv - refLap * (c.s / PISTA.largo) : null;
+    const splitTxt = split !== null ? ` · ${(split >= 0 ? '+' : '') + split.toFixed(1)}s` : '';
+    if (c.previa <= 0) pinta(crono(c.tv), (c.R.length ? puesto() + 'º de ' + (c.R.length + 1) + ' · vuelta ' + Math.min(c.vueltas, c.n + 1) + '/' + c.vueltas : 'Quedan ' + crono(c.limite - c.t)) + (c.mejor ? ' · mejor ' + crono(c.mejor) : '') + splitTxt + (rebufo ? ' · ¡Rebufo!' : '') + ' · ' + Math.round(Math.abs(p.v) * 3.6) + ' km/h');
   }
 
   // ------------------------------------------------------------ motos de agua
@@ -97,10 +116,22 @@ export function creaOcio(jg) {
   function alquilaMoto(contra) {
     jg.funde(() => { const [x, z] = MOTOS_AGUA.salida, v = sim.vehicle('boat', 'moto', '', x, z, MOTOS_AGUA.h); v.alquilado = true; sim.monta(v); jg.vista.yaw = p.h; m = { v, t: 0, limite: 600, contra, k: 0, previa: contra ? 3 : 0 }; toast(contra ? 'Rodea las boyas en orden: la verde es la siguiente' : 'Tienes 10 minutos. Vuelve al puerto para devolverla'); });
   }
+  const FLECHAS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
   function pasoMoto(dt, T) {
     if (p.veh !== m.v || (m.t += dt) > m.limite) { const f = m; m = null; cierraHud(); for (const q of boyas) q.b.material = q.mat; if (p.veh === f.v) { sim.exit(true); } const i = sim.loose.indexOf(f.v); if (i >= 0) sim.loose.splice(i, 1); if (f.v.fis) { sim.fis?.quitaCoche(f.v.fis); f.v.fis = null; } scene.remove(f.v.mesh); if (Math.hypot(p.x - MOTOS_AGUA.x, p.z - MOTOS_AGUA.z) > 25 || p.swim) jg.funde(() => { p.x = MOTOS_AGUA.x - 1.6; p.z = MOTOS_AGUA.z; p.y = W.groundY(p.x, p.z); }); toast('Moto de agua devuelta'); return; }
     if (!m.contra) return pinta(crono(m.limite - m.t), 'Moto de agua · ' + Math.round(Math.abs(p.v) * 3.6) + ' km/h');
-    if (m.k < BOYAS.length) { boyas.forEach((q, i) => q.b.material = i === m.k ? q.on : q.mat); const q = boyas[m.k]; if (Math.hypot(p.x - q.x, p.z - q.z) < 9) { if (m.k === 0) m.t = 0; m.k++; if (m.k === BOYAS.length) { const k = marcas(), t = m.t, rec = !k.moto || t < k.moto; if (rec) k.moto = +t.toFixed(2); m.contra = false; m.t = 0; m.limite = 180; for (const e of boyas) e.b.material = e.mat; cobra(t < 75 ? 40 : t < 100 ? 20 : 8, 'circuito de boyas en ' + crono(t) + (rec ? ' · ¡récord!' : '')); jg.guarda(); return; } } const s = boyas[m.k] || q; pinta(m.k ? crono(m.t) : 'Ve a la boya verde', `Boya ${m.k}/${BOYAS.length} · ${Math.round(Math.hypot(p.x - s.x, p.z - s.z))} m · ${Math.round(Math.abs(p.v) * 3.6)} km/h`); }
+    if (m.k < BOYAS.length) {
+      boyas.forEach((q, i) => q.b.material = i === m.k ? q.on : q.mat);
+      const q = boyas[m.k];
+      if (Math.hypot(p.x - q.x, p.z - q.z) < 9.5) {
+        if (m.k === 0) m.t = 0; m.k++; pita(520 + m.k * 42, .12, .09);
+        if (m.k === BOYAS.length) { const k = marcas(), t = m.t, rec = !k.moto || t < k.moto; if (rec) k.moto = +t.toFixed(2); m.contra = false; m.t = 0; m.limite = 180; for (const e of boyas) e.b.material = e.mat; pita(880, .3, .1); cobra(t < 75 ? 40 : t < 100 ? 20 : 8, 'circuito de boyas en ' + crono(t) + (rec ? ' · ¡récord!' : '')); jg.guarda(); return; }
+      }
+      const s = boyas[m.k] || q, dist = Math.round(Math.hypot(p.x - s.x, p.z - s.z));
+      let rel = Math.atan2(s.x - p.x, s.z - p.z) - p.h; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      const fl = FLECHAS[(Math.round(rel / (Math.PI / 4)) + 8) % 8];
+      pinta(m.k ? crono(m.t) : 'Ve a la boya verde', `${fl} Boya ${m.k}/${BOYAS.length} · ${dist} m · ${Math.round(Math.abs(p.v) * 3.6)} km/h`);
+    }
   }
 
   // ------------------------------------------------------------ bolera

@@ -39,9 +39,9 @@ export function creaLigero() {
     const O = integra.o ||= new Float64Array(45); O.set(X); for (let j = 0; j < 45; j++) X[j] += V[j] * h;
     for (let v = 0; v < (suelto ? 5 : 3); v++) {
       for (let q = 0; q < HUESOS.length; q++) { const [a, b] = HUESOS[q], dx = X[3 * b] - X[3 * a], dy = X[3 * b + 1] - X[3 * a + 1], dz = X[3 * b + 2] - X[3 * a + 2], d = Math.hypot(dx, dy, dz) || 1e-6, wa = 1 / MASA[a], wb = 1 / MASA[b], f = (d - L[q]) / d / (wa + wb) * (q > 15 ? .55 : 1); X[3 * a] += dx * f * wa; X[3 * a + 1] += dy * f * wa; X[3 * a + 2] += dz * f * wa; X[3 * b] -= dx * f * wb; X[3 * b + 1] -= dy * f * wb; X[3 * b + 2] -= dz * f * wb; }
-      if (suelto) for (let i = 0; i < 15; i++) { const y = sueloEn(i, suelo) + RADIO[i]; if (X[3 * i + 1] < y) { X[3 * i + 1] = y; X[3 * i] += (O[3 * i] - X[3 * i]) * .35; X[3 * i + 2] += (O[3 * i + 2] - X[3 * i + 2]) * .35; } }
+      if (suelto) for (let i = 0; i < 15; i++) { const y = sueloEn(i, suelo) + RADIO[i]; if (X[3 * i + 1] < y) { const pen = y - X[3 * i + 1]; X[3 * i + 1] = y; const frS = pen > .02 ? .48 : .38; X[3 * i] += (O[3 * i] - X[3 * i]) * frS; X[3 * i + 2] += (O[3 * i + 2] - X[3 * i + 2]) * frS; } }
     }
-    const fr = suelto ? Math.exp(-h * .9) : Math.exp(-h * .5); for (let j = 0; j < 45; j++) V[j] = (X[j] - O[j]) / h * fr;
+    const fr = suelto ? Math.exp(-h * (tCaido > 1.8 ? 1.8 : 1.05)) : Math.exp(-h * .5); for (let j = 0; j < 45; j++) V[j] = (X[j] - O[j]) / h * fr;
   }
   const sueloEn = (i, suelo) => (suelo ? suelo(raiz.x + X[3 * i], raiz.z + X[3 * i + 2]) : sueloY) - raiz.y;
   const de = i => ({ x: raiz.x + X[3 * i], y: raiz.y + X[3 * i + 1], z: raiz.z + X[3 * i + 2] });

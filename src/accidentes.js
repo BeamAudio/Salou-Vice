@@ -25,8 +25,13 @@ export function creaAccidentes(sim) {
   function accidente(a, b, rel, n) {
     const F = sim.fis, t = sim.reloj || 0; for (const c of [a, b]) { c.chocado = t + 90; c.averiado = Math.max(c.averiado || 0, 70); }
     if (F) for (const c of [a, b]) if (!c.fis && F.libres().coches > 1 && F.admite(c.type)) { c.fis = F.coche(c.type, c.x, c.z, c.h, c.v); c.vAntes = null; (sim.cuerpos ||= []).push(c); }
-    const f = Math.min(.55, .12 + rel / 22); sim.golpeCoche?.(a, f, n[0], n[1]); sim.golpeCoche?.(b, f, -n[0], -n[1]); a.v = b.v = 0; sim.mente?.pasa?.('choque', (a.x + b.x) / 2, (a.z + b.z) / 2, false);
-    partes.push({ coches: [a, b], t: 0, fase: 0, gente: [], dura: 15 + rnd() * 14, pelea: rnd() < .22 });
+    const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    const f = Math.min(.75, .14 + rel / 20); sim.golpeCoche?.(a, f, n[0], n[1]); sim.golpeCoche?.(b, f, -n[0], -n[1]);
+    a.v *= .12; b.v *= .12;
+    sim.mente?.pasa?.('choque', mx, mz, false);
+    if (f > .42) sim.servicios?.llama?.('ambulancia', a, mx, mz);
+    if (a.dano >= .95 || b.dano >= .95) sim.servicios?.llama?.('bomberos', a.dano >= .95 ? a : b, mx, mz);
+    partes.push({ coches: [a, b], t: 0, fase: 0, gente: [], dura: 15 + rnd() * 14, pelea: rnd() < .24 });
   }
   function baja(c) { const s = Math.cos(c.h), k = -Math.sin(c.h), [w] = medio(c.type), q = { x: c.x + s * (w + .55), z: c.z + k * (w + .55), h: c.h + 1.57, look: c.look, phase: 0, v: 1.3, gone: 0, ped: false, disputa: {} }; c.vacio = true; sim.piezas?.abre?.(c, .75); sim.peds.push(q); return q; }
   const puerta = c => { const [w] = medio(c.type); return [c.x + Math.cos(c.h) * (w + .55), c.z - Math.sin(c.h) * (w + .55)]; };

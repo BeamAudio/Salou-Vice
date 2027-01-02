@@ -2,13 +2,17 @@
 const TAU = Math.PI * 2;
 
 // punto donde estara el fugado cuando la patrulla llegue: se calcula con su velocidad, no a distancia fija
-export function interceptar(visto, patrulla, velPolicia = 17, extra = 0) {
+export function interceptar(visto, patrulla, velPolicia = 17, extra = 0, flanco = 0) {
   const rap = Math.hypot(visto.vx || 0, visto.vz || 0);
-  if (rap < 2) return { x: visto.x + Math.sin(visto.h) * (110 + extra), z: visto.z + Math.cos(visto.h) * (110 + extra) };
+  if (rap < 2) {
+    const fx = Math.sin(visto.h), fz = Math.cos(visto.h);
+    return { x: visto.x + fx * (110 + extra) + fz * flanco * 28, z: visto.z + fz * (110 + extra) - fx * flanco * 28 };
+  }
   let t = Math.hypot(visto.x - patrulla.x, visto.z - patrulla.z) / velPolicia;
   for (let i = 0; i < 3; i++) t = Math.hypot(visto.x + visto.vx * t - patrulla.x, visto.z + visto.vz * t - patrulla.z) / velPolicia;
   const lejos = Math.max(60 + extra, Math.min(340 + extra, rap * t + extra));
-  return { x: visto.x + visto.vx / rap * lejos, z: visto.z + visto.vz / rap * lejos };
+  const ux = visto.vx / rap, uz = visto.vz / rap;
+  return { x: visto.x + ux * lejos + uz * flanco * 30, z: visto.z + uz * lejos - ux * flanco * 30 };
 }
 
 // cada patrulla que busca toma una direccion distinta; el radio crece con el tiempo sin verle

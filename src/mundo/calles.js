@@ -122,7 +122,17 @@ export const CALLES = {
       const mid = M.at(e, (s0 + s1) / 2);
       let gb = G.pave, sc = 1.6, dy = .028 + K;
       if (c === 10 || c === 14) { gb = G.dirt; sc = 4; dy = .018 + K * .5; } else if (c === 11 && M.H(mid.x, mid.z) < 7) { gb = G.prom; sc = 6; dy = .042 + K; }
-      if (c === 13) { const v = col('#a4503f'); for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], -hw, .045), pt(Q[i], hw, .045), pt(Q[i + 1], hw, .045), pt(Q[i + 1], -hw, .045)], () => [v]); return; }
+      if (c === 13) {
+        const v = col('#a4503f'), bl = col('#ecece6');
+        for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], -hw, .045), pt(Q[i], hw, .045), pt(Q[i + 1], hw, .045), pt(Q[i + 1], -hw, .045)], () => [v]);
+        // linea blanca discontinua central en carriles bici urbanos
+        for (let t = Math.floor(s0 / 4.5) * 4.5; t < s1; t += 4.5) {
+          const a = Math.max(s0, t), b = Math.min(s1, t + 1.8); if (b - a < .25) continue;
+          const p0 = M.at(e, a), p1 = M.at(e, b);
+          flat(G.col, [pt({ ...p0, s: a }, -.04, .051), pt({ ...p0, s: a }, .04, .051), pt({ ...p1, s: b }, .04, .051), pt({ ...p1, s: b }, -.04, .051)], () => [bl]);
+        }
+        return;
+      }
       // dentro de una plaza ya pavimentada no se pinta otra losa encima
       const plz = this.plz || (this.plz = [...new Set([...M.cA.values()].flat())].filter(A => A.k === 3 && A.s !== 3).map(A => { const R = A.r[0]; let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of R) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return { a, b, c, d, R, H: A.r.slice(1) }; }));
       const enPlaza = q => plz.some(P => q.x > P.a && q.x < P.c && q.z > P.b && q.z < P.d && dentroP(q.x, q.z, P.R) && !P.H.some(h => dentroP(q.x, q.z, h)));
@@ -136,6 +146,15 @@ export const CALLES = {
           else { const [x, z] = pon(5.2); if (libre([x, z])) { put('bench', x, M.H(x, z) + .06, z, Math.atan2(-q.mx * sd, -q.mz * sd)); G.sol.push([x, z, .5]); } }
         }
         return;
+      }
+      // franjas transversales de piedra/bronce en paseos maritimos reales
+      if (near && c === 11 && gb === G.prom && e.len > 28) {
+        const piedra = col('#c8bda8'), bronce = col('#7e6b52');
+        for (let s = Math.ceil(s0 / 16) * 16; s < s1 - .8; s += 16) {
+          const p0 = M.at(e, s), p1 = M.at(e, s + .55);
+          if (enPlaza(p0)) continue;
+          flat(G.col, [pt({ ...p0, s }, -hw + .25, dy + .009), pt({ ...p0, s }, hw - .25, dy + .009), pt({ ...p1, s: s + .55 }, hw - .25, dy + .009), pt({ ...p1, s: s + .55 }, -hw + .25, dy + .009)], () => [((s / 16) | 0) % 2 ? piedra : bronce]);
+        }
       }
       if (near && c === 11 && e.len > 30) for (let s = Math.ceil(s0 / 21) * 21; s < s1; s += 21) { const q = M.at(e, s), x = q.x + q.mx * (hw - .5), z = q.z + q.mz * (hw - .5); if (M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, 1)) { put(farola(M, x, z, 11), x, M.H(x, z) + .05, z, s); if (hash(e.i + s) < .4) put('bench', x + q.dx * 3, M.H(x, z) + .05, z + q.dz * 3, Math.atan2(-q.mx, -q.mz)); } }
       return;
@@ -186,7 +205,23 @@ export const CALLES = {
       }
     };
     if (e.eje && !e.one) dash(0, .1, 2, 5.5); if (c <= 4) { if (!e.one) dash(0, .13, c <= 2 ? 6 : 3, c <= 2 ? 8 : 7); else if (hw > 3.6) dash(0, .12, 3, 8); }
+    if (e.anillo !== undefined && hw > 3.2) dash(0, .11, 2.2, 4.8);
     if (c <= 3) { dash(hw - .3, .14, 40, 40); dash(-hw + .3, .14, 40, 40); }
+    if (near && e.eje?.resalto && c >= 3 && c <= 6) for (const rq of this.pasosDe(e)) {
+      if (rq.s < s0 + 2 || rq.s > s1 - 2 || rq.s < 4 || rq.s > e.len - 4) continue;
+      for (const sd of [-1, 1]) {
+        const rs = rq.s + sd * 2.1; if (rs < 1 || rs > e.len - 1) continue;
+        const rp = M.at(e, rs), yR = alto(rp, rp.x, rp.z) + .086;
+        for (let ox = -hw + .55; ox < hw - .55; ox += .95) {
+          const tx = rp.x + rp.mx * ox, tz = rp.z + rp.mz * ox;
+          flat(G.mark, [
+            [tx - rp.mx * .22 - rp.dx * .25, yR, tz - rp.mz * .22 - rp.dz * .25],
+            [tx + rp.mx * .22 - rp.dx * .25, yR, tz + rp.mz * .22 - rp.dz * .25],
+            [tx + rp.dx * .55 * -sd, yR, tz + rp.dz * .55 * -sd],
+          ], v => [[v[0], v[2]]]);
+        }
+      }
+    }
     if (pw) { dash(hw, .1, 40, 40); if (near) for (let t = Math.ceil(s0 / 5.2) * 5.2; t < s1; t += 5.2) { const p = M.at(e, t); if (M.insideRoad(p.x + p.mx * (hw + 1), p.z + p.mz * (hw + 1), e, 1.2)) continue; flat(G.mark, [pt(p, hw, .08), pt(p, hw + pw - .1, .08), [...pt(p, hw + pw - .1, .08).map((v, j) => j === 0 ? v + p.dx * .1 : j === 2 ? v + p.dz * .1 : v)], [...pt(p, hw, .08).map((v, j) => j === 0 ? v + p.dx * .1 : j === 2 ? v + p.dz * .1 : v)]], v => [[v[0] / 2, v[2] / 2]]); } }
     if (e.one && c >= 3 && near) for (let t = Math.ceil((s0 - 12) / 45) * 45 + 12; t < s1; t += 45) {
       if (t < s0) continue; const p = M.at(e, t);

@@ -125,14 +125,22 @@ export class Sim {
     if (p.mode === 'plane') { m.gas = inp.gas ? 1 : 0; m.freno = inp.brake ? 1 : 0; m.cabeceo = inp.y; } // palanca: adelante baja el morro
     // el volante lo llevan unas manos: se gira a su ritmo (mas lento deprisa), se suelta mas rapido de lo que se mete y no salta
     { const q = -inp.x, a = v.vol || 0, rap = Math.abs(p.v || 0), mete = p.mode === 'plane' ? 2.2 : (esMoto(v.type) ? 3.4 : 3.1) / (1 + rap / 28), vuelve = 4.2 / (1 + rap / 45), suave = Math.sign(q) === Math.sign(a) && Math.abs(q) > Math.abs(a) ? mete : vuelve, d = q - a, k = Math.max(.18, Math.min(1, Math.abs(d) * 1.6)); v.vol = a + Math.max(-suave * k * dt, Math.min(suave * k * dt, d)); if (Math.abs(v.vol) < .003 && !q) v.vol = 0; }
-    m.giro = v.vol; m.mano = !!inp.jump;
-    // motos y patinetes de otros no tienen cuerpo: si se les embiste, se quedan parados
+    m.giro = v.vol; m.mano = !!inp.jump; m.dano = v.dano || 0; m.desvio = v.desvio || 0;
+    const alto = v.type === 'bus' ? 1.05 : v.type === 'bomberos' || v.type === 'ambulancia' || v.type === 'grua' ? .92 : v.type === 'suv' || v.type === 'van' ? .78 : v.type === 'sport' || v.type === 'kart' ? .42 : .55;
+    // motos y patinetes de otros no tienen cuerpo: si se les embiste, salen despedidos; coches sin fisica absorben parte del impulso
     const tirados = [];
-    for (const c of this.traffic) if (esDos(c.type) && Math.abs(p.v) > 3.5 && this.toca_(c, p)) tirados.push(c); else if (!c.fis && Math.hypot(c.x - p.x, c.z - p.z) < 2.4 && Math.abs(p.v) > 2) { if (Math.abs(p.v) > 3.5 && esMoto(c.type)) { tirados.push(c); continue; } c.averiado = 6; c.v = 0; this.bump = true; }
+    for (const c of this.traffic) if (esDos(c.type) && Math.abs(p.v) > 3.5 && this.toca_(c, p)) tirados.push(c); else if (!c.fis && Math.hypot(c.x - p.x, c.z - p.z) < 2.4 && Math.abs(p.v) > 2) {
+      if (Math.abs(p.v) > 3.5 && esMoto(c.type)) { tirados.push(c); continue; }
+      c.averiado = Math.max(c.averiado || 0, 6);
+      const pv = Math.hypot(p.vx, p.vz) || 1, nx = p.vx / pv, nz = p.vz / pv, empuje = Math.min(.75, pv * .055);
+      if (M.inBuilding(c.x + nx * empuje, c.z + nz * empuje) < 0) { c.x += nx * empuje; c.z += nz * empuje; }
+      c.v *= Math.max(.1, .55 - pv * .02);
+      this.bump = true;
+    }
     for (const c of tirados) this.tiraMoto(c, p.vx, p.vz);
     for (const c of this.peds) if (!c.down && Math.abs(p.v) > 2 && this.toca_(c, p)) {
       const d = (c.x - p.x) * p.vx + (c.z - p.z) * p.vz;
-      if (d > 0) { c.down = true; c.gone = 0; c.fueJugador = true; c.golpe = { x: p.vx, z: p.vz, fuerte: Math.abs(p.v) > 3.5 }; this.atropellos = (this.atropellos || 0) + 1; this.mente.pasa('atropello', c.x, c.z, true); }
+      if (d > 0) { c.down = true; c.gone = 0; c.fueJugador = true; c.golpe = { x: p.vx, z: p.vz, alto, fuerte: Math.abs(p.v) > 3.5 }; this.atropellos = (this.atropellos || 0) + 1; this.mente.pasa('atropello', c.x, c.z, true); }
     }
   }
   // embestir a un motorista o a un ciclista: el sale despedido con su cuerpo y la moto se queda tumbada
@@ -175,6 +183,15 @@ export class Sim {
     if (p.mode !== 'car' || !v?.fis || Math.abs(p.v) > 3) return false;
     this.fis.quitaCoche(v.fis); v.fis = null; p.v = p.vx = p.vz = p.pitch = p.roll = 0; p.y = this.W.groundY(p.x, p.z, p.h, p.y);
     return true;
+  }
+  despiertaAparcado(ch, q, vx = 0, vz = 0) {
+    const F = this.fis; if (!F || !ch?.parked?.includes(q) || !F.admite(q.type) || F.libres().coches < 1) return null;
+    this.W.takeParked(ch, q);
+    const v = this.vehicle('car', q.type, q.color, q.x, q.z, q.h);
+    v.golpeable = true; if (q.y !== undefined) v.mesh.position.y = q.y;
+    v.fis = F.coche(q.type, q.x, q.z, q.h, 0, v.mesh.position.y);
+    if (Math.hypot(vx, vz) > 1.2) v.fis.lanza(vx * .28, .25, vz * .28);
+    return v;
   }
   // los coches a menos de CERCA metros pasan a ser cuerpos; al alejarse vuelven a moverse por su carril
   fisicaTrafico() {
@@ -291,7 +308,7 @@ export class Sim {
         } else if (g.parte) {
           c.muneco.golpea(g.parte, { x: gx * 14, y: g.up || 8, z: gz * 14 }, { fuerte: g.fuerte !== false });
         } else { // un coche o explosion: piernas barridas o empuje radial hacia arriba
-          if (!g.up) c.muneco.atropella(g.x, g.z); else {
+          if (!g.up) c.muneco.atropella(g.x, g.z, g.alto ?? .55); else {
           for (const n of ['piernaI', 'piernaD']) c.muneco.golpea(n, { x: gx * 4.5, y: (g.up || rap * .65), z: gz * 4.5 }, { fuerte: true });
           c.muneco.golpea('pelvis', { x: gx * 6.5, y: g.up || (12 * Math.min(3.5, rap * .28)), z: gz * 6.5 }, { fuerte: true }); }
         }
@@ -572,7 +589,7 @@ export class Sim {
           if (c === p || c.down || Math.abs(c.x - o.x) > 3.6 || Math.abs(c.z - o.z) > 3.6) continue;
           const dx = c.x - o.x, dz = c.z - o.z, f = dx * fx + dz * fz, l = dx * fz - dz * fx;
           if (f > .3 && f < largo && Math.abs(l) < ancho) {
-            c.down = true; c.gone = 0; c.golpe = { x: fx * o.v, z: fz * o.v, fuerte: true };
+            c.down = true; c.gone = 0; c.golpe = { x: fx * o.v, z: fz * o.v, alto: o.type === 'bus' ? 1.05 : o.type === 'suv' || o.type === 'van' ? .78 : o.type === 'sport' ? .42 : .55, fuerte: true };
             o.averiado = 5; o.v *= .32;
             this.mente.pasa('atropello', c.x, c.z, false);
             hit = true; break;
@@ -593,11 +610,16 @@ export class Sim {
         const c = gente[i];
         if (c.sujeta) continue;
         const dx = c.x - p.x, dz = c.z - p.z;
-        if (Math.abs(dx) > .6 || Math.abs(dz) > .6) continue;
+        if (Math.abs(dx) > .85 || Math.abs(dz) > .85) continue;
         const d = Math.hypot(dx, dz);
         if (!c.down && d < .56 && d > .01) {
           c.x = p.x + dx / d * .56; c.z = p.z + dz / d * .56;
           if (p.v > 1.6 && !c.agente) this.mente.empuja(c, p.x, p.z, Math.min(1.5, p.v / 3));
+        } else if (c.muneco && p.v > .45 && d < .78 && d > .01) {
+          // interaccion fisica al andar o correr junto a un cuerpo caido
+          const f = Math.min(1.8, p.v * .32), nx = dx / d, nz = dz / d;
+          const b = c.muneco.cuerpos?.pelvis;
+          if (b) { b.applyImpulse({ x: nx * f, y: .12 * f, z: nz * f }, true); c.muneco.notaContacto?.(f * .4); }
         }
       }
     }

@@ -4,6 +4,7 @@ import { azar } from './core/semilla.js';
 import { stride } from './people.js';
 import { angDiff } from './angulo.js';
 import { rolDe } from './mente.js';
+import { CLIMA } from './tiempo.js';
 
 const rnd = () => azar.flujo('peatones')();
 // clase de grupo: cuantos acompañantes y cuanto corren
@@ -64,9 +65,11 @@ function aLaAcera(sim, c, guia, dt) { const f = fueraDe(sim, guia, c.x, c.z); if
 // ¿puede empezar a cruzar al llegar al final de su tramo?
 function puedeCruzar(sim, c, n, t, impaciente = false) {
   const red = sim.red, calles = red.rodados(n); if (calles.length < 2 || calles.length < 3 && c.e.cls < 9) return true;
+  if (sim._sirenas?.some(s => Math.hypot(s.x - c.x, s.z - c.z) < 26 && (c.x - s.x) * Math.sin(s.h) + (c.z - s.z) * Math.cos(s.h) > 0)) return false;
   const col = red.color(c.e, n, t);
   if (col !== null && col === 0) return true;
-  const margen = impaciente ? 11 : 18;
+  const lluvia = CLIMA.lluvia || 0;
+  const margen = impaciente ? 11 : 18 + lluvia * 4;
   let libre = true;
   for (const o of sim.traffic) if (o.v > 1.2 && Math.abs(o.x - c.x) < margen && Math.abs(o.z - c.z) < margen && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > 0) { libre = false; break; }
   if (col !== null) return impaciente && libre; // si tiene poca paciencia y no viene nadie cerca, cruza igual
@@ -252,11 +255,14 @@ export function pasoPeatones(sim, dt, t) {
         continue;
       }
     }
-    // si ya va cruzando la calzada y viene un coche, aligera el paso
+    // si ya va cruzando la calzada y viene un coche o sirena, aligera el paso y mira hacia el peligro
     let prisaCruce = c.prisaExtra > 0 ? 1.42 : 1;
     if (c.paso) {
       for (const o of sim.traffic) {
         if (o.v > 2 && Math.abs(o.x - c.x) < 12 && Math.abs(o.z - c.z) < 12) { prisaCruce = Math.max(prisaCruce, 1.55); c.miraA = Math.atan2(o.x - c.x, o.z - c.z); break; }
+      }
+      if (sim._sirenas?.length) for (const s of sim._sirenas) {
+        if (Math.hypot(s.x - c.x, s.z - c.z) < 28) { prisaCruce = Math.max(prisaCruce, 1.68); c.miraA = Math.atan2(s.x - c.x, s.z - c.z); break; }
       }
     }
     let g = sim.target(c);

@@ -142,6 +142,15 @@ export function creaAventura(jg, net) {
       return { t: 240, que: q, texto: () => m ? `Devuelve la cartera en ${poli.n || 'la comisaría'} · ${metros(dist(poli, p))}` : `Una cartera en el suelo · ${metros(dist(q, p))}`, accion: () => !m && dist(q, p) < 3 && ['Coger la cartera', () => panel('Una cartera', `Dentro hay ${eur} € y un carné`, [['Llevarla a la comisaría (experiencia y recompensa)', () => { b.quita(); m = true; gps.pon(poli.x, poli.z, 'Comisaría', p); }], [`Quedarte los ${eur} €`, () => { b.quita(); cobra(eur, 'una cartera ajena'); sorpresa = null; prox = 120; if (rnd() < .35) jg.delito?.(1, { visto: true }); }]])], paso() { if (m && dist(poli, p) < 7) { gps.quita(); return [Math.round(eur * .6) + 15, 80, 'Gracias por devolverla']; } }, fin() { if (!m) b.quita(); else gps.quita(); } }; },
     apuesta() { const c = transeunte(3, 16); if (!c || p.mode === 'boat') return null; const q = sitioLejos(p, rnd() * TAU, p.mode === 'foot' ? 130 : 420); if (!q) return null; const d = dist(q, p), s = Math.round(p.mode === 'foot' ? d / 3.6 : d / 8 + 8), b = baliza(q.x, q.z, '#ff8ad4', 4); c.quieto = 3; x.dice?.(c, `¿A que no llegas a ${q.n} en ${s} segundos?`); gps.pon(q.x, q.z, 'La apuesta', p); toast(`Apuesta: llega a ${q.n} en ${s} s`);
       return { t: s, que: q, texto: () => `Apuesta: ${q.n} · ${metros(dist(q, p))}`, paso() { if (dist(q, p) < 6) return [25 + Math.round(s * .4), 50, '¡Apuesta ganada!']; }, fin() { b.quita(); gps.quita(); } }; },
+    turista() {
+      const c = transeunte(4, 18); if (!c || p.mode !== 'foot') return null;
+      const cand = SITIOS.filter(s => { const d = dist(s, p); return d > 65 && d < 420; });
+      if (!cand.length) return null;
+      const s = cand[Math.floor(rnd() * cand.length)], b = baliza(s.x, s.z, '#5eead4', 5);
+      c.quieto = 4; c.gesto = .5; x.dice?.(c, `Perdona, ¿me enseñas dónde está ${s.n}?`);
+      gps.pon(s.x, s.z, s.n, p); toast(`Un turista busca ${s.n}: acércate para señalárselo`);
+      return { t: 180, que: s, texto: () => `Guía al turista: ${s.n} · ${metros(dist(s, p))}`, paso() { if (dist(s, p) < 12) return [30, 60, '¡Gracias por indicar ' + s.n + '!']; }, fin() { b.quita(); gps.quita(); } };
+    },
   };
   function pasoSorpresa(dt) {
     if (!sorpresa) { if (!libre() || dentroEv || p.mode === 'boat') return; if ((prox -= dt) > 0) return; const K = Object.keys(SORPRESAS); sorpresa = SORPRESAS[K[Math.floor(rnd() * K.length)]](); prox = sorpresa ? 130 + rnd() * 120 : 12; return; }

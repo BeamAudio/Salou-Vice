@@ -12,13 +12,13 @@ export function decideAgente(E, s, dt) {
   const T = E.t; E.desde += dt;
   E.miedo = lim(E.miedo - dt * .05 + (s.disparos ? .5 * (1.2 - T.valor) : 0) + (s.caido ? dt * .06 * (1.2 - T.valor) : 0));
   const N = {};
-  if (s.caido && !s.caido.atendido) N.socorre = .55 + T.companero * .6 - s.caido.d * .012 - (s.armado && s.visto && s.d < 18 ? .45 : 0);
+  if (s.caido && !s.caido.atendido) N.socorre = .55 + T.companero * .6 - s.caido.d * .012 - (s.armado && s.visto && s.d < 20 ? .65 : 0);
   if (s.estrellas > 0) {
     if (s.visto) {
       N.persigue = .75 + T.valor * .35 - E.miedo * .6 - (s.armado ? .55 - T.valor * .25 : 0) - Math.max(0, .3 - E.aliento) * 1.6;
       // otro ya va pegado a el: mejor cortarle por delante que hacer cola
       if (s.rapidez > 1.6 && s.otros > 0) N.corta = .72 + T.cabeza * .5 - E.miedo * .3 - Math.max(0, .25 - E.aliento) * 1.4;
-      if (s.armado) N.cubre = .6 + E.miedo * .7 + (1 - T.valor) * .35 - (s.d < 3 ? .6 : 0);
+      if (s.armado) N.cubre = .6 + E.miedo * .7 + (1 - T.valor) * .35 + (s.caido && s.disparos ? .25 : 0) - (s.d < 3 ? .6 : 0);
       if (E.aliento < .28 && s.rapidez > 3) N.recupera = .95 - E.aliento;
     } else if (s.radio && s.radio.hace < 45) {
       N.rastrea = .8 + T.cabeza * .2 - s.radio.hace * .012 - E.miedo * .3; // mira donde lo vio por ultima vez y en las esquinas de al lado
