@@ -14,7 +14,7 @@ export const CALLES = {
   // lo que sostiene una calzada levantada, solo en los bordes de fuera: talud de hierba en los accesos,
   // ¿hay otra calzada pegada a este borde, a su misma altura? (nx, nz): hacia fuera
   tocaOtra(e, x, z, nx, nz, y) {
-    const M = this.M, alto = r => Math.max(M.puente?.eje(r.e, r.s) ?? -1e9, M.H(r.x, r.z)); let r = M.nearRoad(x + nx * .7, z + nz * .7, 10, o => o !== e && o.cls !== 10); if (r && r.d <= r.e.hw + .9 && Math.abs(alto(r) - y) < .9) return true;
+    const M = this.M, alto = r => Math.max(M.puente?.eje(r.e, r.s) ?? -1e9, M.H(r.x, r.z)); let r = M.nearRoad(x + nx * .3, z + nz * .3, 10, o => o !== e && o.cls !== 10); if (r && r.d <= r.e.hw + .25 && Math.abs(alto(r) - y) < .9) return true;
     r = M.nearRoad(x, z, 8, o => o !== e && o.cls <= 9); return !!r && r.d < Math.max(1.3, r.e.hw * .7) && Math.abs(alto(r) - y) < 1.3; // nunca en medio de otra calzada
   },
   // y en el vano canto y pretil de hormigon, barandilla y pilares
