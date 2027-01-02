@@ -169,10 +169,10 @@ function setQuality(q, manual) {
   sim.bajo = q === 0; // en bajos, ningun coche ajeno con el modelo completo (40.000 triangulos cada uno)
   for (const v of [...sim.traffic, ...sim.loose]) if (v.mesh?.userData?.blob) v.mesh.userData.blob.visible = !!sim.bajo;
   W.R = [1, 2, 3][b]; // la vida de la calle no depende de la calidad grafica, solo del tipo de aparato
-  sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 130;
+  sim.maxCars = MINIMO ? 24 : touch ? 30 : 56; sim.maxPeds = MINIMO ? 36 : touch ? 50 : 140;
   sun.castShadow = q > 0;
-  if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 150; }
-  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 2 ? ((touch || MODESTA) ? (ultra ? 6 : 4) : ultra ? 8 : 6) : (!touch && !MODESTA && q === 1 ? 6 : 4);
+  if (ultra) { W.R = 4; sim.maxCars = 64; sim.maxPeds = 165; }
+  HORNO.uCalidad.value = q; HORNO.uShadowTaps.value = q >= 3 ? ((touch || MODESTA) ? 4 : 6) : 4;
   W.ensureNormals?.(q > 0);
   if (sim.crowd?.setQuality) sim.crowd.setQuality(q, touch);
   if (W.setTreeShadowMode) W.setTreeShadowMode(q);
@@ -182,7 +182,7 @@ function setQuality(q, manual) {
   W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : q === 2 ? .9 : .85) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = ultra ? 1.7 : q === 2 ? (buena ? 1.35 : 1.15) : q === 1 ? 1.08 : 1; sim.lodK = ultra ? 1.6 : q === 2 ? (buena ? 1.4 : 1.15) : 1;
   // alcance de la fisica: en alto y ultra, mas gente y mas coches con cuerpo y desde mas lejos
   sim.alcanceF = MINIMO ? .8 : q >= 2 ? (buena ? (ultra ? 1.9 : 1.6) : 1.2) : 1; sim.maxCuerpos = MINIMO ? 3 : touch ? (q >= 2 ? 8 : 6) : MODESTA ? (q >= 2 ? 10 : 8) : ultra ? 20 : q === 2 ? 16 : 12; sim.maxCochesFis = MINIMO ? 3 : touch ? (q >= 2 ? 6 : 5) : MODESTA ? 7 : ultra ? 16 : q === 2 ? 13 : 10; sim.radioCoches = (MINIMO ? 16 : touch ? 24 : 34) * (q >= 2 ? (buena ? 1.6 : 1.2) : 1);
-  post.ultra = ultra; post.aoFina = buena && q >= 2; post.oclusion = gfx.oclusion && (q >= 2 || (q === 1 && !touch)); post.rayos = gfx.rayos; post.sol = sunDir;
+  post.ultra = ultra; post.aoFina = buena && ultra; post.oclusion = gfx.oclusion && (q >= 2 || (q === 1 && !touch)); post.rayos = gfx.rayos; post.sol = sunDir;
   { const an = Math.min(q === 0 ? 2 : q === 1 ? 4 : q === 2 ? (touch ? 4 : 8) : (touch ? 4 : 16), renderer.capabilities.getMaxAnisotropy());
     const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN];
     for (const t of texList) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; }
@@ -853,6 +853,7 @@ function quadro(now) {
     hornero?.apaga(); tiempo?.calla(); post.render(sala, camera, .7, 0); juego.despues(dt, T); hud(dt, peers); return;
   }
   let real = null; if (playing && !ride && p.mode !== 'copiloto' && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
+  if (playing) { const cd = sim._camDir || (sim._camDir = { x: 0, z: 1 }); cd.x = Math.sin(camYaw); cd.z = Math.cos(camYaw); }
   sim.drawPeople(peers, playing && (camMode === 2 || !!ride), camera.position, camera);
   p.armado = p.mode === 'foot' && armas.actual !== 'manos'; p.arma = p.mode === 'foot' ? armas.actual : '';
   (chatter || (chatter = createChatter(camera, $('chatter'), habla))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: tiempo?.lluvia > .3, playa: !!M.playa(p.x, p.z) });
@@ -884,10 +885,10 @@ function quadro(now) {
   const densa = quality === 3 && gfx.hierba;
   if (densa && !cesped) cesped = new Hierba(scene, M, W, 200, .3); // hasta 30 m alrededor, solo en ultra
   hierba.update(camera.position.x, camera.position.y, camera.position.z, T, !densa && quality > 0 && p.mode !== 'plane', quality > 0);
-  { const van = quality >= 2 && !touch && gfx.hierba && p.mode !== 'plane', H = densa ? cesped : hierba; if (van && H) { manto ||= new Map(); let q = manto.get(H); if (!q) manto.set(H, q = creaCesped3D({ scene, M, hierba: H, capas: MODESTA ? 6 : densa ? 12 : 8 })); for (const [k, o] of manto) o.update(camera.position.x, camera.position.y, camera.position.z, T, k === H); } else if (manto) for (const o of manto.values()) o.malla.visible = false; }
+  { const van = densa && !touch && p.mode !== 'plane', H = cesped; if (van && H) { manto ||= new Map(); let q = manto.get(H); if (!q) manto.set(H, q = creaCesped3D({ scene, M, hierba: H, capas: MODESTA ? 6 : 8 })); for (const [k, o] of manto) o.update(camera.position.x, camera.position.y, camera.position.z, T, k === H); } else if (manto) for (const o of manto.values()) o.malla.visible = false; }
   cesped?.update(camera.position.x, camera.position.y, camera.position.z, T, densa && p.mode !== 'plane', true);
-  matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores cercanos-medios (~91 m)
-  pradera.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // anillo impostor de pradera lejana (~197 m)
+  matas.update(camera.position.x, camera.position.y, camera.position.z, T, quality > 0 && !ligero && p.mode !== 'plane'); // impostores cercanos-medios (~73 m)
+  pradera.update(camera.position.x, camera.position.y, camera.position.z, T, quality >= 2 && !ligero && p.mode !== 'plane'); // anillo impostor de pradera lejana (~190 m)
   env.follow(camera, T, quality, MODESTA);
   detalles(camera.position.x, camera.position.z, quality > 0 && p.mode !== 'plane' && camera.position.y - M.H(camera.position.x, camera.position.z) < 25);
   (charcos ||= creaCharcos(M)).paso(p.x, p.z);

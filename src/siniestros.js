@@ -69,44 +69,44 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
         const dvx = (p.vx || 0) - vxAntes, dvz = (p.vz || 0) - vzAntes;
         const deltaV = Math.hypot(dvx, dvz);
         const ug = p.veh.fis?.ultimoGolpe;
-        const hayFis = ug && ug.t !== ultGolpeFis && ug.mag > .32;
+        const hayFis = ug && ug.t !== ultGolpeFis && ug.mag > 1.15;
         if (hayFis) ultGolpeFis = ug.t;
-        const impacto = Math.max(perdida, deltaV > 4.2 && !dos ? deltaV : 0, hayFis ? 3 + ug.mag * 10 : 0);
-        if (impacto > 3.5) {
+        const impacto = Math.max(perdida, deltaV > 6.8 && !dos ? deltaV : 0, hayFis ? 4 + ug.mag * 5.5 : 0);
+        if (impacto > 6.8) {
           hist.length = 0;
-          calma = .55;
-          const f = Math.min(1, (impacto - 3) / 14);
+          calma = .9;
+          const f = Math.min(1, Math.pow(Math.max(0, (impacto - 6.5) / 22), 1.35));
           const s = vAntes >= 0 ? 1 : -1;
           // direccion real del choque: del vector delta-V o del evento de Rapier
           const usaDv = deltaV > 2.2;
           const dx = usaDv ? -dvx / deltaV : hayFis && (ug.dx || ug.dz) ? -ug.dx : Math.sin(p.h) * s;
           const dz = usaDv ? -dvz / deltaV : hayFis && (ug.dx || ug.dz) ? -ug.dz : Math.cos(p.h) * s;
           const dotFrontal = dx * Math.sin(p.h) * s + dz * Math.cos(p.h) * s;
-          dano.golpe(p.veh, f, dx, dz);
-          if (f > .15) destroz.choque(p, f);
-          sim.mente?.pasa?.('choque', p.x, p.z, true);
+          if (f > .03) dano.golpe(p.veh, f, dx, dz);
+          if (f > .22) destroz.choque(p, f);
+          if (f > .18) sim.mente?.pasa?.('choque', p.x, p.z, true);
           const otro = sim.traffic.find(c => Math.hypot(c.x - p.x - dx * 3, c.z - p.z - dz * 3) < 3.6);
-          if (otro) {
+          if (otro && f > .05) {
             dano.golpe(otro, f, -dx, -dz);
-            otro.averiado = Math.max(otro.averiado || 0, 8 + f * 40);
-            if (!otro.fis) { otro.v *= Math.max(0, .55 - f * .5); if (M.inBuilding(otro.x + dx * f * .6, otro.z + dz * f * .6) < 0) { otro.x += dx * f * .5; otro.z += dz * f * .5; } }
-            delito(1);
-          } else { // un coche aparcado o una patrulla
+            otro.averiado = Math.max(otro.averiado || 0, 5 + f * 35);
+            if (!otro.fis) { otro.v *= Math.max(0, .65 - f * .45); if (M.inBuilding(otro.x + dx * f * .6, otro.z + dz * f * .6) < 0) { otro.x += dx * f * .5; otro.z += dz * f * .5; } }
+            if (f > .12) delito(1);
+          } else if (f > .05) { // un coche aparcado o una patrulla
             const ax = p.x + dx * 3, az = p.z + dz * 3; let dado = null;
-            for (const ch of W.near(ax, az)) { const q = ch.parked.find(q => Math.hypot(q.x - ax, q.z - az) < 2.8); if (q) { W.takeParked(ch, q); dado = sim.vehicle('car', q.type, q.color, q.x, q.z, q.h); dado.rid = 'q' + Math.round(q.x * 2) + ',' + Math.round(q.z * 2); dado.k = 0; delito(1); break; } }
+            for (const ch of W.near(ax, az)) { const q = ch.parked.find(q => Math.hypot(q.x - ax, q.z - az) < 2.8); if (q) { W.takeParked(ch, q); dado = sim.vehicle('car', q.type, q.color, q.x, q.z, q.h); dado.rid = 'q' + Math.round(q.x * 2) + ',' + Math.round(q.z * 2); dado.k = 0; if (f > .12) delito(1); break; } }
             dado = dado || [...sim.loose, ...(sim.patrullas?.() || [])].find(v => v !== p.veh && v.mesh && Math.hypot(v.x - ax, v.z - az) < 3);
             if (dado) dano.golpe(dado, f, -dx, -dz);
           }
-          if (dos && perdida > 4.2) { // en dos ruedas se sale volando
-            const v = p.veh; sim.exit(true); p.v = p.vx = p.vz = 0; const V = Math.abs(vAntes); p.derribado = 1.9; p.golpe = { x: dx * V * .85, z: dz * V * .85, up: Math.min(5.5, 1.6 + V * .22), salto: 1 }; v.mesh.position.x -= dx * .35; v.mesh.position.z -= dz * .35; sim.lanzaMoto(v, { x: dx * V * .5, y: Math.min(6, 2.2 + V * .22), z: dz * V * .5 }, azar.flujo('efectos')() - .5); calma = 1.2; herir(p.x, p.z, 0, Math.round(10 + f * 35));
-          } else if (f > .80 && dotFrontal > .5 && p.veh.type !== 'bus') { // choque frontal brutal: cristales rotos y sales despedido
+          if (dos && perdida > 5.8) { // en dos ruedas se sale volando
+            const v = p.veh; sim.exit(true); p.v = p.vx = p.vz = 0; const V = Math.abs(vAntes); p.derribado = 1.9; p.golpe = { x: dx * V * .85, z: dz * V * .85, up: Math.min(5.5, 1.6 + V * .22), salto: 1 }; v.mesh.position.x -= dx * .35; v.mesh.position.z -= dz * .35; sim.lanzaMoto(v, { x: dx * V * .5, y: Math.min(6, 2.2 + V * .22), z: dz * V * .5 }, azar.flujo('efectos')() - .5); calma = 1.2; herir(p.x, p.z, 0, Math.round(8 + f * 30));
+          } else if (f > .82 && dotFrontal > .5 && p.veh.type !== 'bus') { // choque frontal brutal: cristales rotos y sales despedido
             sonido('cristal', p.x, p.z, .95);
             sim.exit(true); p.derribado = 1.7; p.golpe = { x: dx * Math.abs(vAntes) * .58, z: dz * Math.abs(vAntes) * .58, salto: 1 }; toast('¡Has salido despedido por el parabrisas!'); herir(p.x, p.z, 0, Math.round(f * 45));
-          } else if (f > .52) {
-            if (f > .62) sonido('cristal', p.x, p.z, .55);
-            herir(p.x, p.z, 0, Math.round(f * 36));
+          } else if (f > .60) {
+            if (f > .68) sonido('cristal', p.x, p.z, .55);
+            herir(p.x, p.z, 0, Math.round(f * 32));
           }
-          if (otro && f > .68 && !otro.vacio && !esMoto(otro.type)) sim.echaConductor(otro, dx * Math.abs(vAntes) * .5, dz * Math.abs(vAntes) * .5);
+          if (otro && f > .72 && !otro.vacio && !esMoto(otro.type)) sim.echaConductor(otro, dx * Math.abs(vAntes) * .5, dz * Math.abs(vAntes) * .5);
         }
       }
       destroz.paso(dt, p);

@@ -9,10 +9,10 @@ const tramo = (L, h) => {
   return L[L.length - 1][1];
 };
 export const HORAS = { // tanto por uno segun la hora (0..24)
-  comercio: [[0, .52], [2, .22], [5, .05], [7.5, .24], [10, .72], [13, 1.02], [15, .58], [17.5, .82], [20, 1.32], [22.5, 1.18], [24, .52]],
-  playa:    [[0, .03], [7, .12], [9, .38], [11.5, 1.05], [14, 1.02], [16.5, 1.28], [19, .95], [21, .45], [23, .12], [24, .03]],
-  barrio:   [[0, .10], [5, .04], [7.5, .42], [9, .62], [11, .42], [13.5, .58], [16, .32], [19, .68], [21.5, .45], [24, .10]],
-  ocio:     [[0, 1.75], [2.5, 1.95], [4.5, 1.35], [6, .45], [8, .16], [12, .45], [16, .48], [19.5, .88], [22, 1.35], [23.5, 1.85], [24, 1.75]],
+  comercio: [[0, .62], [2, .28], [5, .06], [7.5, .28], [10, .88], [13, 1.32], [15, .78], [17.5, 1.08], [20, 1.65], [22.5, 1.48], [24, .62]],
+  playa:    [[0, .06], [7, .22], [9, .72], [11.5, 1.55], [14, 1.50], [16.5, 1.85], [19, 1.42], [21, .75], [23, .22], [24, .06]],
+  barrio:   [[0, .12], [5, .05], [7.5, .45], [9, .68], [11, .48], [13.5, .64], [16, .38], [19, .74], [21.5, .52], [24, .12]],
+  ocio:     [[0, 2.05], [2.5, 2.25], [4.5, 1.58], [6, .55], [8, .22], [12, .58], [16, .62], [19.5, 1.15], [22, 1.68], [23.5, 2.15], [24, 2.05]],
   // trafico rodado segun tipo de via y hora: puntas laborales, playa al mediodia, reparto de manana y ocio nocturno
   trafArteria: [[0, .42], [3, .20], [5.5, .22], [7.5, .82], [9, 1.28], [11.5, 1.05], [14, 1.18], [16.5, .92], [19, 1.32], [21.5, 1.05], [24, .42]],
   trafBarrio:  [[0, .14], [4, .08], [6.5, .22], [8.5, .75], [11, .42], [14, .58], [16, .36], [19, .78], [21.5, .42], [24, .14]],
@@ -44,7 +44,7 @@ export function creaAfluencia(M) {
   function comercio(x, z) { if (!R) rejilla(); let s = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) s += (R.get(clave(x + a * LADO, z + b * LADO)) || 0) * (a || b ? .5 : 1); return Math.min(1, s / 26); }
   // peso arterial / trafico viario alrededor
   function arteria(x, z) { if (!A) rejilla(); let s = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) s += (A.get(clave(x + a * LADO, z + b * LADO)) || 0) * (a || b ? .45 : 1); return Math.min(1, s / 16); }
-  const costa = (x, z) => { for (let a = 0; a < 6; a++) if (M.playa(x + Math.sin(a * 1.047) * 45, z + Math.cos(a * 1.047) * 45)) return 1; return 0; };
+  const costa = (x, z) => { if (M.playa(x, z)) return 1; for (const rad of [35, 75]) for (let a = 0; a < 6; a++) if (M.playa(x + Math.sin(a * 1.047) * rad, z + Math.cos(a * 1.047) * rad)) return 1; return 0; };
   function ocio(x, z, fiesta) {
     if (!fiesta?.length) return 0;
     let best = 0;
@@ -57,7 +57,7 @@ export function creaAfluencia(M) {
 
   function en(x, z, h = 13) {
     const c = comercio(x, z), p = costa(x, z);
-    return Math.max(.05, Math.min(1.6, Math.max(c * 1.25 * tramo(HORAS.comercio, h) + (1 - c) * .17 * tramo(HORAS.barrio, h), p * tramo(HORAS.playa, h))));
+    return Math.max(.08, Math.min(2.1, Math.max(c * 1.5 * tramo(HORAS.comercio, h) + (1 - c) * .22 * tramo(HORAS.barrio, h), p * tramo(HORAS.playa, h))));
   }
 
   // perfil completo para un lugar y hora: densidad peatonal, trafico, cola de discotecas, mezcla de roles y vehiculos
@@ -69,9 +69,10 @@ export function creaAfluencia(M) {
     // zona de ocio: de dia se comporta como comercial normal; de noche sube progresivamente hasta llenar Carles Buigas
     const ocPeso = oc * tramo(HORAS.ocio, hh);
     const esZonaOcio = oc > .15 && (hh >= 21 || hh < 6);
+    const concurrencia = c > .25 || p > 0 || oc > .2 ? 1.22 : 1;
     const peds = esZonaOcio
-      ? Math.max(.25, Math.min(2.0, Math.max(basePed * .85, ocPeso * (hh >= 23 || hh < 4 ? 1.15 : .85))))
-      : Math.max(.06, Math.min(1.35, basePed * (.82 + p * .22)));
+      ? Math.max(.35, Math.min(2.3, Math.max(basePed * .95, ocPeso * (hh >= 23 || hh < 4 ? 1.2 : .92))))
+      : Math.max(.10, Math.min(1.85, basePed * concurrencia));
 
     // trafico realista segun arteria, comercio, costa, ocio y hora
     const tArt = tramo(HORAS.trafArteria, hh), tBar = tramo(HORAS.trafBarrio, hh), tOc = tramo(HORAS.trafOcio, hh);

@@ -8,9 +8,9 @@ function abolla(base, golpes) {
   const g = base.clone(), P = g.attributes.position, C = g.attributes.color;
   for (let i = 0; i < P.count; i++) {
     let x = P.getX(i), y = P.getY(i), z = P.getZ(i), dano = 0; if (y < .12) continue;
-    for (const q of golpes) { const d = Math.hypot(x - q.x, z - q.z), r = .9 + q.f; if (d < r) { const k = (1 - d / r) * q.f, ruido = 1 + Math.sin(i * 12.9898) * .5; x -= x * k * .35 * ruido; z -= (z > 0 ? 1 : -1) * k * .5 * ruido; y -= k * .14 * ruido * (y > .7 ? 1 : .2); dano += k; } }
+    for (const q of golpes) { const d = Math.hypot(x - q.x, z - q.z), r = .85 + q.f * .7; if (d < r) { const k = (1 - d / r) * q.f, ruido = 1 + Math.sin(i * 12.9898) * .45; x -= x * k * .20 * ruido; z -= (z > 0 ? 1 : -1) * k * .28 * ruido; y -= k * .09 * ruido * (y > .7 ? 1 : .2); dano += k; } }
     P.setXYZ(i, x, y, z);
-    if (C && dano > 0) { const s = Math.max(.35, 1 - dano * .9 * (i % 3 ? .6 : 1)); C.setXYZ(i, C.getX(i) * s, C.getY(i) * s, C.getZ(i) * s); }
+    if (C && dano > 0) { const s = Math.max(.45, 1 - dano * .65 * (i % 3 ? .5 : 1)); C.setXYZ(i, C.getX(i) * s, C.getY(i) * s, C.getZ(i) * s); }
   }
   P.needsUpdate = true;
   g.computeVertexNormals(); // las abolladuras recogen la luz real en lugar de verse planas
@@ -81,18 +81,20 @@ export function creaDano({ scene, M, sim, sonido, toast, delito, herir, alExplot
   function golpe(v, fuerza, dx, dz) {
     if (!v?.mesh || v.quemado) return;
     const h = v.mesh.rotation.y, lx = dx * Math.cos(h) - dz * Math.sin(h), lz = dx * Math.sin(h) + dz * Math.cos(h), n = Math.hypot(lx, lz) || 1;
-    (v.golpes || (v.golpes = [])).push({ x: lx / n * .9, z: lz / n * 2.1, f: Math.min(1, fuerza) });
-    if (v.golpes.length > 8) v.golpes.shift();
-    v.dano = Math.min(1.2, (v.dano || 0) + fuerza * (esMoto(v.type) ? .8 : .45));
-    // un golpe lateral/frontal sesgado tuerce la direccion de forma determinista
-    if (v.dano > .25) v.desvio = Math.max(-1, Math.min(1, (v.desvio || 0) + (lx / n) * Math.min(.45, fuerza * .55)));
-    v.golpeado = true; conDano.add(v);
-    if (fuerza > .28) {
+    if (fuerza >= .06) {
+      (v.golpes || (v.golpes = [])).push({ x: lx / n * .9, z: lz / n * 2.1, f: Math.min(1, fuerza) });
+      if (v.golpes.length > 8) v.golpes.shift();
+      v.golpeado = true; conDano.add(v);
+    }
+    v.dano = Math.min(1.2, (v.dano || 0) + fuerza * (esMoto(v.type) ? .45 : .22));
+    // un golpe fuerte y sesgado tuerce algo la direccion
+    if (v.dano > .42) v.desvio = Math.max(-.55, Math.min(.55, (v.desvio || 0) + (lx / n) * Math.min(.25, fuerza * .28)));
+    if (fuerza > .35) {
       const q = v.mesh.position;
       chispas(q.x + dx * .9, q.y + .45, q.z + dz * .9, Math.min(12, Math.round(4 + fuerza * 8)), -dx, -dz);
     }
-    sim.piezas?.golpe(v, fuerza, dx, dz); // dx, dz apuntan hacia donde se golpea
-    sonido(fuerza > .4 ? 'choque' : 'golpe', v.mesh.position.x, v.mesh.position.z, Math.min(1, .4 + fuerza));
+    if (fuerza >= .1) sim.piezas?.golpe(v, fuerza, dx, dz); // dx, dz apuntan hacia donde se golpea
+    sonido(fuerza > .45 ? 'choque' : 'golpe', v.mesh.position.x, v.mesh.position.z, Math.min(1, .28 + fuerza * .75));
   }
   function explota(v) {
     if (v.quemado) return;
@@ -111,7 +113,7 @@ export function creaDano({ scene, M, sim, sonido, toast, delito, herir, alExplot
       if (!(d <= 9.5 && d >= .2)) continue; // (tambien descarta posiciones invalidas)
       const u = d || 1, k = 1 - d / 9.5;
       golpe(o, .45 + k * .65, -dx / u, -dz / u);
-      if (o.dano >= .95 && !o.fuego) o.fuego = 2.5;
+      if (o.dano >= 1.0 && !o.fuego) o.fuego = 2.5;
       if (o.fis?.lanza) o.fis.lanza(dx / u * k * 8, 2.5 * k + .8, dz / u * k * 8);
     }
     alExplotar?.(q.x, q.z);
@@ -122,7 +124,7 @@ export function creaDano({ scene, M, sim, sonido, toast, delito, herir, alExplot
     golpe, explota, nube, chispas, AGUA, HUMO, VAPOR, FUEGO, CHISPA, conDano, abandona,
     repara(v) { sim.piezas?.repara(v); if (v.mesh && v.geoSana) v.mesh.geometry = v.geoSana; v.geoRota?.dispose(); v.geoRota = v.geoSana = null; v.mesh && v.quemado && (v.mesh.material = sim.W.m.car); abandona(v); },
     // factor de velocidad punta que le queda
-    fuerza: v => !v?.dano ? 1 : v.quemado || v.dano >= .95 ? 0 : v.dano > .7 ? .35 : v.dano > .45 ? .65 : v.dano > .25 ? .88 : 1,
+    fuerza: v => !v?.dano ? 1 : v.quemado || v.dano >= 1.0 ? 0 : v.dano > .85 ? .42 : v.dano > .65 ? .68 : v.dano > .4 ? .88 : 1,
     paso(dt, p) {
       let abollados = 0;
       const orden = [...conDano].sort((a, b) => Math.hypot(a.mesh.position.x - p.x, a.mesh.position.z - p.z) - Math.hypot(b.mesh.position.x - p.x, b.mesh.position.z - p.z));
@@ -134,9 +136,9 @@ export function creaDano({ scene, M, sim, sonido, toast, delito, herir, alExplot
         if (d > 160) continue;
         const h = m.rotation.y, mx = m.position.x + Math.sin(h) * 1.6, mz = m.position.z + Math.cos(h) * 1.6, my = m.position.y + 1;
         if (v.quemado) { if (Math.random() < dt * 4) nube(HUMO, mx, my, mz, 1.4, 2.5, 1.6); continue; }
-        if (v.dano > .52 && v.dano <= .74 && Math.random() < dt * 5.5) nube(VAPOR, mx + (Math.random() - .5) * .35, my - .05, mz + (Math.random() - .5) * .35, .52 + (v.dano - .5) * .9, 1.35, 1.3);
-        if (v.dano > .7 && Math.random() < dt * 9) nube(HUMO, mx, my, mz, .7 + v.dano * .6, 1.8);
-        if (v.dano >= .95) { v.fuego = (v.fuego || 0) + dt; if (v.fuego < .1) toast('¡Fuego! Aléjate del vehículo'); if (Math.random() < dt * 14) nube(FUEGO, mx + Math.random() - .5, my - .2, mz + Math.random() - .5, .9, .45, 2.2); if (v.fuego > 7) explota(v); }
+        if (v.dano > .62 && v.dano <= .82 && Math.random() < dt * 5.5) nube(VAPOR, mx + (Math.random() - .5) * .35, my - .05, mz + (Math.random() - .5) * .35, .52 + (v.dano - .6) * .9, 1.35, 1.3);
+        if (v.dano > .78 && Math.random() < dt * 9) nube(HUMO, mx, my, mz, .7 + v.dano * .6, 1.8);
+        if (v.dano >= 1.0) { v.fuego = (v.fuego || 0) + dt; if (v.fuego < .1) toast('¡Fuego! Aléjate del vehículo'); if (Math.random() < dt * 14) nube(FUEGO, mx + Math.random() - .5, my - .2, mz + Math.random() - .5, .9, .45, 2.2); if (v.fuego > 7) explota(v); }
       }
       for (let i = nubes.length - 1; i >= 0; i--) {
         const n = nubes[i];

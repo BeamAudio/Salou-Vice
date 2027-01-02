@@ -173,12 +173,22 @@ export function pasoPeatones(sim, dt, t) {
       }
       if (!c.susto) continue;
     }
+    if (c.pausaT > 0 && !c.susto) {
+      c.pausaT -= dt;
+      c.curV = (c.curV || 0) * Math.max(0, 1 - dt * 6);
+      c.av = c.curV;
+      if (c.pausaT <= 0 && !c.ped && !c.beach) {
+        const r = M.nearRoad(c.x, c.z, 65, e => e.cls >= 3 && e.cls !== 10);
+        if (r) { Object.assign(c, { ped: true, e: r.e, dir: rnd() < .5 ? 1 : -1, side: c.side || 1, v: VEL_ROL[rol] }); c.s = c.dir > 0 ? r.s : r.e.len - r.s; }
+      }
+      continue;
+    }
     if (c.susto > 0) { // huida: corriendo, esquivando fachadas y buscando calles abiertas
       const [ex, ez] = esquiva(c, c.huye);
       const tx = Math.sin(c.huye) + ex * .6, tz = Math.cos(c.huye) + ez * .6;
       c.miraA = null;
       anda(c, dt, Math.atan2(tx, tz), (c.delito === 'hurto' ? 4.9 : 4.4) * limpK, M);
-      if ((c.susto -= dt) <= 0) { c.va = null; if (reengancha(sim, c)) c.v = VEL_ROL[rol] * (.85 + rnd() * .3); else c.gone = 6; }
+      if ((c.susto -= dt) <= 0) { c.va = null; if (reengancha(sim, c)) c.v = VEL_ROL[rol] * (.85 + rnd() * .3); else { c.susto = 0; c.sigue = null; c.pausaT = 4; c.beach = !!M.playa(c.x, c.z) || undefined; } }
       continue;
     }
     // un coche rapido encima: paso atras lateral hacia la acera
@@ -195,7 +205,7 @@ export function pasoPeatones(sim, dt, t) {
     if (c.sigue) {
       const L = c.sigue;
       if (!presentes.has(L) || L.down || L.susto > 0) {
-        c.sigue = null; c.v = VEL_ROL[rol]; if (!reengancha(sim, c)) c.gone = 6; continue;
+        c.sigue = null; c.v = VEL_ROL[rol]; if (!reengancha(sim, c)) { c.pausaT = 4; c.beach = !!M.playa(c.x, c.z) || undefined; } continue;
       }
       let gx, gz, mira;
       if (L.charla > 0) {
@@ -312,7 +322,7 @@ export function pasoPeatones(sim, dt, t) {
     c.h += angDiff(Math.atan2(Math.sin(g.h) + ex * .5, Math.cos(g.h) + ez * .5), c.h) * Math.min(1, dt * 5);
     aLaAcera(sim, c, c, dt);
   }
-  // separacion fisica final para que nadie se solape en multitudes densas
+  // separacion fisica final para que nadie se solape en multitudes densas (sin empujar contra edificios)
   const pushK = Math.min(.5, dt * 6);
   for (let i = 0; i < sim.peds.length; i++) {
     const a = sim.peds[i]; if (a.de || a.down || a.beach || a.cola || a.fijo || a.sit) continue;
@@ -323,9 +333,25 @@ export function pasoPeatones(sim, dt, t) {
       for (const b of buck) {
         if (b === a) continue;
         const dx = b.x - a.x, dz = b.z - a.z;
-        if (Math.abs(dx) > .62 || Math.abs(dz) > .62) continue;
+        if (Math.abs(dx) > .66 || Math.abs(dz) > .66) continue;
         const d = Math.hypot(dx, dz) || .01;
-        if (d < .58) { const e = (.58 - d) * pushK / d; a.x -= dx * e; a.z -= dz * e; b.x += dx * e; b.z += dz * e; }
+        if (d < .62) {
+          const e = (.62 - d) * pushK / d;
+          const ax = a.x - dx * e, az = a.z - dz * e, bx = b.x + dx * e, bz = b.z + dz * e;
+          if (M.inBuilding(ax, az) < 0) { a.x = ax; a.z = az; }
+          if (M.inBuilding(bx, bz) < 0) { b.x = bx; b.z = bz; }
+        }
+      }
+    }
+    // los peatones tambien ceden espacio fisico a los agentes de policia
+    for (const o of sim.agentes || []) {
+      if (o.down || o.sale > 0 || o.sube !== undefined) continue;
+      const dx = a.x - o.x, dz = a.z - o.z;
+      if (Math.abs(dx) > .7 || Math.abs(dz) > .7) continue;
+      const d = Math.hypot(dx, dz) || .01;
+      if (d < .64) {
+        const ax = a.x + dx / d * (.64 - d) * .65, az = a.z + dz / d * (.64 - d) * .65;
+        if (M.inBuilding(ax, az) < 0) { a.x = ax; a.z = az; }
       }
     }
   }

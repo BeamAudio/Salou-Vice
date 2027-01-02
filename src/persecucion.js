@@ -230,7 +230,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         const cv = a.coche ? Math.abs(a.coche.fis ? a.coche.fis.estado().v : a.coche.v) : 99;
         a.sube += dt / 1.35;
         if (a.sube < 1 && cv < 1.8) { pose(a, a.sube); continue; }
-        if (a.sube >= 1) { fuera(); sim.liberaPeaton(a); continue; }
+        if (a.sube >= 1) { fuera(); sim.liberaPeaton?.(a); continue; }
         a.sube = undefined; enPie(a);
       }
       const E = a.E ||= creaEstadoAgente(a.look), serio = estrellas >= 2 || huida > 8, alCoche = p.mode === 'car' && Math.abs(p.v) < 2.5;
@@ -277,7 +277,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         }
       }
       else if (a.ronda) { const r = a.ronda; if (agentes.find(o => o.ronda === r) === a) { r.s += r.dir * 1.1 * dt; if (r.s > r.e.len || r.s < 0) { r.dir = -r.dir; r.s = Math.max(0, Math.min(r.e.len, r.s)); } } const q = M.at(r.e, r.s); tx = q.x + q.mx * r.e.hw * .5; tz = q.z + q.mz * r.e.hw * .5; v = Math.min(1.5, Math.hypot(tx - a.x, tz - a.z)); }
-      if (a.coche && d > 120) { a.coche.bajados = Math.max(0, a.coche.bajados - 1); agentes.splice(i, 1); sim.liberaPeaton(a); continue; }
+      if (a.coche && d > 120) { a.coche.bajados = Math.max(0, a.coche.bajados - 1); agentes.splice(i, 1); sim.liberaPeaton?.(a); continue; }
       { const de = a.v || 0; if (tx !== null) { const L = []; for (const c of coches) { if (!c.mesh || (volviendoCoche && c === a.coche)) continue; const cx = c.mesh.position.x, cz = c.mesh.position.z; if (Math.abs(cx - a.x) < 9 && Math.abs(cz - a.z) < 9) L.push({ x: cx, z: cz, h: c.mesh.rotation.y }); } if (p.mode === 'car') L.push({ x: p.x, z: p.z, h: p.h }); for (const c of sim.traffic) if (Math.abs(c.x - a.x) < 7 && Math.abs(c.z - a.z) < 7) L.push(c); a.rumbo = rodea(M, a, tx, tz, L, dt); } const err = tx !== null ? angDiff(a.rumbo, a.h) : 0, pide = tx === null ? 0 : v * Math.max(.25, Math.cos(err)); v = Math.max(0, de + Math.max(-8 * dt, Math.min(5.2 * dt, pide - de))); // arranca, gira y frena con su peso
         if (tx !== null && v > .004) { a.h += Math.max(-7 * dt, Math.min(7 * dt, err * Math.min(1, dt * 9))); const x0 = a.x, z0 = a.z; a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; M.collide(a, .3); a.phase += v * dt * stride(v); a.v = a.av = v; if (v > 2 && Math.hypot(a.x - x0, a.z - z0) < v * dt * .3) { a.v *= .5; a.h += (a.look % 2 ? 1 : -1) * 2.5 * dt; } } else a.v = a.av = 0; }
       // si le das con el coche sale despedido de verdad (cuerpo de muneco), y eso escala de inmediato a tres estrellas y refuerzos
@@ -291,6 +291,33 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       // los agentes rodean los coches, no los atraviesan
       for (const c of coches) if (c.mesh && !(enPuerta && c === a.coche)) saca(a, { x: c.mesh.position.x, z: c.mesh.position.z, h: c.mesh.rotation.y });
       if (p.mode === 'car') saca(a, p);
+      // presencia fisica de los agentes con el jugador a pie (no se atraviesan)
+      if (!a.sujeta && p.mode === 'foot' && !p.down) {
+        const dx = a.x - p.x, dz = a.z - p.z, dd = Math.hypot(dx, dz);
+        if (dd < .66 && dd > .01) {
+          const push = (.66 - dd) * .5, nx = dx / dd, nz = dz / dd;
+          const ax = a.x + nx * push, az = a.z + nz * push;
+          if (M.inBuilding(ax, az) < 0) { a.x = ax; a.z = az; }
+          const px = p.x - nx * push, pz = p.z - nz * push;
+          if (M.inBuilding(px, pz) < 0) { p.x = px; p.z = pz; }
+        }
+      }
+    }
+    // separacion fisica entre agentes: nunca se solapan uno encima de otro
+    for (let i = 0; i < agentes.length; i++) {
+      const a = agentes[i]; if (a.down || a.sale > 0 || a.sube !== undefined) continue;
+      for (let j = i + 1; j < agentes.length; j++) {
+        const b = agentes[j]; if (b.down || b.sale > 0 || b.sube !== undefined) continue;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        if (Math.abs(dx) > .78 || Math.abs(dz) > .78) continue;
+        const dd = Math.hypot(dx, dz) || .01;
+        if (dd < .74) {
+          const e = (.74 - dd) * .5 / dd;
+          const ax = a.x - dx * e, az = a.z - dz * e, bx = b.x + dx * e, bz = b.z + dz * e;
+          if (M.inBuilding(ax, az) < 0) { a.x = ax; a.z = az; }
+          if (M.inBuilding(bx, bz) < 0) { b.x = bx; b.z = bz; }
+        }
+      }
     }
   }
 
@@ -308,7 +335,7 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
   }
   function quitaControl(k) {
     const c = k.coche, i = controles.indexOf(k); if (i >= 0) controles.splice(i, 1); for (const m of k.conos) scene.remove(m); c.control = null; c.modo = 'patrulla'; c.ruta = null;
-    for (let j = agentes.length - 1; j >= 0; j--) { const a = agentes[j]; if (a.control !== k) continue; a.control = null; if (c.mesh && Math.hypot(a.x - p.x, a.z - p.z) < CERCA_C && Math.hypot(a.x - c.x, a.z - c.z) < 70) { a.coche = c; c.bajados++; } else { agentes.splice(j, 1); sim.liberaPeaton(a); } } // vuelven a su coche por su pie
+    for (let j = agentes.length - 1; j >= 0; j--) { const a = agentes[j]; if (a.control !== k) continue; a.control = null; if (c.mesh && Math.hypot(a.x - p.x, a.z - p.z) < CERCA_C && Math.hypot(a.x - c.x, a.z - c.z) < 70) { a.coche = c; c.bajados++; } else { agentes.splice(j, 1); sim.liberaPeaton?.(a); } } // vuelven a su coche por su pie
   }
   // lo que hace cada uno en el control: [x, z, velocidad]
   function enControl(a, dt) {
@@ -473,8 +500,19 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         else if (d > VER + 40 && c.mesh) { scene.remove(c.mesh); c.mesh = null; }
         if (c.fis && (!c.mesh || d > (sim.fis?.CERCA ?? 45) + 15)) { sim.fis.quitaCoche(c.fis); c.fis = null; }
         if (!c.mesh) continue;
-        for (const o of coches) if (o !== c) { const ex = c.x - o.x, ez = c.z - o.z, e = Math.hypot(ex, ez); if (e < 3.6 && e > .01 && !c.control?.montado) { c.x += ex / e * (3.6 - e) * .5; c.z += ez / e * (3.6 - e) * .5; } }
-        if (!escondido && p.mode === 'foot' && d < 1.9 && d > .01) { const ex = (p.x - c.x) / d, ez = (p.z - c.z) / d; p.x += ex * (1.9 - d) * .7; p.z += ez * (1.9 - d) * .7; c.v *= .6; }
+        for (const o of coches) if (o !== c && !c.control?.montado) {
+          const s2 = solape(o, c);
+          if (s2) { const [ex, ez, hondo] = s2, k = o.control?.montado ? 1 : .5; c.x += ex * hondo * k; c.z += ez * hondo * k; if (!o.control?.montado) { o.x -= ex * hondo * .5; o.z -= ez * hondo * .5; } c.v *= .7; }
+        }
+        if (!c.fis && !c.control?.montado) for (const t of sim.traffic) {
+          if (Math.abs(t.x - c.x) > 5.5 || Math.abs(t.z - c.z) > 5.5) continue;
+          const s2 = solape(t, c);
+          if (s2) { const [ex, ez, hondo] = s2; c.x += ex * hondo * .65; c.z += ez * hondo * .65; c.v *= .65; if (!t.fis) { t.x -= ex * hondo * .35; t.z -= ez * hondo * .35; t.v *= .65; } }
+        }
+        if (!escondido && p.mode === 'foot' && d < 3.6) {
+          const ox = p.x, oz = p.z; saca(p, c);
+          if (p.x !== ox || p.z !== oz) { c.v *= .6; }
+        }
         else if (p.mode === 'car' && p.veh && d < 6.5 && !c.fis) {
           // los dos coches son cajas alargadas, no circulos: se separan por donde de verdad se tocan
           const s2 = solape(c, p); if (s2) { const [ex, ez, hondo] = s2;

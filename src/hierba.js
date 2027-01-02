@@ -121,7 +121,7 @@ function geoImpostor(angulos) {
 }
 
 export class HierbaLejos extends Hierba {
-  constructor(scene, M, W, N = 96, paso = 1.9, { planos = [0, Math.PI / 3, Math.PI * 2 / 3], dIn0 = 7.5, dIn1 = 13.5, ew = 1.95, eh = 1.38, maxAlt = 52, presupuesto = 480, clave = 'hierba-lejos-v2' } = {}) {
+  constructor(scene, M, W, N = 84, paso = 1.75, { planos = [0, Math.PI / 2], dIn0 = 7.5, dIn1 = 13.5, ew = 1.9, eh = 1.35, maxAlt = 48, presupuesto = 420, clave = 'hierba-lejos-v2' } = {}) {
     super(scene, M, W, N, paso);
     this.ew = ew; this.eh = eh; this.maxAlt = maxAlt; this.presupuesto = presupuesto;
     const g = geoImpostor(planos);
@@ -146,9 +146,9 @@ export class HierbaLejos extends Hierba {
   }
 }
 
-// anillo de pradera lejano (~197 m de radio): impostores anchos de bajo coste para que parques y taludes no se queden calvos a lo lejos
+// anillo de pradera lejano (~190 m de radio): impostores anchos de bajo coste para que parques y taludes no se queden calvos a lo lejos
 export class HierbaHorizonte extends HierbaLejos {
   constructor(scene, M, W) {
-    super(scene, M, W, 76, 5.2, { planos: [0, Math.PI / 2], dIn0: 66, dIn1: 90, ew: 3.85, eh: 1.72, maxAlt: 78, presupuesto: 280, clave: 'hierba-horizonte-v1' });
+    super(scene, M, W, 56, 6.8, { planos: [0, Math.PI / 2], dIn0: 66, dIn1: 90, ew: 4.1, eh: 1.72, maxAlt: 78, presupuesto: 180, clave: 'hierba-horizonte-v1' });
   }
 }

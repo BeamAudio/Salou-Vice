@@ -322,7 +322,7 @@ export function createPost(renderer) {
       // oclusion ambiental separable (solo si esta activada)
       const F = fin.uniforms;
       if (this.oclusion !== false) {
-        const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra ? 13 : this.fino ? 9 : 6; pass(ao, o1);
+        const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra ? 10 : 6; pass(ao, o1);
         aob.uniforms.t.value = o1.texture; aob.uniforms.d.value.set(A.px.value.x, 0); pass(aob, o2);
         aob.uniforms.t.value = o2.texture; aob.uniforms.d.value.set(0, A.px.value.y); pass(aob, o1);
         F.oc.value = o1.texture; F.aoK.value = 1 - night * .35;
