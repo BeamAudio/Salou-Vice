@@ -36,7 +36,7 @@ export function createSky(scene, renderer) {
   const uCicloT = { value: 0 }, uDeriva = { value: new THREE.Vector2(13, 7) }, uNubesPx = { value: new THREE.Vector2(NW, NH) }, uDerivaYa = { value: new THREE.Vector2(13, 7) }, uFinas = { value: 1 };
   // las nubes salen del reloj comun: dos jugadores miran al cielo y ven la misma
   const deriva = v => { const s = ahoraS() % 86400; v.set(13 + s * .0074, 7 + s * .0041); return s; };
-  function tamanoNubes(q) { const k = Math.max(0, Math.min(3, q)); if (k === tam) return; tam = k; let P, O; [NW, NH, NF, P, O] = TAMS[k]; for (const rt of nubes) rt.setSize(NW, NH); uNubesPx.value.set(NW, NH); nubesMat.defines.PASOS = P; nubesMat.defines.OCT = O; nubesMat.needsUpdate = true; uFinas.value = k ? 1 : .65; hechas = false; franja = 0; }
+  function tamanoNubes(q) { const k = Math.max(0, Math.min(3, q)); if (k === tam) return; tam = k; let P, O; [NW, NH, NF, P, O] = TAMS[k]; for (const rt of nubes) rt.setSize(NW, NH); uNubesPx.value.set(NW, NH); nubesMat.defines.PASOS = P; nubesMat.defines.OCT = O; nubesMat.needsUpdate = true; uFinas.value = k ? 1 : .65; hechas = false; franja = 0; listas = 0; }
   const nubesMat = new THREE.ShaderMaterial({ defines: { PASOS: 16, OCT: 5 }, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { sun: U.sun, sunCol: U.sunCol, hor: U.hor, zen: U.zen, night: U.night, t: uCicloT, uDeriva, uNubes: CLIMA.uNubes },
     vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `uniform vec3 sun,sunCol,hor,zen; uniform float night,t,uNubes; uniform vec2 uDeriva; varying vec2 u;
@@ -107,18 +107,18 @@ export function createSky(scene, renderer) {
       a*=1.-lejos*.28;
       gl_FragColor=vec4(clamp(col,vec3(0.),vec3(8.)),clamp(a,0.,1.)); }` });
   const nubesEscena = new THREE.Scene(), nubesCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), nubesMat); q.frustumCulled = false; nubesEscena.add(q); }
-  let franja = 0, ciclo = 0, hechas = false;
+  let franja = 0, ciclo = 0, hechas = false, listas = 0;
   function franjaEn(rt, k) {
     rt.scissorTest = k >= 0; if (k >= 0) rt.scissor.set(Math.floor(k * NW / NF), 0, Math.ceil(NW / NF), NH);
     renderer.setRenderTarget(rt); renderer.render(nubesEscena, nubesCam);
   }
   function pintaNubes() {
     const antes = renderer.getRenderTarget(), tono = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
-    if (!hechas) { for (const rt of nubes) { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); } hechas = true; }
+    if (!hechas) { for (const rt of nubes) { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); } hechas = true; listas = 0; }
     {
       if (franja === 0) uCicloT.value = deriva(uDeriva.value); deriva(uDerivaYa.value);
       franjaEn(nubes[(ciclo + 2) % 3], franja);
-      if (++franja >= NF) { franja = 0; ciclo = (ciclo + 1) % 3; }
+      if (++franja >= NF) { franja = 0; ciclo = (ciclo + 1) % 3; listas = Math.min(2, listas + 1); }
     }
     uNubesA.value = nubes[ciclo % 3].texture; uNubesB.value = nubes[(ciclo + 1) % 3].texture; uFunde.value = franja / NF;
     renderer.setRenderTarget(antes); renderer.toneMapping = tono;
@@ -261,7 +261,7 @@ export function createSky(scene, renderer) {
     else sunDir.set(-.35, .75, .45).normalize();
   };
   out.follow = (camera, T, q = 2, modesta = false) => {
-    const step = !hechas || franja > 0 ? 1 : q === 0 ? 8 : (modesta && q <= 1 ? 2 : 1);
+    const step = !hechas || listas < 2 ? 1 : q === 0 ? 8 : q === 1 ? 4 : 2;
     tamanoNubes(q <= 0 ? 0 : (TACTIL || modesta) ? 1 : Math.min(3, q));
     if (step === 1 || (++nubeTick % step) === 0) pintaNubes();
     sky.position.copy(camera.position); sky.scale.setScalar(Math.min(1, camera.far * .85 / 4000)); sea.position.set(camera.position.x, 0, camera.position.z); U.t.value = T;

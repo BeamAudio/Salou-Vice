@@ -17,9 +17,11 @@ export const CALLES = {
     const M = this.M, alto = r => Math.max(M.puente?.eje(r.e, r.s) ?? -1e9, M.H(r.x, r.z)); let r = M.nearRoad(x + nx * .3, z + nz * .3, 10, o => o !== e && o.cls !== 10); if (r && r.d <= r.e.hw + .25 && Math.abs(alto(r) - y) < .9) return true;
     r = M.nearRoad(x, z, 8, o => o !== e && o.cls <= 9); return !!r && r.d < Math.max(1.3, r.e.hw * .7) && Math.abs(alto(r) - y) < 1.3; // nunca en medio de otra calzada
   },
-  // y en el vano canto y pretil de hormigon, barandilla y pilares
-  obraPuente(G, e, Q, tablero) {
-    const M = this.M, borde = e.hw + .2, blanco = [1, 1, 1], METAL = [.16, .18, .2], METAL_ = [.5, .53, .56];
+  // y en el vano canto y pretil de hormigon, barandilla, estribos y pilares
+  obraPuente(G, e, Q, tablero, pw = 0, sw = 0, urb = false) {
+    const M = this.M, METAL = [.16, .18, .2], METAL_ = [.5, .53, .56];
+    const conAcera = urb && sw > 0 && e.cls < 10;
+    const bordeDe = lado => e.hw + (lado > 0 ? pw : 0) + (conAcera ? sw : 0) + .22;
     // cara con textura: cuatro esquinas, normal hacia fuera y coordenadas en metros
     const cara = (g, v, nx, ny, nz, uv, extra = []) => {
       const id = v.map((p, k) => g.v(p[0], p[1], p[2], nx, ny, nz, uv[k], ...extra));
@@ -27,53 +29,82 @@ export const CALLES = {
       if (cx * nx + cy * ny + cz * nz >= 0) { g.tri(id[0], id[1], id[2]); g.tri(id[0], id[2], id[3]); } else { g.tri(id[0], id[2], id[1]); g.tri(id[0], id[3], id[2]); }
     };
     const muro = (p, q, y0p, y0q, y1p, y1q, nx, nz, s0, s1) => cara(G.obra, [[p[0], y0p, p[1]], [q[0], y0q, q[1]], [q[0], y1q, q[1]], [p[0], y1p, p[1]]], nx, 0, nz, [[s0 / 4, y0p / 4], [s1 / 4, y0q / 4], [s1 / 4, y1q / 4], [s0 / 4, y1p / 4]]);
-    let recorrido = 0;
+    // estribo (tapa) que cierra la caja de hormigon al entrar o salir del vano
+    const estribo = (q, y, dx, dz) => {
+      const bI = bordeDe(-1), bD = bordeDe(1), y0 = Math.min(y - 1.15, M.H(q.x, q.z) - .6);
+      const pI = [q.x - q.mx * bI, q.z - q.mz * bI], pD = [q.x + q.mx * bD, q.z + q.mz * bD];
+      muro(pI, pD, y0, y0, y + .05, y + .05, dx, dz, 0, bI + bD);
+    };
+    let recorrido = 0, prevVano = false;
     for (let i = 0; i + 1 < Q.length; i++) {
       const a = Q[i], b = Q[i + 1], ta = tablero(a), tb = tablero(b);
-      if (ta == null && tb == null) continue;
+      if (ta == null && tb == null) { prevVano = false; continue; }
       const ya = Math.max(ta ?? -1e9, M.H(a.x, a.z)), yb = Math.max(tb ?? -1e9, M.H(b.x, b.z)), sobra = Math.max(ya - M.H(a.x, a.z), yb - M.H(b.x, b.z));
-      if (sobra < .15) continue;
+      if (sobra < .15) { prevVano = false; continue; }
+      const esVano = sobra >= 3.5;
+      if (esVano && !prevVano && (i > 0 || a.s < .1)) estribo(a, ya, -a.dx, -a.dz);
+      else if (!esVano && prevVano) estribo(a, ya, a.dx, a.dz);
+      prevVano = esVano;
       recorrido += b.s - a.s;
       for (const lado of [-1, 1]) {
-        const xa = a.x + a.mx * lado * borde, za = a.z + a.mz * lado * borde, xb = b.x + b.mx * lado * borde, zb = b.z + b.mz * lado * borde;
+        const bL = bordeDe(lado), nax = a.mx * lado, naz = a.mz * lado, nbx = b.mx * lado, nbz = b.mz * lado;
+        const xa = a.x + nax * bL, za = a.z + naz * bL, xb = b.x + nbx * bL, zb = b.z + nbz * bL;
+        const nmx = (nax + nbx) * .5, nmz = (naz + nbz) * .5, nml = Math.hypot(nmx, nmz) || 1;
         // solo se abre donde otra calzada a la misma altura toca esta (un ramal que entra, un cruce); si queda un hueco, pretil
-        if (this.tocaOtra(e, xa, za, a.mx * lado, a.mz * lado, ya) || this.tocaOtra(e, xb, zb, b.mx * lado, b.mz * lado, yb) || this.tocaOtra(e, (xa + xb) / 2, (za + zb) / 2, a.mx * lado, a.mz * lado, (ya + yb) / 2)) continue;
-        const nx = a.mx * lado, nz = a.mz * lado;
-        if (sobra < 3.5) { // talud: baja en pendiente hasta el terreno
+        if (this.tocaOtra(e, xa, za, nax, naz, ya) || this.tocaOtra(e, xb, zb, nbx, nbz, yb) || this.tocaOtra(e, (xa + xb) / 2, (za + zb) / 2, nmx / nml, nmz / nml, (ya + yb) / 2)) continue;
+        const nx = nmx / nml, nz = nmz / nml;
+        if (!esVano) { // talud: baja en pendiente hasta el terreno
           const da = Math.max(0, ya - M.H(xa, za)) * 1.4 + .3, db = Math.max(0, yb - M.H(xb, zb)) * 1.4 + .3;
-          const pa = [xa + a.mx * lado * da, za + a.mz * lado * da], pb = [xb + b.mx * lado * db, zb + b.mz * lado * db];
-          cara(G.talud, [[pa[0], M.H(pa[0], pa[1]) - .15, pa[1]], [pb[0], M.H(pb[0], pb[1]) - .15, pb[1]], [xb, yb + .02, zb], [xa, ya + .02, za]], nx * .55, .83, nz * .55,
+          const pa = [xa + nax * da, za + naz * da], pb = [xb + nbx * db, zb + nbz * db];
+          cara(G.talud, [[pa[0], M.H(pa[0], pa[1]) - .2, pa[1]], [pb[0], M.H(pb[0], pb[1]) - .2, pb[1]], [xb, yb + .02, zb], [xa, ya + .02, za]], nx * .55, .83, nz * .55,
             [[pa[0] / 4, pa[1] / 4], [pb[0] / 4, pb[1] / 4], [xb / 4, zb / 4], [xa / 4, za / 4]]);
           if (sobra > 1) { // quitamiedos de acero: bionda y postes
-            cara(G.col, [[xa, ya + .42, za], [xb, yb + .42, zb], [xb, yb + .74, zb], [xa, ya + .74, za]], -nx, 0, -nz, [METAL_, METAL_, METAL_, METAL_]); cara(G.col, [[xa + nx * .06, ya + .42, za + nz * .06], [xb + nx * .06, yb + .42, zb + nz * .06], [xb + nx * .06, yb + .74, zb + nz * .06], [xa + nx * .06, ya + .74, za + nz * .06]], nx, 0, nz, [METAL_, METAL_, METAL_, METAL_]);
-            const u = [b.dx * .06, b.dz * .06]; cara(G.col, [[xa - u[0], ya - .1, za - u[1]], [xa + u[0], ya - .1, za + u[1]], [xa + u[0], ya + .72, za + u[1]], [xa - u[0], ya + .72, za - u[1]]], -nx, 0, -nz, [METAL_, METAL_, METAL_, METAL_]);
+            cara(G.col, [[xa, ya + .42, za], [xb, yb + .42, zb], [xb, yb + .74, zb], [xa, ya + .74, za]], -nx, 0, -nz, [METAL_, METAL_, METAL_, METAL_]);
+            cara(G.col, [[xa + nax * .06, ya + .42, za + naz * .06], [xb + nbx * .06, yb + .42, zb + nbz * .06], [xb + nbx * .06, yb + .74, zb + nbz * .06], [xa + nax * .06, ya + .74, za + naz * .06]], nx, 0, nz, [METAL_, METAL_, METAL_, METAL_]);
+            const u = [b.dx * .06, b.dz * .06];
+            cara(G.col, [[xa - u[0], ya - .1, za - u[1]], [xa + u[0], ya - .1, za + u[1]], [xa + u[0], ya + .72, za + u[1]], [xa - u[0], ya + .72, za - u[1]]], -nx, 0, -nz, [METAL_, METAL_, METAL_, METAL_]);
+            if (i + 2 === Q.length) cara(G.col, [[xb - u[0], yb - .1, zb - u[1]], [xb + u[0], yb - .1, zb + u[1]], [xb + u[0], yb + .72, zb + u[1]], [xb - u[0], yb + .72, zb - u[1]]], -nx, 0, -nz, [METAL_, METAL_, METAL_, METAL_]);
             G.cercas?.pon([xa, za], [xb, zb], Math.min(ya, yb), .8 + Math.abs(ya - yb), .2, true);
           }
           continue;
         }
-        const p = [xa, za], q = [xb, zb], pi = [xa - nx * .3, za - nz * .3], qi = [xb - nx * .3, zb - nz * .3];
-        muro(p, q, ya - 1.1, yb - 1.1, ya + .65, yb + .65, nx, nz, a.s, b.s); // canto y pretil, de una pieza
+        const p = [xa, za], q = [xb, zb], pi = [xa - nax * .3, za - naz * .3], qi = [xb - nbx * .3, zb - nbz * .3];
+        muro(p, q, ya - 1.1, yb - 1.1, ya + .65, yb + .65, nx, nz, a.s, b.s); // canto y pretil, con normales por extremo (sin torsiones en curva)
         muro(pi, qi, ya, yb, ya + .65, yb + .65, -nx, -nz, a.s, b.s);
         cara(G.obra, [[p[0], ya + .65, p[1]], [q[0], yb + .65, q[1]], [qi[0], yb + .65, qi[1]], [pi[0], ya + .65, pi[1]]], 0, 1, 0, [[a.s / 4, 0], [b.s / 4, 0], [b.s / 4, .08], [a.s / 4, .08]]);
         G.cercas?.pon([(p[0] + pi[0]) / 2, (p[1] + pi[1]) / 2], [(q[0] + qi[0]) / 2, (q[1] + qi[1]) / 2], Math.min(ya, yb), 1.1 + Math.abs(ya - yb), .3, true); // para a pie y en coche
         // barandilla: pasamanos y un montante en cada paso
-        const mx = [p[0] - nx * .15, p[1] - nz * .15], nx1 = [q[0] - nx * .15, q[1] - nz * .15];
+        const mx = [p[0] - nax * .15, p[1] - naz * .15], nx1 = [q[0] - nbx * .15, q[1] - nbz * .15];
         cara(G.col, [[mx[0], ya + 1.02, mx[1]], [nx1[0], yb + 1.02, nx1[1]], [nx1[0], yb + 1.1, nx1[1]], [mx[0], ya + 1.1, mx[1]]], nx, 0, nz, [METAL, METAL, METAL, METAL]);
         const t = [b.dx * .04, b.dz * .04];
         cara(G.col, [[mx[0] - t[0], ya + .65, mx[1] - t[1]], [mx[0] + t[0], ya + .65, mx[1] + t[1]], [mx[0] + t[0], ya + 1.05, mx[1] + t[1]], [mx[0] - t[0], ya + 1.05, mx[1] - t[1]]], nx, 0, nz, [METAL, METAL, METAL, METAL]);
-        // cara de abajo del tablero
-        cara(G.obra, [[xa, ya - 1.1, za], [xb, yb - 1.1, zb], [b.x, yb - 1.1, b.z], [a.x, ya - 1.1, a.z]], 0, -1, 0, [[a.s / 4, 0], [b.s / 4, 0], [b.s / 4, borde / 4], [a.s / 4, borde / 4]]);
+        // cara de abajo del tablero cubriendo todo el ancho (incluidos aparcamientos y aceras)
+        cara(G.obra, [[xa, ya - 1.1, za], [xb, yb - 1.1, zb], [b.x, yb - 1.1, b.z], [a.x, ya - 1.1, a.z]], 0, -1, 0, [[a.s / 4, 0], [b.s / 4, 0], [b.s / 4, bL / 4], [a.s / 4, bL / 4]]);
       }
-      // pilares bajo los vanos altos, sin ponerlos en mitad de otra calle
-      if (sobra > 3.5 && recorrido > 18 && !M.insideRoad(b.x, b.z, e, 1) && !M.enVia?.(b.x, b.z)) { // ni en la calzada ni en la via del tranvia
-        recorrido = 0;
-        const h = M.H(b.x, b.z) - .3, ux = b.mx * Math.min(2.4, e.hw * .6), uz = b.mz * Math.min(2.4, e.hw * .6), vx = b.dx * .55, vz = b.dz * .55;
-        const fuste = (k, y0, y1) => {
-          const P = [[b.x - ux * k - vx, b.z - uz * k - vz], [b.x + ux * k - vx, b.z + uz * k - vz], [b.x + ux * k + vx, b.z + uz * k + vz], [b.x - ux * k + vx, b.z - uz * k + vz]];
-          for (let n = 0; n < 4; n++) { const p0 = P[n], p1 = P[(n + 1) % 4], mx = (p0[0] + p1[0]) / 2 - b.x, mz = (p0[1] + p1[1]) / 2 - b.z, l = Math.hypot(mx, mz) || 1; muro(p0, p1, y0, y0, y1, y1, mx / l, mz / l, 0, Math.hypot(p1[0] - p0[0], p1[1] - p0[1])); }
-        };
-        fuste(.75, h, yb - 1.6); fuste(1.35, yb - 1.6, yb - 1.1); // fuste y capitel
+      // pilares bajo los vanos altos, verificando centro y ambos extremos para no invadir calles, carriles bici ni vias
+      const bajoCoche = e.cls >= 10 && (() => {
+        const par = M.nearRoad((a.x + b.x) / 2, (a.z + b.z) / 2, 10, o => o.cls <= 9);
+        if (!par) return false;
+        const py = M.puente?.eje(par.e, par.s);
+        return py != null && Math.abs(py - (ya + yb) / 2) < 1.8;
+      })();
+      if (esVano && recorrido > 18 && !bajoCoche) {
+        const ux = b.mx * Math.min(2.4, e.hw * .6), uz = b.mz * Math.min(2.4, e.hw * .6);
+        const obstruido = [0, -.8, .8].some(f => {
+          const px = b.x + ux * f, pz = b.z + uz * f;
+          return M.insideRoad(px, pz, e, 1.1) || M.enCarrilBici?.(px, pz, 1.4) || M.enVia?.(px, pz);
+        });
+        if (!obstruido) {
+          recorrido = 0;
+          const h = M.H(b.x, b.z) - 1.2, vx = b.dx * .55, vz = b.dz * .55;
+          const fuste = (k, y0, y1) => {
+            const P = [[b.x - ux * k - vx, b.z - uz * k - vz], [b.x + ux * k - vx, b.z + uz * k - vz], [b.x + ux * k + vx, b.z + uz * k + vz], [b.x - ux * k + vx, b.z - uz * k + vz]];
+            for (let n = 0; n < 4; n++) { const p0 = P[n], p1 = P[(n + 1) % 4], mx = (p0[0] + p1[0]) / 2 - b.x, mz = (p0[1] + p1[1]) / 2 - b.z, l = Math.hypot(mx, mz) || 1; muro(p0, p1, y0, y0, y1, y1, mx / l, mz / l, 0, Math.hypot(p1[0] - p0[0], p1[1] - p0[1])); }
+          };
+          fuste(.75, h, yb - 1.6); fuste(1.35, yb - 1.6, yb - 1.1); // fuste y capitel
+        }
       }
+      if (esVano && i + 2 === Q.length && b.s > e.len - .1) estribo(b, yb, b.dx, b.dz);
     }
   },
   road(G, { e, s0, s1 }, near, put, parked, group, signed) {
@@ -82,8 +113,8 @@ export const CALLES = {
     for (let i = 0; i <= n; i++) S.push(s0 + (s1 - s0) * i / n);
     for (let k = 1; k < e.np - 1; k++) if (e.cum[k] > s0 + .3 && e.cum[k] < s1 - .3) S.push(e.cum[k]);
     S.sort((a, b) => a - b);
-    // donde el terreno hace cresta entre dos puntos, se parte el tramo: si no, asoma por encima del asfalto y la acera
-    for (let v = 0; v < 2; v++) for (let i = S.length - 2; i >= 0; i--) { const a = S[i], b = S[i + 1]; if (b - a < 1.2) continue; const p = M.at(e, a), m = M.at(e, (a + b) / 2), q = M.at(e, b); if ([0, hw, -hw, hw + 2, -hw - 2].some(o => { const h = u => M.H(u.x + u.mx * o, u.z + u.mz * o); return Math.abs(h(m) - (h(p) + h(q)) / 2) > .028; })) S.splice(i + 1, 0, (a + b) / 2); }
+    // donde el terreno hace cresta entre dos puntos, se parte el tramo (3 pasadas): evita que la tierra asome por el asfalto
+    for (let v = 0; v < 3; v++) for (let i = S.length - 2; i >= 0; i--) { const a = S[i], b = S[i + 1]; if (b - a < 1.0) continue; const p = M.at(e, a), m = M.at(e, (a + b) / 2), q = M.at(e, b); if ([0, hw, -hw, hw + 2, -hw - 2].some(o => { const h = u => M.H(u.x + u.mx * o, u.z + u.mz * o); return Math.abs(h(m) - (h(p) + h(q)) / 2) > .022; })) S.splice(i + 1, 0, (a + b) / 2); }
     const Q = S.map(s => ({ ...M.at(e, s), s }));
     // sobre un puente la calzada usa la altura de su propia calle (src/world/puentes.js), no la del fondo del barranco
     // algunas marcas piden puntos sin distancia a lo largo: entonces se busca el tablero por posicion
@@ -91,7 +122,9 @@ export const CALLES = {
     const alto = (q, x, z) => { const t = tablero(q); return t == null ? M.H(x, z) : Math.max(t, M.H(x, z)); };
     const K = (e.i & 3) * .004; // las losas de calles distintas que se pisan en una esquina, a alturas algo distintas
     const pt = (q, o, dy) => { const x = q.x + q.mx * o, z = q.z + q.mz * o; return [x, alto(q, x, z) + dy, z, q.s, o]; };
-    if (c !== 10) this.obraPuente(G, e, Q, tablero);
+    const pw = c >= 10 ? 0 : this.parkW(e);
+    const sw = c >= 10 ? 0 : this.sidewalkW(c), mid0 = M.at(e, (s0 + s1) / 2), urb0 = sw && M.urban(mid0.x, mid0.z);
+    if (c !== 10) this.obraPuente(G, e, Q, tablero, pw, sw, urb0);
     // las calzadas anchas se parten tambien a lo ancho: asi el terreno no asoma por el centro
     const ribbon = (gb, o0, o1, dy, sc) => {
       const n = Math.max(1, Math.ceil((o1 - o0) / 3));
@@ -115,21 +148,21 @@ export const CALLES = {
         }
       }
       if (!near) return; this.escaparate(G, e, s0, s1, put, [hw - 1.2, hw - 1.2]);
-      for (let t = Math.ceil(s0 / 15) * 15; t < s1; t += 15) { const sd = (t / 15 | 0) % 2 ? 1 : -1, q = M.at(e, t), x = q.x + q.mx * sd * 2.5, z = q.z + q.mz * sd * 2.5; if (M.inBuilding(x, z) >= 0 || M.insideRoad(x, z, e, 1) || G.evita.some(v => Math.hypot(v[0] - x, v[1] - z) < 1)) continue; put(e.eje.farola, x, M.H(x, z) + .06, z, Math.atan2(q.mz * sd, -q.mx * sd)); G.sol.push([x, z, .3]); if (hash(t + e.i) < .5) for (const d of [1.7, 2.5]) put('sillon', x + q.dx * d, M.H(x, z) + .06, z + q.dz * d, Math.atan2(-q.mx * sd, -q.mz * sd)); }
+      for (let t = Math.ceil(s0 / 15) * 15; t < s1; t += 15) { const sd = (t / 15 | 0) % 2 ? 1 : -1, q = M.at(e, t), x = q.x + q.mx * sd * 2.5, z = q.z + q.mz * sd * 2.5; if (M.inBuilding(x, z) >= 0 || M.insideRoad(x, z, e, 1) || G.evita.some(v => Math.hypot(v[0] - x, v[1] - z) < 1)) continue; put(e.eje.farola, x, alto({ ...q, s: t }, x, z) + .06, z, Math.atan2(q.mz * sd, -q.mx * sd)); G.sol.push([x, z, .3]); if (hash(t + e.i) < .5) for (const d of [1.7, 2.5]) put('sillon', x + q.dx * d, alto({ ...q, s: t }, x, z) + .06, z + q.dz * d, Math.atan2(-q.mx * sd, -q.mz * sd)); }
       return;
     }
     if (c >= 10) {
       const mid = M.at(e, (s0 + s1) / 2);
-      let gb = G.pave, sc = 1.6, dy = .028 + K;
-      if (c === 10 || c === 14) { gb = G.dirt; sc = 4; dy = .018 + K * .5; } else if (c === 11 && M.H(mid.x, mid.z) < 7) { gb = G.prom; sc = 6; dy = .042 + K; }
+      let gb = G.pave, sc = 1.6, dy = .046 + K;
+      if (c === 10 || c === 14) { gb = G.dirt; sc = 4; dy = .036 + K * .5; } else if (c === 11 && M.H(mid.x, mid.z) < 7) { gb = G.prom; sc = 6; dy = .054 + K; }
       if (c === 13) {
-        const v = col('#a4503f'), bl = col('#ecece6');
-        for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], -hw, .045), pt(Q[i], hw, .045), pt(Q[i + 1], hw, .045), pt(Q[i + 1], -hw, .045)], () => [v]);
-        // linea blanca discontinua central en carriles bici urbanos
+        const v = col('#a4503f');
+        for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], -hw, .066), pt(Q[i], hw, .066), pt(Q[i + 1], hw, .066), pt(Q[i + 1], -hw, .066)], () => [v]);
+        // linea blanca discontinua central en carriles bici urbanos (sobre G.mark para cero z-fighting)
         for (let t = Math.floor(s0 / 4.5) * 4.5; t < s1; t += 4.5) {
           const a = Math.max(s0, t), b = Math.min(s1, t + 1.8); if (b - a < .25) continue;
           const p0 = M.at(e, a), p1 = M.at(e, b);
-          flat(G.col, [pt({ ...p0, s: a }, -.04, .051), pt({ ...p0, s: a }, .04, .051), pt({ ...p1, s: b }, .04, .051), pt({ ...p1, s: b }, -.04, .051)], () => [bl]);
+          flat(G.mark, [pt({ ...p0, s: a }, -.04, .075), pt({ ...p0, s: a }, .04, .075), pt({ ...p1, s: b }, .04, .075), pt({ ...p1, s: b }, -.04, .075)], p => [[p[0] / 2, p[2] / 2]]);
         }
         return;
       }
@@ -141,9 +174,9 @@ export const CALLES = {
         const losa = col('#b9aaa4'), canal = col('#45464c'), banda = (a, b, y, tono) => { for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], a, y), pt(Q[i], b, y), pt(Q[i + 1], b, y), pt(Q[i + 1], a, y)], () => [tono]); };
         banda(-6, 6, .058, losa); banda(-1.75, -1.45, .064, canal); banda(3.05, 3.3, .064, canal);
         if (near) for (let s = Math.ceil(s0 / 11) * 11; s < s1; s += 11) {
-          const q = M.at(e, s), n = s / 11 | 0, sd = n % 2 ? 1 : -1, pon = o => [q.x + q.mx * sd * o, q.z + q.mz * sd * o], libre = ([x, z]) => M.inBuilding(x, z) < 0;
-          if (n % 2 === 0) { const [x, z] = pon(4.4); if (libre([x, z])) { put('lampalta', x, M.H(x, z) + .06, z, Math.atan2(q.mz, -q.mx) + (sd < 0 ? Math.PI : 0), .72); G.sol.push([x, z, .15]); } }
-          else { const [x, z] = pon(5.2); if (libre([x, z])) { put('bench', x, M.H(x, z) + .06, z, Math.atan2(-q.mx * sd, -q.mz * sd)); G.sol.push([x, z, .5]); } }
+          const q = M.at(e, s), qs = { ...q, s }, n = s / 11 | 0, sd = n % 2 ? 1 : -1, pon = o => [q.x + q.mx * sd * o, q.z + q.mz * sd * o], libre = ([x, z]) => M.inBuilding(x, z) < 0;
+          if (n % 2 === 0) { const [x, z] = pon(4.4); if (libre([x, z])) { put('lampalta', x, alto(qs, x, z) + .06, z, Math.atan2(q.mz, -q.mx) + (sd < 0 ? Math.PI : 0), .72); G.sol.push([x, z, .15]); } }
+          else { const [x, z] = pon(5.2); if (libre([x, z])) { put('bench', x, alto(qs, x, z) + .06, z, Math.atan2(-q.mx * sd, -q.mz * sd)); G.sol.push([x, z, .5]); } }
         }
         return;
       }
@@ -156,15 +189,14 @@ export const CALLES = {
           flat(G.col, [pt({ ...p0, s }, -hw + .25, dy + .009), pt({ ...p0, s }, hw - .25, dy + .009), pt({ ...p1, s: s + .55 }, hw - .25, dy + .009), pt({ ...p1, s: s + .55 }, -hw + .25, dy + .009)], () => [((s / 16) | 0) % 2 ? piedra : bronce]);
         }
       }
-      if (near && c === 11 && e.len > 30) for (let s = Math.ceil(s0 / 21) * 21; s < s1; s += 21) { const q = M.at(e, s), x = q.x + q.mx * (hw - .5), z = q.z + q.mz * (hw - .5); if (M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, 1)) { put(farola(M, x, z, 11), x, M.H(x, z) + .05, z, s); if (hash(e.i + s) < .4) put('bench', x + q.dx * 3, M.H(x, z) + .05, z + q.dz * 3, Math.atan2(-q.mx, -q.mz)); } }
+      if (near && c === 11 && e.len > 30) for (let s = Math.ceil(s0 / 21) * 21; s < s1; s += 21) { const q = M.at(e, s), qs = { ...q, s }, x = q.x + q.mx * (hw - .5), z = q.z + q.mz * (hw - .5); if (M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, 1)) { const hy = alto(qs, x, z) + .05; put(farola(M, x, z, 11), x, hy, z, s); if (hash(e.i + s) < .4) put('bench', x + q.dx * 3, hy, z + q.dz * 3, Math.atan2(-q.mx, -q.mz)); } }
       return;
     }
-    const pw = this.parkW(e);
     ribbon(G.asph, -hw, hw + pw, .06, 6);
     if (s0 < .1) disc(G.asph, 0, hw, .058, 6);
     if (s1 > e.len - .1) disc(G.asph, e.len, hw, .058, 6);
     // aceras con bordillo
-    const sw = this.sidewalkW(c), mid = M.at(e, (s0 + s1) / 2), urb = sw && M.urban(mid.x, mid.z);
+    const mid = mid0, urb = urb0;
     const viejo = casco(mid.x, mid.z);
     if (urb) for (const side of [-1, 1]) {
       const in_ = side > 0 ? hw + pw : hw;
@@ -198,7 +230,7 @@ export const CALLES = {
       for (let t = Math.floor(s0 / per) * per; t < s1; t += per) {
         const a = Math.max(s0, t), b = Math.min(s1, t + len); if (b - a < .3) continue;
         for (let u = a; u < b - .01; u += 4) {
-          const p = M.at(e, u), q = M.at(e, Math.min(b, u + 4));
+          const u1 = Math.min(b, u + 4), p = { ...M.at(e, u), s: u }, q = { ...M.at(e, u1), s: u1 };
           if (M.insideRoad(p.x + p.mx * o, p.z + p.mz * o, e, .3, p.dx, p.dz, true)) continue;
           flat(G.mark, [pt(p, o - w / 2, .08), pt(p, o + w / 2, .08), pt(q, o + w / 2, .08), pt(q, o - w / 2, .08)], v => [[v[0] / 2, v[2] / 2]]);
         }
@@ -211,7 +243,7 @@ export const CALLES = {
       if (rq.s < s0 + 2 || rq.s > s1 - 2 || rq.s < 4 || rq.s > e.len - 4) continue;
       for (const sd of [-1, 1]) {
         const rs = rq.s + sd * 2.1; if (rs < 1 || rs > e.len - 1) continue;
-        const rp = M.at(e, rs), yR = alto(rp, rp.x, rp.z) + .086;
+        const rp = { ...M.at(e, rs), s: rs }, yR = alto(rp, rp.x, rp.z) + .086;
         for (let ox = -hw + .55; ox < hw - .55; ox += .95) {
           const tx = rp.x + rp.mx * ox, tz = rp.z + rp.mz * ox;
           flat(G.mark, [
@@ -222,10 +254,10 @@ export const CALLES = {
         }
       }
     }
-    if (pw) { dash(hw, .1, 40, 40); if (near) for (let t = Math.ceil(s0 / 5.2) * 5.2; t < s1; t += 5.2) { const p = M.at(e, t); if (M.insideRoad(p.x + p.mx * (hw + 1), p.z + p.mz * (hw + 1), e, 1.2)) continue; flat(G.mark, [pt(p, hw, .08), pt(p, hw + pw - .1, .08), [...pt(p, hw + pw - .1, .08).map((v, j) => j === 0 ? v + p.dx * .1 : j === 2 ? v + p.dz * .1 : v)], [...pt(p, hw, .08).map((v, j) => j === 0 ? v + p.dx * .1 : j === 2 ? v + p.dz * .1 : v)]], v => [[v[0] / 2, v[2] / 2]]); } }
+    if (pw) { dash(hw, .1, 40, 40); if (near) for (let t = Math.ceil(s0 / 5.2) * 5.2; t < s1; t += 5.2) { const p = { ...M.at(e, t), s: t }; if (M.insideRoad(p.x + p.mx * (hw + 1), p.z + p.mz * (hw + 1), e, 1.2)) continue; flat(G.mark, [pt(p, hw, .08), pt(p, hw + pw - .1, .08), [...pt(p, hw + pw - .1, .08).map((v, j) => j === 0 ? v + p.dx * .1 : j === 2 ? v + p.dz * .1 : v)], [...pt(p, hw, .08).map((v, j) => j === 0 ? v + p.dx * .1 : j === 2 ? v + p.dz * .1 : v)]], v => [[v[0] / 2, v[2] / 2]]); } }
     if (e.one && c >= 3 && near) for (let t = Math.ceil((s0 - 12) / 45) * 45 + 12; t < s1; t += 45) {
-      if (t < s0) continue; const p = M.at(e, t);
-      const q = (a, b) => [p.x + p.dx * a - p.dz * b, M.H(p.x, p.z) + .085, p.z + p.dz * a + p.dx * b];
+      if (t < s0) continue; const p = { ...M.at(e, t), s: t }, yA = alto(p, p.x, p.z) + .085;
+      const q = (a, b) => [p.x + p.dx * a - p.dz * b, yA, p.z + p.dz * a + p.dx * b];
       flat(G.mark, [q(-1.6, -.09), q(-1.6, .09), q(.3, .09), q(.3, -.09)], v => [[v[0], v[2]]]); flat(G.mark, [q(.3, -.42), q(.3, .42), q(1.3, 0)], v => [[v[0], v[2]]]);
     }
     // parada de autobus: su caja amarilla pintada junto al bordillo

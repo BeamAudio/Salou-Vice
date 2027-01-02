@@ -129,7 +129,7 @@ const resol = creaResolucion({ paso0: +(store.get('sv_esc') ?? 0) });
 sim.maxCuerpos = MINIMO ? 3 : touch ? 6 : MODESTA ? 8 : 12; sim.maxCochesFis = MINIMO ? 3 : touch ? 5 : MODESTA ? 6 : 10; sim.radioCoches = MINIMO ? 16 : touch ? 24 : 34;
 const ritmo = creaRitmo({ limite: ajustes.get('fps'), modesta: MODESTA || MINIMO || FLOJO }); resol.objetivo = ritmo.fps;
 let ligero = false; // con la resolucion al minimo se recortan adornos que no recompilan nada
-const PIXELES = touch ? [.38e6, .82e6, 1.45e6, 2.2e6] : MODESTA ? [.85e6, 1.15e6, 1.75e6, 2.4e6] : [1.7e6, 2.3e6, 3.7e6, 5e6];
+const PIXELES = touch ? [.35e6, .70e6, 1.2e6, 1.8e6] : MODESTA ? [.70e6, 1.0e6, 1.45e6, 2.0e6] : [1.25e6, 1.85e6, 2.65e6, 3.7e6];
 let medioEsc = 1, lentoT = 0, rapidoT = 0;
 function ponEscala() {
   const b = Math.min(quality, 2), ultra = quality === 3, dpr = ultra ? Math.min(2, devicePixelRatio) : Math.min(devicePixelRatio, touch ? (MINIMO ? [.78, .96, 1.2][b] : [.88, 1.1, 1.38][b]) : [1, 1.5, 2][b]);
@@ -137,8 +137,8 @@ function ponEscala() {
   const esc = quality === 1 && !MINIMO ? Math.min(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]), Math.min(devicePixelRatio, 2)) * Math.max(.72, medioEsc) : Math.round(topePixeles(innerWidth, innerHeight, dpr, PIXELES[quality]) * Math.max(suelo, resol.escala) * 50) / 50;
   renderer.setPixelRatio(esc);
   ligero = resol.paso >= 3;
-  // en movil/medios/iGPU sin MSAA HalfFloat (mucho menos ancho de banda); FXAA + nitidez CAS lo compensan
-  post.muestras = (touch || quality < 2) ? 0 : ultra ? (MODESTA ? 2 : innerWidth * innerHeight * esc * esc > 3.2e6 || resol.paso > 0 ? 2 : 4) : (MODESTA ? 0 : 2); // con muchos pixeles, 2 muestras y FXAA se ven igual
+  // sin MSAA HalfFloat salvo en Ultra nativo (mucho menos ancho de banda); FXAA + nitidez CAS lo compensan
+  post.muestras = (touch || quality <= 2) ? 0 : (MODESTA || innerWidth * innerHeight * esc * esc > 3.0e6 || resol.paso > 0 ? 0 : 2);
   post.sharp = esc < dpr * .96 ? Math.min(.48, (1 - esc / Math.max(dpr, 1)) * 1.05) : 0;
   post.fino = quality > 1 && resol.paso < 2 && !touch && !MODESTA; post.finoLluvia = quality === 3 || quality === 2 && !MODESTA && !touch && resol.paso === 0;
   resize();
@@ -162,7 +162,7 @@ for (const [k, t] of [['sombras', 'Sombras 4K'], ['oclusion', 'Oclusión ambient
   bt.onclick = () => { gfx[k] = !gfx[k]; ajustes.set('gfx', gfx); pinta(); setQuality(quality); }; $('gfx').append(bt);
 }
 // hasta donde dibuja la camara, ajustado a la niebla para no dibujar lo invisible
-function alcance(volando, fogFar) { const lim = volando ? 9000 : quality === 0 ? 1200 : quality === 1 ? 2100 : quality === 2 ? 3400 : 5200; const f = volando ? 9000 : fogFar ? Math.max(850, Math.min(lim, Math.round(fogFar * 1.18))) : lim; if (Math.abs(camera.far - f) > 40) { camera.far = f; camera.updateProjectionMatrix(); } }
+function alcance(volando, fogFar) { const lim = volando ? 9000 : quality === 0 ? 1100 : quality === 1 ? 1850 : quality === 2 ? 2600 : 3800; const f = volando ? 9000 : fogFar ? Math.max(850, Math.min(lim, Math.round(fogFar * 1.18))) : lim; if (Math.abs(camera.far - f) > 40) { camera.far = f; camera.updateProjectionMatrix(); } }
 function setQuality(q, manual) {
   if (touch) q = Math.min(q, 2);
   quality = q; window.SV_Q = q; const b = Math.min(q, 2), ultra = q === 3; if (manual) { ajustes.set('quality', q); resol.reinicia(); store.set('sv_esc', 0); }
@@ -179,11 +179,11 @@ function setQuality(q, manual) {
   const buena = !touch && !MODESTA, caja = ultra ? 68 : q === 2 ? (buena ? 48 : 40) : q === 1 ? (buena ? 42 : 36) : 32, sc = sun.shadow.camera, lado = (ultra && buena && gfx.sombras) ? 4096 : [1024, (touch || MODESTA) ? 1024 : 2048, (touch || MODESTA) ? 1024 : 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .060 : .24; sun.shadow.radius = ultra ? 3.0 : q > 0 ? 2.6 : 2.2;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : q === 2 ? .9 : .85) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = ultra ? 1.7 : q === 2 ? (buena ? 1.35 : 1.15) : q === 1 ? 1.08 : 1; sim.lodK = ultra ? 1.6 : q === 2 ? (buena ? 1.4 : 1.15) : 1;
+  W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : q === 2 ? .9 : .85) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = ultra ? 1.4 : q === 2 ? (buena ? 1.15 : 1.05) : q === 1 ? 1.0 : .9; sim.lodK = ultra ? 1.6 : q === 2 ? (buena ? 1.4 : 1.15) : 1;
   // alcance de la fisica: en alto y ultra, mas gente y mas coches con cuerpo y desde mas lejos
   sim.alcanceF = MINIMO ? .8 : q >= 2 ? (buena ? (ultra ? 1.9 : 1.6) : 1.2) : 1; sim.maxCuerpos = MINIMO ? 3 : touch ? (q >= 2 ? 8 : 6) : MODESTA ? (q >= 2 ? 10 : 8) : ultra ? 20 : q === 2 ? 16 : 12; sim.maxCochesFis = MINIMO ? 3 : touch ? (q >= 2 ? 6 : 5) : MODESTA ? 7 : ultra ? 16 : q === 2 ? 13 : 10; sim.radioCoches = (MINIMO ? 16 : touch ? 24 : 34) * (q >= 2 ? (buena ? 1.6 : 1.2) : 1);
   post.ultra = ultra; post.aoFina = buena && ultra; post.oclusion = gfx.oclusion && (q >= 2 || (q === 1 && !touch)); post.rayos = gfx.rayos; post.sol = sunDir;
-  { const an = Math.min(q === 0 ? 2 : q === 1 ? 4 : q === 2 ? (touch ? 4 : 8) : (touch ? 4 : 16), renderer.capabilities.getMaxAnisotropy());
+  { const an = Math.min(q === 0 ? 2 : q === 1 ? 2 : q === 2 ? 4 : (touch ? 4 : 8), renderer.capabilities.getMaxAnisotropy());
     const texList = [...Object.values(W.m).flat().flatMap(m => [m?.map, m?.normalMap]), ...Object.values(W.veg?.mats || {}).flatMap(m => [m?.map, m?.normalMap]), W.gT, W.gN, W.fT, W.fN];
     for (const t of texList) if (t && t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; }
     const anCrowd = Math.min(an, 4);
@@ -873,8 +873,8 @@ function quadro(now) {
   // las sombras solares solo se recalculan de dia (a medianoche el sol no proyecta nada y ahorra toda una pasada de escena)
   renderer.shadowMap.autoUpdate = false;
   const haySol = sun.castShadow && sun.intensity > .05;
-  const cadaSombra = ligero || (MODESTA && quality < 2) || (quality <= 2 && Math.abs(p.v || 0) < 1.5) ? 3 : 2;
-  renderer.shadowMap.needsUpdate = haySol && (quality === 3 && !MODESTA && resol.paso === 0 || (fotograma = (fotograma + 1) % cadaSombra) === 1);
+  const cadaSombra = quality === 3 ? (resol.paso === 0 && !MODESTA ? 2 : 3) : (ligero || quality <= 1 || Math.abs(p.v || 0) < 1.5) ? 4 : 3;
+  renderer.shadowMap.needsUpdate = haySol && (fotograma = (fotograma + 1) % cadaSombra) === 1;
   // sombras centradas delante del jugador, ancladas a texel
   const tex = 2 * sun.shadow.camera.right / sun.shadow.mapSize.x * 2;
   // alto rango dinamico: sol mucho mas fuerte que el cielo, y la exposicion se adapta (solo con postproceso)

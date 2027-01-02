@@ -67,13 +67,13 @@ export function createPost(renderer) {
     void main(){
       vec4 sal=vec4(0.); vec3 p=ver(u); float z=texture2D(dt,u).r, dist=z>.99999?400.:length(p);
       vec3 w=(mundo*vec4(p,1.)).xyz, cam=mundo[3].xyz;
-      if(uMar>0. && z<.99999 && w.y<.34 && w.y>-.9 && dist<260.){ // el mar refleja la costa, los barcos y las rocas que se ven en pantalla
+      if(uMar>0. && z<.99999 && w.y<.34 && w.y>-.9 && dist<200.){ // el mar refleja la costa, los barcos y las rocas que se ven en pantalla
         vec3 a=ver(u+vec2(px.x*2.,0.))-p, e=ver(u+vec2(0.,px.y*2.))-p, cr=cross(a,e); float cl=length(cr); vec3 nw=cl>1e-6?normalize(mat3(mundo)*(cr/cl)):vec3(0.,1.,0.); if(nw.y<.5) nw=vec3(0.,1.,0.);
         vec3 n2=normalize(mat3(vista)*normalize(mix(vec3(0.,1.,0.),nw,.35)+vec3(N(w.xz*2.3)-.5,0.,N(w.zx*2.3+9.)-.5)*.05)), V=normalize(p), R=reflect(V,n2); float fr=.02+.98*pow(clamp(1.-max(dot(-V,n2),0.),0.,1.),5.);
         if(fr>.03){ float paso=.45+dist*.036, s=paso*(.4+H(u*731.)*.8), ant=0.; bool toca=false; vec2 q=u;
           for(int i=0;i<14;i++){ vec3 r=p+R*s; if(r.z>-.3) break; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) break; float dz=ver(q).z-r.z; if(dz>0.&&dz<paso*2.6+.6&&texture2D(dt,q).r<.99999){ toca=true; break; } ant=s; s+=paso; paso*=1.34; }
-          if(toca){ float lo=ant, hi=s; for(int i=0;i<4;i++){ float m=(lo+hi)*.5; vec3 r=p+R*m; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(ver(q).z>r.z) hi=m; else lo=m; } float bo=smoothstep(0.,.08,min(min(q.x,1.-q.x),min(q.y,1.-q.y))); sal=vec4(safe3(texture2D(t,q).rgb),fr*.82*bo*(1.-smoothstep(180.,260.,dist))); } }
-      } else if(uMojado>.02 && z<.99999 && dist<65.){
+          if(toca){ float lo=ant, hi=s; for(int i=0;i<4;i++){ float m=(lo+hi)*.5; vec3 r=p+R*m; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(ver(q).z>r.z) hi=m; else lo=m; } float bo=smoothstep(0.,.08,min(min(q.x,1.-q.x),min(q.y,1.-q.y))); sal=vec4(safe3(texture2D(t,q).rgb),fr*.82*bo*(1.-smoothstep(150.,200.,dist))); } }
+      } else if(uMojado>.02 && z<.99999 && dist<48.){
         vec3 a=ver(u+vec2(px.x,0.))-p, b=p-ver(u-vec2(px.x,0.)), e=ver(u+vec2(0.,px.y))-p, f=p-ver(u-vec2(0.,px.y));
         vec3 cr=cross(abs(a.z)<abs(b.z)?a:b, abs(e.z)<abs(f.z)?e:f); float cl=length(cr);
         vec3 nw=cl>1e-5?normalize(mat3(mundo)*(cr/cl)):vec3(0.,1.,0.);
@@ -83,7 +83,7 @@ export function createPost(renderer) {
           vec2 o=charco>.01 && dist<28. ? onda(w.xz)*(1.-dist/28.) : vec2(0.);
           vec3 n2=normalize(mat3(vista)*normalize(vec3(o.x*.16+(N(w.xz*9.)-.5)*.05*(1.-charco), 1., o.y*.16+(N(w.zx*9.+5.)-.5)*.05*(1.-charco))));
           vec3 V=normalize(p), R=reflect(V,n2); float fr=.03+.97*pow(clamp(1.-max(dot(-V,n2),0.),0.,1.),4.);
-          float k=clamp(fr*(.06+1.1*charco),0.,.78)*uMojado*(1.-smoothstep(42.,65.,dist));
+          float k=clamp(fr*(.06+1.1*charco),0.,.78)*uMojado*(1.-smoothstep(32.,48.,dist));
           if(k>.015){
             float paso=.16+dist*.014, s=paso*(.5+H(u*731.)), ant=0.; bool toca=false; vec2 q=u;
             for(int i=0;i<24;i++){ if(float(i)>=uN) break; vec3 r=p+R*s; if(r.z>-.3) break; vec4 h=proj*vec4(r,1.); q=h.xy/h.w*.5+.5; if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) break;
@@ -116,7 +116,7 @@ export function createPost(renderer) {
         o.z*=fuerza; u1=clamp(u-o.xy*o.z*vec2(.055/as,.055)*(uLimpia>.5?.8:1.),.002,.998); brillo=o.z*(pow(max(0.,dot(normalize(vec3(-o.xy,.9)),normalize(vec3(-.45,.65,.6)))),22.)*.55-.13*length(o.xy)*length(o.xy)); }
       vec3 c=safe3(texture2D(t,u1).rgb), p=ver(u); float z=texture2D(dt,u).r, dist=z>.99999?400.:length(p);
       vec3 cam=mundo[3].xyz;
-      if(z<.99999 && (uMojado>.02 && dist<65. || uMar>0. && dist<260. && (mundo*vec4(p,1.)).y<.34)){
+      if(z<.99999 && (uMojado>.02 && dist<48. || uMar>0. && dist<200. && (mundo*vec4(p,1.)).y<.34)){
         vec2 f=u/rpx-.5, b=floor(f); f-=b; vec4 s=vec4(0.); float q=0.;
         for(int i=0;i<4;i++){ vec2 o=vec2(mod(float(i),2.),floor(float(i)*.5)), v=(b+o+.5)*rpx; float e=abs(ver(v).z-p.z)/(1.+dist*.06), g=(o.x>.5?f.x:1.-f.x)*(o.y>.5?f.y:1.-f.y)/(.02+e*e*4.); s+=texture2D(refl,v)*g; q+=g; }
         s/=max(q,1e-4); c=mix(c,s.rgb,s.a);
@@ -234,8 +234,8 @@ export function createPost(renderer) {
       float cam2k = vice < 0.5 ? 1.0 : 0.0;
       vec3 halation = glow * vec3(1.22, 0.86, 0.66) * (0.12 + night * 0.10) * cam2k;
       vec3 c=c0*mix(vec3(o*.90,o*.93,o),vec3(1.),o) + glow*bloom*(vice>2.5?1.22:1.) + halation;
-      if(sol.z>0.){ vec2 q=u, st=(sol.xy-u)/20.; float acc=0., w=1.; q+=st*fract(sin(dot(u,vec2(12.9898,78.233)))*43758.5453); for(int i=0;i<20;i++){ q+=st; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.) acc+=step(.99999,texture2D(dt,q).r)*w; w*=.92; }
-        c+=solCol*acc/10.*sol.z*(1.-smoothstep(.2,1.05,distance(u,sol.xy))); }
+      if(sol.z>0.){ vec2 q=u, st=(sol.xy-u)/12.; float acc=0., w=1.; q+=st*fract(sin(dot(u,vec2(12.9898,78.233)))*43758.5453); for(int i=0;i<12;i++){ q+=st; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.) acc+=step(.99999,texture2D(dt,q).r)*w; w*=.87; }
+        c+=solCol*acc/6.*sol.z*(1.-smoothstep(.2,1.05,distance(u,sol.xy))); }
       float lum=exp(clamp(texture2D(ojo,vec2(.5)).r,-4.5,3.5));
       float ex=clamp(pow(.18/max(lum,.02),.48),.84,alto);
       c=pbrNeutral(c*expo*ex*tint);
@@ -285,13 +285,13 @@ export function createPost(renderer) {
       const nSamp = Math.min(this.muestras ?? 0, renderer.capabilities.maxSamples);
       const rtOpt = { type: THREE.HalfFloatType }; if (nSamp > 0) rtOpt.samples = nSamp;
       rt = new THREE.WebGLRenderTarget(w, h, rtOpt); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-      const k = this.aoFina && this.oclusion && w * h < 4.2e6 ? 0 : 1; o1 = new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), { depthBuffer: false }); o2 = o1.clone();
+      const k = 1; o1 = new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), { depthBuffer: false }); o2 = o1.clone();
       b1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { type: THREE.HalfFloatType, depthBuffer: false });
       b2 = new THREE.WebGLRenderTarget(Math.max(1, w >> 3), Math.max(1, h >> 3), { type: THREE.HalfFloatType, depthBuffer: false });
       b3 = new THREE.WebGLRenderTarget(Math.max(1, w >> 4), Math.max(1, h >> 4), { type: THREE.HalfFloatType, depthBuffer: false });
       const chico = n => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, depthBuffer: false });
       wt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
-      const mr = this.finoLluvia ? 1 : 2; rf = new THREE.WebGLRenderTarget(Math.ceil(w / mr), Math.ceil(h / mr), { type: THREE.HalfFloatType, depthBuffer: false });
+      const mr = 2; rf = new THREE.WebGLRenderTarget(Math.ceil(w / mr), Math.ceil(h / mr), { type: THREE.HalfFloatType, depthBuffer: false });
       lm = chico(16); a1 = chico(1); a2 = chico(1); this.nuevo = true;
     },
     render(main, camera, night, golden, T = 0) {
@@ -304,7 +304,7 @@ export function createPost(renderer) {
         L.uMar.value = reflejo.uniforms.uMar.value = this.mar ? 1 : 0; L.uLente.value = this.lente || 0; L.uLimpia.value = this.limpia ? 1 : 0;
         if (CLIMA.uMojado.value > .02 || this.mar) {
           const Q = reflejo.uniforms; for (const k of ['t', 'dt', 'proj', 'iproj', 'mundo', 'vista', 'px', 'lluvia', 'luz', 'niebla']) Q[k].value = L[k].value;
-          Q.uN.value = this.finoLluvia ? 24 : 12; Q.crece.value = this.finoLluvia ? 1.18 : 1.32; pass(reflejo, rf); L.refl.value = rf.texture; L.rpx.value.set(1 / rf.width, 1 / rf.height);
+          Q.uN.value = this.finoLluvia ? 16 : 10; Q.crece.value = this.finoLluvia ? 1.24 : 1.36; pass(reflejo, rf); L.refl.value = rf.texture; L.rpx.value.set(1 / rf.width, 1 / rf.height);
         }
         pass(mojada, wt); escena = wt.texture;
       }
@@ -322,7 +322,7 @@ export function createPost(renderer) {
       // oclusion ambiental separable (solo si esta activada)
       const F = fin.uniforms;
       if (this.oclusion !== false) {
-        const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra ? 10 : 6; pass(ao, o1);
+        const e = camera.projectionMatrix.elements, A = ao.uniforms; A.dt.value = rt.depthTexture; A.P.value.set(1 / e[0], 1 / e[5], e[10], e[14]); A.px.value.set(1 / o1.width, 1 / o1.height); A.N.value = this.ultra ? 8 : 5; pass(ao, o1);
         aob.uniforms.t.value = o1.texture; aob.uniforms.d.value.set(A.px.value.x, 0); pass(aob, o2);
         aob.uniforms.t.value = o2.texture; aob.uniforms.d.value.set(0, A.px.value.y); pass(aob, o1);
         F.oc.value = o1.texture; F.aoK.value = 1 - night * .35;

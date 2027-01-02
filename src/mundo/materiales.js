@@ -106,7 +106,7 @@ export const MATERIALES = {
     return m;
   },
   sueloMat() {
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), nt = this.nt || (this.nt = TX.noiseTex()), T = this.gT || (this.gT = TX.ground()), TN = this.gN || (this.gN = TX.groundNormal()), U = this.uUltra;
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0 }), nt = this.nt || (this.nt = TX.noiseTex()), T = this.gT || (this.gT = TX.ground()), TN = this.gN || (this.gN = TX.groundNormal()), U = this.uUltra;
     m.onBeforeCompile = s => {
       s.uniforms.gTex = { value: T }; s.uniforms.gNorm = { value: TN }; s.uniforms.oN = { value: nt }; s.uniforms.uUltra = U;
       s.vertexShader = 'attribute float capa; flat varying float vC; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz; vC=capa;');
@@ -252,7 +252,7 @@ export const MATERIALES = {
     return m;
   },
   terrainMat() {
-    const M = this.M, m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 });
+    const M = this.M, m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
     const ct = new THREE.DataTexture(M.clsr, M.rw, M.rh, THREE.RedFormat, THREE.UnsignedByteType); ct.unpackAlignment = 1; ct.needsUpdate = true;
     this.uG = { clsTex: { value: ct }, ntex: { value: this.nt || (this.nt = TX.noiseTex()) }, gTex: { value: this.gT || (this.gT = TX.ground()) }, gNorm: { value: this.gN || (this.gN = TX.groundNormal()) }, uUltra: this.uUltra };
     m.onBeforeCompile = s => {

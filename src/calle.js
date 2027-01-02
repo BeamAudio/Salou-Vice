@@ -107,7 +107,7 @@ export function detalleCalle(W, G, k, near, put, parked, solids) {
       continue;
     }
     if (A.k === 4 || A.k === 5 || A.k === 6 || A.k === 11) {
-      const urb = M.urban(A.x, A.z); if (A.k === 11) { tapiz(M, G.pave, R, .2, p => [[p[0] / 1.6, p[1] / 1.6]]); } else if (A.s !== 2 && A.a < 20000) tapiz(M, G.sue, R, .05, () => [[2], A.k === 6 ? [.85, .8, .6] : CESP]);
+      const urb = M.urban(A.x, A.z); if (A.k === 11) { tapiz(M, G.pave, R, .2, p => [[p[0] / 1.6, p[1] / 1.6]]); } else if (A.s !== 2 && A.a < 20000) tapiz(M, G.sue, R, .032, () => [[2], A.k === 6 ? [.85, .8, .6] : CESP]);
       if (near && urb && A.a < 6000) for (const g of R) for (let i = 0; i < g.length; i++) tira(M, G.col, g[i], g[(i + 1) % g.length], .14, -.1, A.k === 11 ? .2 : .13, BORD);
       if (near && (A.k === 6 || (urb && (A.k === 4 || A.k === 5) && A.a > 80))) {
         const nf_ = A.k === 6 ? Math.min(140, A.a * 2.2) : Math.min(45, A.a / 16 | 0);

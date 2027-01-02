@@ -107,16 +107,16 @@ export class World {
     const treeShTex = new THREE.CanvasTexture(tShCv); treeShTex.colorSpace = THREE.SRGBColorSpace;
     this.treeShGeo = new THREE.PlaneGeometry(5.6, 5.6).rotateX(-Math.PI / 2);
     this.treeShGeo.translate(0, .055, 0);
-    this.treeShMat = new THREE.MeshBasicMaterial({ map: treeShTex, transparent: true, depthWrite: false, ...off(-3) });
+    this.treeShMat = new THREE.MeshBasicMaterial({ map: treeShTex, transparent: true, depthWrite: false, ...off(-4) });
     const horm = TX.hormigon(), cesp = TX.cesped();
     this.m = {
-      asph: tono(Object.assign(this.photoMat('asph', .34), off(-1)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(2)), .82), dirt: this.photoMat('dirt', .2), losa: pavimento('losa', nt, off(-1), this.uUltra), rosa: pavimento('rosa', nt, off(-1), this.uUltra),
-      mark: materialPintura(nt, off(-3)), bord: materialBordillo(nt, off(-2)), roof: L({ map: TX.photo('roof', 4), normalMap: TX.photoNormal('roof', 3.0, 4), normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }), tile: this.tejaMat(),
+      asph: tono(Object.assign(this.photoMat('asph', .34), off(-2)), .5), pave: tono(Object.assign(this.photoMat('pave', .2), off(-1)), .8), prom: tono(Object.assign(this.photoMat('prom', .16), off(-1)), .82), dirt: Object.assign(this.photoMat('dirt', .2), off(1)), losa: pavimento('losa', nt, off(-1), this.uUltra), rosa: pavimento('rosa', nt, off(-1), this.uUltra),
+      mark: materialPintura(nt, off(-4)), bord: materialBordillo(nt, off(-3)), roof: L({ map: TX.photo('roof', 4), normalMap: TX.photoNormal('roof', 3.0, 4), normalScale: new THREE.Vector2(1.15, 1.15), vertexColors: true }), tile: this.tejaMat(),
       col: colMat, obra: L({ map: horm, normalMap: horm.userData.norm, normalScale: new THREE.Vector2(1.1, 1.1) }), talud: L({ map: cesp, normalMap: cesp.userData.norm, normalScale: new THREE.Vector2(1.0, 1.0), side: THREE.DoubleSide }), rail: this.railMat(),
-      pint: L({ vertexColors: true, ...off(-2) }), sue: this.sueloMat(), agua: this.aguaMat(),
+      pint: L({ vertexColors: true, ...off(-3) }), sue: this.sueloMat(), agua: this.aguaMat(),
       prop: propMat, roca: materialRoca(nt, this.uUltra), car: materiales(this.uNight || (this.uNight = { value: 0 }), this.uUltra), cabina: materialesDentro(this.uNight, this.uUltra), boat: boatMat(this.uNight),
       fac: this.facadeMat(), terr: this.terrainMat(),
-      carSh: new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, ...off(-4) }),
+      carSh: new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, ...off(-5) }),
       glow: new THREE.PointsMaterial({ map: TX.glow(), size: 2.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
       pool: new THREE.MeshBasicMaterial({ map: TX.glow('rgba(255,215,140,.75)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...off(-6) }),
       beam: new THREE.MeshBasicMaterial({ map: TX.glow('rgba(255,245,215,.8)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...off(-6) }),
