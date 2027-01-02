@@ -487,11 +487,64 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
           }
           if (n >= 3 + Math.round(q.t.valor * 4)) { q.miedo = Math.max(q.miedo, .45); escapa(c, sx / n, sz / n, 2.4 + rnd() * 2.0, true); }
         }
-        // si llueve, deja de pasear, aprieta el paso y se pega a la fachada/soportales
-        if (c.ped && c.v && lluvia() > .25) {
-          if (!q.prisa) { q.prisa = c.v; c.v = Math.min(3, c.v * (1.5 + .5 * (1 - q.t.sociable))); c.charla = 0; if (rnd() < .18) habla(c, 'saludo_lluvia'); }
-          if (c.e && M.inBuilding(c.x + Math.cos(c.h) * (c.side || 1) * 1.4, c.z - Math.sin(c.h) * (c.side || 1) * 1.4) >= 0) c.quieto = Math.max(c.quieto || 0, rnd() < .18 ? 1.8 : 0);
-        } else if (q.prisa && lluvia() < .1) { c.v = q.prisa; q.prisa = 0; }
+        // lluvia: sacar paraguas del inventario si llevan; los que no llevan (o en chaparron fuerte) buscan cobijo bajo fachadas/soportales
+        const ll = lluvia();
+        if (ll > .20 && !c.down && !c.susto && !c.beach) {
+          const tieneP = c.tieneParaguas ??= (((Math.sin((c.look || 1) * 91.7 + 17.3) * 43758.5453) % 1 + 1) % 1) < .68;
+          const colP = c.paraguasColor ??= ['#1b3252', '#6e1e2b', '#2c3539', '#1f4f3c', '#b8861e', '#3e506b', '#5a2a5e', '#d6cfc2'][(c.look || 1) % 8];
+          const quiereCobijo = !c.bajoCubierto && !c.va && !c.paso && !c.sit && !c.agente && (!tieneP || ll > .62);
+          if (quiereCobijo && !(c.buscaRefCd > 0)) {
+            c.buscaRefCd = 8;
+            // busca un punto pegado a una fachada cercana (fuera de calzada y carril bici)
+            let mejor = null, bd = 26;
+            for (let a = 0; a < 12; a++) {
+              const ang = a * (Math.PI * 2 / 12) + ((c.look || 0) % 7) * .12;
+              const sx = Math.sin(ang), sz = Math.cos(ang);
+              for (let r = 2; r <= 24; r += 2) {
+                const bx = c.x + sx * r, bz = c.z + sz * r;
+                if (M.inBuilding(bx, bz) < 0) continue;
+                const wx = c.x + sx * Math.max(.5, r - 1.25), wz = c.z + sz * Math.max(.5, r - 1.25);
+                if (M.inBuilding(wx, wz) >= 0) break;
+                if (M.insideRoad?.(wx, wz, null, .2) || M.enCarrilBici?.(wx, wz, .35)) break;
+                if (r < bd) { bd = r; mejor = { x: wx, z: wz, mira: Math.atan2(-sx, -sz) }; }
+                break;
+              }
+            }
+            if (mejor) {
+              c.charla = 0;
+              c.va = {
+                x: mejor.x, z: mejor.z, v: tieneP ? 1.85 : 2.55, cerca: .65, t: 14,
+                llega(o) {
+                  o.bajoCubierto = true;
+                  o.paraguas = false;
+                  o.miraA = mejor.mira;
+                  o.quieto = 12;
+                },
+              };
+            }
+          }
+          if (c.buscaRefCd > 0) c.buscaRefCd -= paso;
+          if (c.bajoCubierto) {
+            c.paraguas = false;
+            c.quieto = Math.max(c.quieto || 0, 2.5);
+          } else if (tieneP && !c.sit && !c.llama && !c.fuma && !(q.manos > 0) && !c.agente) {
+            c.paraguas = colP;
+          } else {
+            c.paraguas = false;
+          }
+          if (c.ped && c.v && !c.bajoCubierto && !q.prisa) {
+            q.prisa = c.v;
+            c.v = tieneP ? Math.min(1.75, c.v * 1.15) : Math.min(2.75, c.v * 1.48);
+            c.charla = 0;
+            if (rnd() < .14) habla(c, 'saludo_lluvia');
+          }
+        } else if (ll < .12) {
+          c.paraguas = false;
+          if (c.bajoCubierto) { c.bajoCubierto = false; c.quieto = 0; }
+          if (q.prisa) { c.v = q.prisa; q.prisa = 0; }
+        }
+        // bañistas/gente en toalla recogen cuando empieza a llover de verdad
+        if (c.beach && c.sit && ll > .32) { c.sit = false; c.beach = false; }
       });
     },
   };

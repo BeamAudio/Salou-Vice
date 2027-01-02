@@ -117,6 +117,14 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const pistola = mergeGeometries([part(new THREE.BoxGeometry(.034, .2, .045), hierro, 0, -.06, .012), part(new THREE.BoxGeometry(.03, .045, .105), '#2a2c31', 0, .012, -.05), part(new THREE.BoxGeometry(.012, .02, .012), '#8a8f96', 0, -.15, .04)]);
     const escopeta = mergeGeometries([part(new THREE.BoxGeometry(.03, .62, .03), hierro, .012, -.27, .03), part(new THREE.BoxGeometry(.03, .62, .03), hierro, -.018, -.27, .03), part(new THREE.BoxGeometry(.05, .22, .05), madera, 0, -.16, -.005), part(new THREE.BoxGeometry(.045, .3, .075), madera, 0, .2, -.015), part(new THREE.BoxGeometry(.03, .04, .09), madera, 0, .01, -.05)]);
     const cigarro = mergeGeometries([part(new THREE.BoxGeometry(.009, .075, .009), '#f4f1ea', 0, -.035, 0), part(new THREE.BoxGeometry(.011, .012, .011), '#ff6a1f', 0, -.078, 0)]);
+    // paraguas abierto orientado en +Z (vertical en mundo cuando el antebrazo apunta al frente en R_Hand)
+    const canopyG = new THREE.SphereGeometry(.56, 8, 4, 0, TAU, 0, Math.PI * .34); canopyG.rotateX(Math.PI / 2); canopyG.scale(1, 1, .62); canopyG.translate(0, 0, .58);
+    const paraguas = mergeGeometries([
+      part(canopyG, W, 0, 0, 0),
+      part(new THREE.CylinderGeometry(.011, .011, .86, 5).rotateX(Math.PI / 2), '#1e2026', 0, 0, .41),
+      part(new THREE.CylinderGeometry(.018, .018, .12, 5).rotateX(Math.PI / 2), '#5b3a22', 0, 0, -.02),
+      part(new THREE.CylinderGeometry(.006, .014, .07, 5).rotateX(Math.PI / 2), '#1e2026', 0, 0, .86),
+    ]);
     // peinados y barbas para barberia (bajo numero de triangulos, sin shaders extra)
     const domeH = (sy = .86, r = .106, y = .04) => { const d = new THREE.SphereGeometry(r, 8, 5, 0, TAU, 0, Math.PI * .48); d.scale(.96, sy, 1.08); d.translate(0, y, -.004); return d; };
     const pelo_rapado = part(domeH(.78, .103, .042), W, 0, 0, 0);
@@ -129,7 +137,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const barba_corta = part(new THREE.BoxGeometry(.135, .055, .06), W, 0, -.045, .082);
     const barba_completa = mergeGeometries([part(new THREE.BoxGeometry(.14, .09, .075), W, 0, -.062, .08), part(new THREE.BoxGeometry(.032, .085, .08), W, -.075, -.025, .035), part(new THREE.BoxGeometry(.032, .085, .08), W, .075, -.025, .035)]);
     const barba_bigote = part(new THREE.BoxGeometry(.11, .026, .032), W, 0, -.018, .108);
-    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, cigarro, pelo_rapado, pelo_degradado, pelo_pompadour, pelo_largo, pelo_rizado, pelo_trenzados, pelo_mohicano, barba_corta, barba_completa, barba_bigote, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = false; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); }
+    this.acc = {}; for (const [k, g] of Object.entries({ cap, logo, bag, helmet, movil, pistola, escopeta, cigarro, paraguas, pelo_rapado, pelo_degradado, pelo_pompadour, pelo_largo, pelo_rizado, pelo_trenzados, pelo_mohicano, barba_corta, barba_completa, barba_bigote, poli1: poli, poli2: poli, poli3: poli, poli4: poli, poli5: poli })) { const m = this.acc[k] = new THREE.InstancedMesh(g, lam, max); m.setColorAt(0, _c.set('#fff')); m.frustumCulled = false; m.castShadow = false; m.visible = false; m.count = 0; scene.add(m); this.todos.push(m); }
     ['POLICIA|SALOU', 'MOSSOS|D’ESQUADRA', 'POLICIA|CAMBRILS', 'POLICIA|VILA-SECA', 'POLICIA|REUS'].forEach((txt, i) => { // letras de la espalda, sin escudos
       const c = document.createElement('canvas'); c.width = 256; c.height = 112; const g = c.getContext('2d'); g.fillStyle = ['#0c1834', '#0a1024', '#5d86b4', '#8ea61c', '#0c0d12'][i]; g.fillRect(0, 0, 256, 112); g.fillStyle = i === 3 ? '#0c1834' : '#f2f4f6'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const [l1, l2] = txt.split('|'); g.font = '900 54px system-ui,sans-serif'; g.fillText(l1, 128, 36, 244); g.font = '800 38px system-ui,sans-serif'; g.fillText(l2, 128, 84, 236); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; this.texs.push(t); this.acc['poli' + (i + 1)].material = new THREE.MeshLambertMaterial({ map: t });
@@ -137,7 +145,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     this.m1 = new THREE.Matrix4(); this.m2 = new THREE.Matrix4(); this.m3 = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.looks = new Map();
   }
   setQuality(q, touch) {
-    this.loDist = q === 0 ? 8 : q === 1 ? 16 : q === 2 ? 30 : 44;
+    this.loDist = q === 0 ? 8 : q === 1 ? 16 : q === 2 ? 22 : 38;
     const atc = !touch && q > 0;
     for (const m of this.mats) if (m.alphaToCoverage !== atc) { m.alphaToCoverage = atc; m.needsUpdate = true; }
     for (const K of this.kinds) K.mesh.castShadow = q > 0;
@@ -215,19 +223,24 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const shiftY = footOff * (1 - sy);
     const _pos = this._pos ||= new THREE.Vector3(), _qid = this._qid ||= new THREE.Quaternion(), _sc = this._sc ||= new THREE.Vector3();
     _m.compose(_pos.set(c.x, c.y + shiftY, c.z), _qid, _sc.set(sx, sy, sx));
-    const far = Math.abs(c.x - this.ex) + Math.abs(c.z - this.ez) > this.loDist, mesh = far ? K.lo : K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m); mesh.setColorAt(i, _c.set(T.tint)); (far ? K.row2 : K.row).array[i] = row;
+    const distM = Math.abs(c.x - this.ex) + Math.abs(c.z - this.ez);
+    const far = distM > this.loDist, mesh = far ? K.lo : K.mesh, i = mesh.count++; mesh.setMatrixAt(i, _m); mesh.setColorAt(i, _c.set(T.tint)); (far ? K.row2 : K.row).array[i] = row;
     const bi = this.bi;
     if (props?.sinCabeza) { const a = o + bi.Head * 12, q = (m.cuerpos.pecho.p || m.cuerpos.pecho.translation()); D.fill(0, a, a + 12); D[a + 3] = q.x - c.x; D[a + 7] = q.y - c.y + .12; D[a + 11] = q.z - c.z; return; } // visto desde dentro: sin cabeza, que taparia la camara
-    if (props?.casco) this.place('helmet', bi.Head, T, _m, 0, .075, .012, CAPS[look % CAPS.length]);
-    else if (T.cap) { this.place('cap', bi.Head, T, _m, 0, .115, .018, T.cap); if (T.logo) this.place('logo', bi.Head, T, _m, 0, .115, .018, '#ffffff'); }
-    else if (T.pelo && this.acc[T.pelo]) this.place(T.pelo, bi.Head, T, _m, 0, .06, 0, T.colorPelo);
-    if (T.barba && this.acc[T.barba]) this.place(T.barba, bi.Head, T, _m, 0, .04, 0, T.colorPelo);
-    if (T.poli) this.place(T.poli, bi.Spine2 ?? bi.Spine1 ?? bi.Spine, T, _m, 0, 0, 0, '#ffffff');
-    if (T.bag) this.place('bag', bi.Pelvis, T, _m, 0, .06, 0, T.bag);
+    const verCabeza = distM < 65, verDetalle = distM < 36;
+    if (verCabeza) {
+      if (props?.casco) this.place('helmet', bi.Head, T, _m, 0, .075, .012, CAPS[look % CAPS.length]);
+      else if (T.cap) { this.place('cap', bi.Head, T, _m, 0, .115, .018, T.cap); if (verDetalle && T.logo) this.place('logo', bi.Head, T, _m, 0, .115, .018, '#ffffff'); }
+      else if (T.pelo && this.acc[T.pelo]) this.place(T.pelo, bi.Head, T, _m, 0, .06, 0, T.colorPelo);
+      if (verDetalle && T.barba && this.acc[T.barba]) this.place(T.barba, bi.Head, T, _m, 0, .04, 0, T.colorPelo);
+      if (T.poli) this.place(T.poli, bi.Spine2 ?? bi.Spine1 ?? bi.Spine, T, _m, 0, 0, 0, '#ffffff');
+    }
+    if (verDetalle && T.bag) this.place('bag', bi.Pelvis, T, _m, 0, .06, 0, T.bag);
     if (props && !props.caido) {
       if (props.arma === 'pistola' || props.arma === 'escopeta') this.place(props.arma, bi.R_Hand, T, _m, 0, -.075, .015, '#ffffff');
-      if (props.cigarro) this.place('cigarro', bi.R_Hand, T, _m, 0, -.09, .02, '#ffffff');
-      else if (props.movil) this.place('movil', bi.Head, T, _m, -.095, .045, .02, '#ffffff');
+      if (props.paraguas && distM < 110) this.place('paraguas', bi.R_Hand, T, _m, 0, -.06, .02, typeof props.paraguas === 'string' ? props.paraguas : '#1b3252');
+      else if (verDetalle && props.cigarro) this.place('cigarro', bi.R_Hand, T, _m, 0, -.09, .02, '#ffffff');
+      else if (verDetalle && props.movil) this.place('movil', bi.Head, T, _m, -.095, .045, .02, '#ffffff');
     }
   }
   // a que parte pertenece cada hueso, donde esta su articulacion respecto al centro de la parte y como girar su postura base

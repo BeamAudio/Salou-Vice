@@ -109,12 +109,13 @@ export const CALLES = {
   },
   road(G, { e, s0, s1 }, near, put, parked, group, signed) {
     const M = this.M, c = e.cls, hw = e.hw;
-    const n = Math.max(1, Math.ceil((s1 - s0) / 4)), S = [];
+    const n = Math.max(1, Math.ceil((s1 - s0) / (near ? 5.5 : 12))), S = [];
     for (let i = 0; i <= n; i++) S.push(s0 + (s1 - s0) * i / n);
     for (let k = 1; k < e.np - 1; k++) if (e.cum[k] > s0 + .3 && e.cum[k] < s1 - .3) S.push(e.cum[k]);
     S.sort((a, b) => a - b);
-    // donde el terreno hace cresta entre dos puntos, se parte el tramo (3 pasadas): evita que la tierra asome por el asfalto
-    for (let v = 0; v < 3; v++) for (let i = S.length - 2; i >= 0; i--) { const a = S[i], b = S[i + 1]; if (b - a < 1.0) continue; const p = M.at(e, a), m = M.at(e, (a + b) / 2), q = M.at(e, b); if ([0, hw, -hw, hw + 2, -hw - 2].some(o => { const h = u => M.H(u.x + u.mx * o, u.z + u.mz * o); return Math.abs(h(m) - (h(p) + h(q)) / 2) > .022; })) S.splice(i + 1, 0, (a + b) / 2); }
+    // donde el terreno hace cresta entre dos puntos, se parte el tramo (2 pasadas cerca, 1 lejos): evita que la tierra asome sin disparar triangulos
+    const pasadas = near ? 2 : 1, minSeg = near ? 2.0 : 5.0, umbCresta = near ? .036 : .10;
+    for (let v = 0; v < pasadas; v++) for (let i = S.length - 2; i >= 0; i--) { const a = S[i], b = S[i + 1]; if (b - a < minSeg) continue; const p = M.at(e, a), m = M.at(e, (a + b) / 2), q = M.at(e, b); if ([0, hw, -hw, hw + 2, -hw - 2].some(o => { const h = u => M.H(u.x + u.mx * o, u.z + u.mz * o); return Math.abs(h(m) - (h(p) + h(q)) / 2) > umbCresta; })) S.splice(i + 1, 0, (a + b) / 2); }
     const Q = S.map(s => ({ ...M.at(e, s), s }));
     // sobre un puente la calzada usa la altura de su propia calle (src/world/puentes.js), no la del fondo del barranco
     // algunas marcas piden puntos sin distancia a lo largo: entonces se busca el tablero por posicion
@@ -127,19 +128,19 @@ export const CALLES = {
     if (c !== 10) this.obraPuente(G, e, Q, tablero, pw, sw, urb0);
     // las calzadas anchas se parten tambien a lo ancho: asi el terreno no asoma por el centro
     const ribbon = (gb, o0, o1, dy, sc) => {
-      const n = Math.max(1, Math.ceil((o1 - o0) / 3));
+      const n = Math.max(1, Math.ceil((o1 - o0) / (near ? 4.5 : 9)));
       for (let i = 0; i < Q.length - 1; i++) for (let k = 0; k < n; k++) {
         const a = o0 + (o1 - o0) * k / n, b = o0 + (o1 - o0) * (k + 1) / n;
         flat(gb, [pt(Q[i], a, dy), pt(Q[i], b, dy), pt(Q[i + 1], b, dy), pt(Q[i + 1], a, dy)], gb === G.asph ? p => [[p[0] / sc, p[2] / sc]] : p => [[p[3] / sc, p[4] / sc]]); // el asfalto, en metros del mundo: donde se pisan dos calles coinciden punto por punto
       }
     };
-    const disc = (gb, s, r, dy, sc) => { const q = M.at(e, s), br = M.puente?.eje(e, s) ?? -1e9, l = []; for (let a = 0; a < 10; a++) { const x = q.x + Math.cos(a * .6283) * r, z = q.z + Math.sin(a * .6283) * r; l.push([x, Math.max(br, M.H(x, z)) + dy, z]); } flat(gb, l, p => [[p[0] / sc, p[2] / sc]]); };
+    const disc = (gb, s, r, dy, sc) => { const q = M.at(e, s), br = M.puente?.eje(e, s) ?? -1e9, l = []; for (let a = 0; a < 8; a++) { const x = q.x + Math.cos(a * .7854) * r, z = q.z + Math.sin(a * .7854) * r; l.push([x, Math.max(br, M.H(x, z)) + dy, z]); } flat(gb, l, p => [[p[0] / sc, p[2] / sc]]); };
     // distancia real del borde de la calle a la fachada
     const fachada = (q, side, o0, max) => { for (let d = .2; d <= max; d += .4) if (M.inBuilding(q.x + q.mx * side * (o0 + d), q.z + q.mz * side * (o0 + d)) >= 0) return d; return -1; };
     if (e.eje && e.eje.peatonal) {
       const W2 = Q.map(q => [-1, 1].map(sd => { const f = near ? fachada(q, sd, hw - 1.6, 5) : 1.6; return hw - 1.6 + (f < 0 ? 1.6 : f + .3); }));
       for (let i = 0; i < Q.length - 1; i++) {
-        const wMax = Math.max(W2[i][0] + W2[i][1], W2[i + 1][0] + W2[i + 1][1]), ns = Math.max(1, Math.ceil(wMax / 2.4));
+        const wMax = Math.max(W2[i][0] + W2[i][1], W2[i + 1][0] + W2[i + 1][1]), ns = Math.max(1, Math.ceil(wMax / (near ? 3.2 : 6)));
         for (let k = 0; k < ns; k++) {
           const t0 = k / ns, t1 = (k + 1) / ns;
           const o00 = -W2[i][0] + (W2[i][0] + W2[i][1]) * t0, o01 = -W2[i][0] + (W2[i][0] + W2[i][1]) * t1;
@@ -157,12 +158,12 @@ export const CALLES = {
       if (c === 10 || c === 14) { gb = G.dirt; sc = 4; dy = .036 + K * .5; } else if (c === 11 && M.H(mid.x, mid.z) < 7) { gb = G.prom; sc = 6; dy = .054 + K; }
       if (c === 13) {
         const v = col('#a4503f');
-        for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], -hw, .066), pt(Q[i], hw, .066), pt(Q[i + 1], hw, .066), pt(Q[i + 1], -hw, .066)], () => [v]);
+        for (let i = 0; i < Q.length - 1; i++) flat(G.pint, [pt(Q[i], -hw, .072), pt(Q[i], hw, .072), pt(Q[i + 1], hw, .072), pt(Q[i + 1], -hw, .072)], () => [v]);
         // linea blanca discontinua central en carriles bici urbanos (sobre G.mark para cero z-fighting)
         for (let t = Math.floor(s0 / 4.5) * 4.5; t < s1; t += 4.5) {
           const a = Math.max(s0, t), b = Math.min(s1, t + 1.8); if (b - a < .25) continue;
           const p0 = M.at(e, a), p1 = M.at(e, b);
-          flat(G.mark, [pt({ ...p0, s: a }, -.04, .075), pt({ ...p0, s: a }, .04, .075), pt({ ...p1, s: b }, .04, .075), pt({ ...p1, s: b }, -.04, .075)], p => [[p[0] / 2, p[2] / 2]]);
+          flat(G.mark, [pt({ ...p0, s: a }, -.04, .081), pt({ ...p0, s: a }, .04, .081), pt({ ...p1, s: b }, .04, .081), pt({ ...p1, s: b }, -.04, .081)], p => [[p[0] / 2, p[2] / 2]]);
         }
         return;
       }
@@ -171,8 +172,8 @@ export const CALLES = {
       const enPlaza = q => plz.some(P => q.x > P.a && q.x < P.c && q.z > P.b && q.z < P.d && dentroP(q.x, q.z, P.R) && !P.H.some(h => dentroP(q.x, q.z, h)));
       if (gb === G.dirt) ribbon(gb, -hw, hw, dy, sc); else { const en = Q.map(enPlaza); for (let i = 0; i < Q.length - 1; i++) if (!en[i] || !en[i + 1]) flat(gb, [pt(Q[i], -hw, dy), pt(Q[i], hw, dy), pt(Q[i + 1], hw, dy), pt(Q[i + 1], -hw, dy)], p => [[p[3] / sc, p[4] / sc]]); }
       if (c === 11 && /Carles Bu[iï]gas/.test(M.names[e.name])) {
-        const losa = col('#b9aaa4'), canal = col('#45464c'), banda = (a, b, y, tono) => { for (let i = 0; i < Q.length - 1; i++) flat(G.col, [pt(Q[i], a, y), pt(Q[i], b, y), pt(Q[i + 1], b, y), pt(Q[i + 1], a, y)], () => [tono]); };
-        banda(-6, 6, .058, losa); banda(-1.75, -1.45, .064, canal); banda(3.05, 3.3, .064, canal);
+        const losa = col('#b9aaa4'), canal = col('#45464c'), banda = (a, b, y, tono) => { for (let i = 0; i < Q.length - 1; i++) flat(G.pint, [pt(Q[i], a, y), pt(Q[i], b, y), pt(Q[i + 1], b, y), pt(Q[i + 1], a, y)], () => [tono]); };
+        banda(-6, 6, .066, losa); banda(-1.75, -1.45, .071, canal); banda(3.05, 3.3, .071, canal);
         if (near) for (let s = Math.ceil(s0 / 11) * 11; s < s1; s += 11) {
           const q = M.at(e, s), qs = { ...q, s }, n = s / 11 | 0, sd = n % 2 ? 1 : -1, pon = o => [q.x + q.mx * sd * o, q.z + q.mz * sd * o], libre = ([x, z]) => M.inBuilding(x, z) < 0;
           if (n % 2 === 0) { const [x, z] = pon(4.4); if (libre([x, z])) { put('lampalta', x, alto(qs, x, z) + .06, z, Math.atan2(q.mz, -q.mx) + (sd < 0 ? Math.PI : 0), .72); G.sol.push([x, z, .15]); } }
@@ -186,7 +187,7 @@ export const CALLES = {
         for (let s = Math.ceil(s0 / 16) * 16; s < s1 - .8; s += 16) {
           const p0 = M.at(e, s), p1 = M.at(e, s + .55);
           if (enPlaza(p0)) continue;
-          flat(G.col, [pt({ ...p0, s }, -hw + .25, dy + .009), pt({ ...p0, s }, hw - .25, dy + .009), pt({ ...p1, s: s + .55 }, hw - .25, dy + .009), pt({ ...p1, s: s + .55 }, -hw + .25, dy + .009)], () => [((s / 16) | 0) % 2 ? piedra : bronce]);
+          flat(G.pint, [pt({ ...p0, s }, -hw + .25, dy + .012), pt({ ...p0, s }, hw - .25, dy + .012), pt({ ...p1, s: s + .55 }, hw - .25, dy + .012), pt({ ...p1, s: s + .55 }, -hw + .25, dy + .012)], () => [((s / 16) | 0) % 2 ? piedra : bronce]);
         }
       }
       if (near && c === 11 && e.len > 30) for (let s = Math.ceil(s0 / 21) * 21; s < s1; s += 21) { const q = M.at(e, s), qs = { ...q, s }, x = q.x + q.mx * (hw - .5), z = q.z + q.mz * (hw - .5); if (M.inBuilding(x, z) < 0 && !M.insideRoad(x, z, e, 1)) { const hy = alto(qs, x, z) + .05; put(farola(M, x, z, 11), x, hy, z, s); if (hash(e.i + s) < .4) put('bench', x + q.dx * 3, hy, z + q.dz * 3, Math.atan2(-q.mx, -q.mz)); } }
@@ -208,7 +209,7 @@ export const CALLES = {
         if (M.insideRoad(mx, mz, e, Math.min(sw, mw) / 2 - .1) || M.insideRoad(a.x + a.mx * side * (in_ + .4), a.z + a.mz * side * (in_ + .4), e, .1)) continue;
         const A = pt(a, side * in_, .2 + K), B = pt(b, side * in_, .2 + K);
         const ros = e.eje && e.eje.acera && M.rosas.some(r => Math.hypot(r[0] - mx, r[1] - mz) < 11.5);
-        const ns = Math.max(1, Math.ceil(Math.max(wa, wb) / 2.2));
+        const ns = near ? Math.max(1, Math.ceil(Math.max(wa, wb) / 3.2)) : 1;
         for (let k = 0; k < ns; k++) {
           const t0 = k / ns, t1 = (k + 1) / ns;
           const Lq = [pt(a, side * (in_ + wa * t0), .2 + K), pt(a, side * (in_ + wa * t1), .2 + K), pt(b, side * (in_ + wb * t1), .2 + K), pt(b, side * (in_ + wb * t0), .2 + K)];
@@ -286,7 +287,7 @@ export const CALLES = {
       if (EJ) { if (v < .5) { put(EJ.bin, x + p.dx * 1.1, H, z + p.dz * 1.1, 0); G.sol.push([x + p.dx * 1.1, z + p.dz * 1.1, .28]); } continue; }
       if (v < .16) put('bin', x + p.dx * 1.5, H, z + p.dz * 1.5, ry - Math.PI / 2); else if (v < .24 && c < 7) put('cont', x + p.dx * 3, H, z + p.dz * 3, ry + Math.PI / 2); else if (v < .3) put('noapar', x + p.dx * 4, H, z + p.dz * 4, Math.atan2(-p.dx * side, -p.dz * side)); else if (v < .38 && c < 6) put('bench', x + p.dx * 5 + p.mx * side * .5, H, z + p.dz * 5 + p.mz * side * .5, ry - Math.PI / 2);
       if (v > .5) { const m = M.at(e, Math.min(s1, t + 7)), y = M.H(m.x, m.z) + .068, d = []; for (let q = 0; q < 10; q++) d.push([m.x + m.mx * .9 + Math.cos(q * .628) * .33, y, m.z + m.mz * .9 + Math.sin(q * .628) * .33]); flat(G.pint, d, () => [TAPA]); }
-      else if (v > .36 && c < 7 && this.R > 1) { const gx = x - p.mx * side * .32, gz = z - p.mz * side * .32, gy = M.H(gx, gz) + .066, P_ = (u, w) => [gx + p.dx * u + p.mx * side * w, gy, gz + p.dz * u + p.mz * side * w]; flat(G.col, [P_(-.34, -.2), P_(.34, -.2), P_(.34, .2), P_(-.34, .2)], () => [[.22, .24, .26]]); for (let r = -.24; r <= .25; r += .12) flat(G.col, [P_(r - .03, -.16), P_(r + .03, -.16), P_(r + .03, .16), P_(r - .03, .16)], () => [[.06, .07, .08]]); }
+      else if (v > .36 && c < 7 && this.R > 1) { const gx = x - p.mx * side * .32, gz = z - p.mz * side * .32, gy = M.H(gx, gz) + .069, P_ = (u, w, dy = 0) => [gx + p.dx * u + p.mx * side * w, gy + dy, gz + p.dz * u + p.mz * side * w]; flat(G.pint, [P_(-.34, -.2), P_(.34, -.2), P_(.34, .2), P_(-.34, .2)], () => [[.22, .24, .26]]); for (let r = -.24; r <= .25; r += .12) flat(G.pint, [P_(r - .03, -.16, .002), P_(r + .03, -.16, .002), P_(r + .03, .16, .002), P_(r - .03, .16, .002)], () => [[.06, .07, .08]]); }
     }
     // en las avenidas, a los dos lados de cada paso de peatones: su senal y una valla seguida que lleva a la gente hasta el
     if (near && sw && !EJ && c >= 2 && c <= 5) for (const q of this.pasosDe(e)) if (q.s >= s0 && q.s < s1) for (const side of [-1, 1]) {

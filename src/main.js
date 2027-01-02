@@ -179,7 +179,7 @@ function setQuality(q, manual) {
   const buena = !touch && !MODESTA, caja = ultra ? 68 : q === 2 ? (buena ? 48 : 40) : q === 1 ? (buena ? 42 : 36) : 32, sc = sun.shadow.camera, lado = (ultra && buena && gfx.sombras) ? 4096 : [1024, (touch || MODESTA) ? 1024 : 2048, (touch || MODESTA) ? 1024 : 2048][b];
   Object.assign(sc, { left: -caja, right: caja, top: caja, bottom: -caja }); sc.updateProjectionMatrix(); sun.shadow.bias = -.00025; sun.shadow.normalBias = ultra ? .048 : q > 0 ? .060 : .24; sun.shadow.radius = ultra ? 3.0 : q > 0 ? 2.6 : 2.2;
   if (sun.shadow.mapSize.x !== lado) { sun.shadow.mapSize.set(lado, lado); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : q === 2 ? .9 : .85) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = ultra ? 1.4 : q === 2 ? (buena ? 1.15 : 1.05) : q === 1 ? 1.0 : .9; sim.lodK = ultra ? 1.6 : q === 2 ? (buena ? 1.4 : 1.15) : 1;
+  W.sombraR = caja * 1.65; W.uUltra.value = gfx.relieve && q > 0 ? (ultra ? 1 : q === 2 ? .9 : .85) : 0; if (env.uUltra) env.uUltra.value = W.uUltra.value; W.lodK = ultra ? 1.3 : q === 2 ? (buena ? .95 : .88) : q === 1 ? .9 : .82; sim.lodK = ultra ? 1.4 : q === 2 ? (buena ? 1.15 : 1.05) : .95;
   // alcance de la fisica: en alto y ultra, mas gente y mas coches con cuerpo y desde mas lejos
   sim.alcanceF = MINIMO ? .8 : q >= 2 ? (buena ? (ultra ? 1.9 : 1.6) : 1.2) : 1; sim.maxCuerpos = MINIMO ? 3 : touch ? (q >= 2 ? 8 : 6) : MODESTA ? (q >= 2 ? 10 : 8) : ultra ? 20 : q === 2 ? 16 : 12; sim.maxCochesFis = MINIMO ? 3 : touch ? (q >= 2 ? 6 : 5) : MODESTA ? 7 : ultra ? 16 : q === 2 ? 13 : 10; sim.radioCoches = (MINIMO ? 16 : touch ? 24 : 34) * (q >= 2 ? (buena ? 1.6 : 1.2) : 1);
   post.ultra = ultra; post.aoFina = buena && ultra; post.oclusion = gfx.oclusion && (q >= 2 || (q === 1 && !touch)); post.rayos = gfx.rayos; post.sol = sunDir;
@@ -267,7 +267,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyX' && !e.repeat) armas.guarda();
   if (e.code === 'KeyL' && !e.repeat) ponCrucero();
   if (e.code === 'KeyN' && !e.repeat && p.mode === 'car') { audio(); ajustes.set('radio', juego.cambiaRadio()); }
-  if (/^Digit[1-4]$/.test(e.code) && $('panel').classList.contains('hide')) { armas.elige(ORDEN[+e.code[5] - 1]); armas.cierra(); }
+  if (/^Digit[1-5]$/.test(e.code) && $('panel').classList.contains('hide')) { armas.elige(ORDEN[+e.code[5] - 1]); armas.cierra(); }
   if (e.code === 'KeyR' && !e.repeat && sim.enderezar()) toast('Coche enderezado');
   if (e.code === 'Tab') { e.preventDefault(); toggleMap(); }
   if (e.code === 'Escape' && !e.repeat) escape();
@@ -290,7 +290,7 @@ const ponCrucero = () => { if (p.mode !== 'car' || !sim.limite) return; sim.cruc
 botonLimite.addEventListener('click', () => { ponCrucero(); botonLimite.blur(); });
 const botonRadio = document.createElement('button'); botonRadio.id = 'radio'; botonRadio.type = 'button'; botonRadio.className = 'hide'; document.body.append(botonRadio); let radioVista = null;
 botonRadio.addEventListener('click', () => { audio(); ajustes.set('radio', juego.cambiaRadio()); botonRadio.blur(); });
-const armas = creaArmas({ touch, alCambiar: k => { raton = false; btn.fire = false; if (k !== 'manos') sim.susto?.(p.x, p.z, 9); } });
+const armas = creaArmas({ touch, alCambiar: k => { raton = false; btn.fire = false; if (k !== 'manos' && k !== 'paraguas') sim.susto?.(p.x, p.z, 9); } });
 let raton = false, padFire = false; const padAntes = [];
 // con raton y teclado no hacen falta los botones tactiles: se quitan y se enseñan las teclas
 let timon = 0, zoom = ajustes.get('zoom'), modoAyuda = '';
@@ -842,7 +842,7 @@ function quadro(now) {
   cronometro.avanza(dt, (h, t) => nucleo.paso(h, t));
   med.marca('sim', tSim);
   T = cronometro.tiempo; // el tiempo de juego es el de la simulacion: visual y logica usan el mismo
-  W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60, p.mode === 'plane' && p.y > 25); // presupuesto de milisegundos por fotograma
+  W.update(p.x, p.z, cargaMs(), (p.mode === 'plane' || ride) && p.y > 60, p.mode === 'plane' && p.y > 25, camera); // presupuesto de milisegundos por fotograma
   const peers = updateRemote(dt);
   voz.update(dt, peers);
   { const a = sim.agarre.activo || (sim.forcejeo.activo?.fase === 'suelo' ? sim.forcejeo.activo : null) || sim.disco, e = $('forcejeo'); if (e.classList.contains('hide') !== !a) e.classList.toggle('hide', !a);
@@ -855,7 +855,7 @@ function quadro(now) {
   let real = null; if (playing && !ride && p.mode !== 'copiloto' && Math.hypot(p.x - antes.x, p.z - antes.z) < 3) { const a = cronometro.alfa; real = [p.x, p.y, p.z]; p.x = antes.x + (p.x - antes.x) * a; p.y = antes.y + (p.y - antes.y) * a; p.z = antes.z + (p.z - antes.z) * a; p.veh?.mesh.position.set(p.x, p.y, p.z); }
   if (playing) { const cd = sim._camDir || (sim._camDir = { x: 0, z: 1 }); cd.x = Math.sin(camYaw); cd.z = Math.cos(camYaw); }
   sim.drawPeople(peers, playing && (camMode === 2 || !!ride), camera.position, camera);
-  p.armado = p.mode === 'foot' && armas.actual !== 'manos'; p.arma = p.mode === 'foot' ? armas.actual : '';
+  p.armado = p.mode === 'foot' && armas.actual !== 'manos' && armas.actual !== 'paraguas'; p.arma = p.mode === 'foot' ? armas.actual : '';
   (chatter || (chatter = createChatter(camera, $('chatter'), habla))).update(dt, sim.peds, p, c => c.beach ? M.H(c.x, c.z) : W.groundY_(c), { hora: env.hour ?? 12, lluvia: (tiempo?.lluvia || 0) > .3, tormenta: (tiempo?.lluvia || 0) > .6, nubes: tiempo?.nubes || 0, playa: !!M.playa(p.x, p.z), memoria: look => sim.mente?.memoriaDe?.(look) });
   if (playing) { const k = p.mode === 'foot' ? (p.v > 5 && camMode !== 2 ? 3 : 0) : Math.min(5, Math.abs(p.v) * .16); /* abrir mucho el angulo hacia que el cielo pareciera moverse */ if (Math.abs(k - fovK) > .02) { fovK += (k - fovK) * Math.min(1, dt * 4); camera.fov = fovBase + fovK; camera.updateProjectionMatrix(); } }
   if (p.veh && p.mode === 'car' && !esMoto(p.veh.type) && p.veh.type !== 'kart') p.veh.mesh.material = camMode === 2 ? W.m.cabina : W.m.car;

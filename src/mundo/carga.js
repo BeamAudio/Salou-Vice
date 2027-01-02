@@ -90,7 +90,7 @@ export const CARGA = {
     }
   },
   // carga incremental alrededor del jugador; devuelve cuantos faltan
-  update(x, z, budget, high, vuelo) {
+  update(x, z, budget, high, vuelo, cam = null) {
     this.enfria();
     (this.rusas ||= new Rusas(this.scene, this.M, this.m.col, this.R > 2)).update(x, z, Date.now() / 1000);
     this.uT.value = performance.now() / 1000 % 1000;
@@ -113,7 +113,23 @@ export const CARGA = {
       if (!c || c.lod !== lod) need.push([i * i + j * j, a, b, lod]);
     }
     need.sort((p, q) => p[0] - q[0]);
-    for (const c of this.chunks.values()) c.group.visible = !this.aire;
+    let fr = null;
+    if (cam && !this.aire) {
+      fr = this._fr ||= new THREE.Frustum();
+      const pm = this._pm ||= new THREE.Matrix4();
+      pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      fr.setFromProjectionMatrix(pm);
+    }
+    const bx = this._bx ||= new THREE.Box3(), sr = (this.sombraR || 60) + 48;
+    for (const c of this.chunks.values()) {
+      if (this.aire) { c.group.visible = false; continue; }
+      if (!fr || c.cola) { c.group.visible = true; continue; }
+      const x0 = M.X0 + c.cx * 256, z0 = M.Z0 + c.cz * 256;
+      const dx = Math.max(0, Math.abs(x - (x0 + 128)) - 128), dz = Math.max(0, Math.abs(z - (z0 + 128)) - 128);
+      if (dx * dx + dz * dz < sr * sr) { c.group.visible = true; continue; }
+      bx.min.set(x0 - 44, -12, z0 - 44); bx.max.set(x0 + 300, 145, z0 + 300);
+      c.group.visible = fr.intersectsBox(bx);
+    }
     for (const t of this.terr.values()) if (t.m) t.m.visible = !this.aire;
     if (this.farTerr) this.farTerr.visible = !this.aire;
     if (this.aire) need.length = 0;
@@ -211,8 +227,8 @@ export const CARGA = {
   detalle(x, z) {
     if ((this.deT = (this.deT || 0) + 1) % 8 !== 1) return;
     // un solo recorrido por bloque: recorta coches aparcados, sombras, detalle fino y LOD de arboles/mobiliario
-    const lejosC = [54, 110, 165, 250][this.R - 1] || 110;
-    const lejosB = [88, 200, 285, 560][this.R - 1] || 200;
+    const lejosC = [54, 110, 145, 220][this.R - 1] || 110;
+    const lejosB = [88, 190, 240, 480][this.R - 1] || 190;
     const cerca = this.sombraR || 60;
     const f = [.35, .75, .95][this.R - 1] || .8, fK = f * this.lodK;
     const X0 = this.M.X0, Z0 = this.M.Z0;

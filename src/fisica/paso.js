@@ -64,8 +64,8 @@ export function creaAndante(semilla = 0) {
   const puntaPie = (.02 + hashS(semilla, 6) * .05) * var_ + AN.punta;
   const pieLado = (.1 + (hashS(semilla, 7) - .5) * .02 * var_) * AN.ancho;
   let reloj = var_ ? hashS(semilla, 8) * 40 : 0;
-  let miraYaw = 0, miraPitch = 0, gestoS = 0, manosS = 0, agarraS = 0, movilS = 0, fumaS = 0, sustoS = 0, cojeaS = 0;
-  function actualiza(dt, { x, z, h, v = 0, miraH = null, miraP = 0, gesto = 0, manos = false, agarra = false, agarraEn = null, movil = false, fuma = false, cojea = 0, susto = 0, enfado = 0 }, suelo) {
+  let miraYaw = 0, miraPitch = 0, gestoS = 0, manosS = 0, agarraS = 0, movilS = 0, fumaS = 0, paraguasS = 0, sustoS = 0, cojeaS = 0;
+  function actualiza(dt, { x, z, h, v = 0, miraH = null, miraP = 0, gesto = 0, manos = false, agarra = false, agarraEn = null, movil = false, fuma = false, paraguas = false, cojea = 0, susto = 0, enfado = 0 }, suelo) {
     const dtC = Math.max(1e-3, Math.min(.06, dt));
     const f = { x: Math.sin(h), y: 0, z: Math.cos(h) }, lado = { x: Math.cos(h), y: 0, z: -Math.sin(h) };
     const casa = l => ({ x: x + lado.x * l, z: z + lado.z * l });
@@ -79,6 +79,7 @@ export function creaAndante(semilla = 0) {
     agarraS += ((agarra ? 1 : 0) - agarraS) * sm;
     movilS += ((movil ? 1 : 0) - movilS) * sm;
     fumaS += ((fuma ? 1 : 0) - fumaS) * sm;
+    paraguasS += ((paraguas ? 1 : 0) - paraguasS) * sm;
     sustoS += ((susto > 0 ? 1 : 0) - sustoS) * sm;
     cojeaS += (clamp(cojea, 0, 1) - cojeaS) * Math.min(1, dtC * 5);
     gestoS += ((Math.max(gesto, enfado * .7)) - gestoS) * sm;
@@ -263,12 +264,18 @@ export function creaAndante(semilla = 0) {
         giroB += (-.32 - giroB) * cojeaS * .6;
         giroA += (-.85 - giroA) * cojeaS * .7;
       }
-      // movil o cigarro (mano derecha)
-      const mr = l < 0 ? Math.max(movilS, fumaS) : 0;
-      if (mr > .02) {
-        giroB += (-.62 - giroB) * mr;
-        giroA += (-2.05 - giroA) * mr;
-        ab += (-.28 - ab) * mr;
+      // movil, cigarro o paraguas (mano derecha)
+      if (l < 0 && paraguasS > .02) {
+        giroB += (-.42 - giroB) * paraguasS;
+        giroA += (-1.18 - giroA) * paraguasS;
+        ab += (-.12 - ab) * paraguasS;
+      } else {
+        const mr = l < 0 ? Math.max(movilS, fumaS) : 0;
+        if (mr > .02) {
+          giroB += (-.62 - giroB) * mr;
+          giroA += (-2.05 - giroA) * mr;
+          ab += (-.28 - ab) * mr;
+        }
       }
       if (agarraS > .02) { // sujeta a alguien: brazos al frente, con tirones
         giroB += (-1.3 + Math.sin(reloj * 11 + i * 2) * .12 - giroB) * agarraS;

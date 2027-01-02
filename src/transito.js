@@ -122,21 +122,53 @@ export function creaTransito({ scene, M, W, sim, onTimbre = null }) {
       if (c.s < s - .5 || c.s > s + vista) continue;
       const col = sim.red.color(c.e, c.n, ahoraS());
       if (col === 2 || col === 1 && c.s - s > a.m.v * a.m.v / 5) tope = Math.min(tope, c.s);
-      // en la rotonda manda quien ya gira: se espera a que no venga nadie por la izquierda, o a que pase un rato
-      else if (col === null && (a.cede || 0) < 12 && (sim.trafico?.hayCerca ? sim.trafico.hayCerca(c.x, c.z, 13, o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 13 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2, sim.traffic) : sim.traffic.some(o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 13 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2))) tope = Math.min(tope, c.s);
+      // en la rotonda manda quien ya gira: se espera a que no venga nadie por la izquierda (con paciencia alta antes de desatascar)
+      else if (col === null && (a.cede || 0) < 28 && (sim.trafico?.hayCerca ? sim.trafico.hayCerca(c.x, c.z, 14, o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 14 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2, sim.traffic) : sim.traffic.some(o => o.e.anillo !== undefined && o.e.anillo === c.hacia.anillo && Math.hypot(o.x - c.x, o.z - c.z) < 14 && (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > -2))) tope = Math.min(tope, c.s);
+    }
+    // detenerse tambien ante accidentes activos con conos o agentes regulando el trafico
+    if (sim.accidentes?.partes?.length) for (const P of sim.accidentes.partes) for (const c of P.coches || []) {
+      const ds = a.v.cam.busca(c.x, c.z, Math.max(0, s - 2)); if (ds <= s - .5 || ds > s + vista) continue;
+      const u = a.v.cam.en(ds); if (Math.hypot(u.x - c.x, u.z - c.z) < 3.4) tope = Math.min(tope, ds - 8.5);
     }
     a.cede = tope < Infinity && a.m.v < .3 ? (a.cede || 0) + dt : a.m.v > 1 ? 0 : a.cede || 0;
     for (const q of a.v.pasos) if (q.s > s - .5 && q.s < s + vista && sim.peatonEn(q.x, q.z, q.r)) tope = Math.min(tope, q.s);
     return tope;
   }
-  // ¿hay un coche o el jugador en los metros de via que tiene delante?
-  function cortado(a, p) {
-    const alcance = 9 + a.m.v * a.m.v / 8;
-    for (let d = 7; d <= alcance; d += 2.5) {
-      const u = a.v.cam.en(a.m.s + d), hay = o => Math.abs(o.x - u.x) < 1.9 && Math.abs(o.z - u.z) < 1.9, hd = Math.atan2(u.dx, u.dz);
-      if (hay(p) || (sim.trafico?.hayCerca ? sim.trafico.hayCerca(u.x, u.z, 2, o => hay(o) && Math.cos(o.h - hd) > -.3, sim.traffic) : sim.traffic.some(o => hay(o) && Math.cos(o.h - hd) > -.3))) return true;
+  // busca el obstaculo mas cercano delante del bus sobre su trayectoria real (trafico, aparcados, buses, emergencias, peatones, jugador, tranvia)
+  function obstaculoDelante(a, p) {
+    const v = a.m.v, s = a.m.s, alcance = Math.max(12, 10 + v * v / 4.2 + v * 1.4);
+    const hayC = (u, ux, uz, nx, nz, ox, oz, lW, lL) => {
+      const dx = ox - u.x, dz = oz - u.z;
+      return Math.abs(dx * nx + dz * nz) < lW && Math.abs(dx * ux + dz * uz) < lL;
+    };
+    const pats = sim.patrullas?.() || [], servs = sim.servicios?.activos || [], peds = sim.peds || [];
+    for (let d = 5.5; d <= alcance; d += 2.0) {
+      const u = a.v.cam.en(s + d), hd = Math.atan2(u.dx, u.dz), ux = u.dx, uz = u.dz, nx = -uz, nz = ux;
+      if (hayC(u, ux, uz, nx, nz, p.x, p.z, p.mode === 'car' ? 2.45 : 1.7, 2.5)) {
+        const pv = p.mode === 'car' ? Math.max(0, (p.v || 0) * Math.cos((p.h || 0) - hd)) : 0;
+        return { alto: s + Math.max(0, d - (p.mode === 'car' ? 8.8 : 7.2)), lV: pv, hay: true };
+      }
+      const chocaVeh = o => hayC(u, ux, uz, nx, nz, o.x, o.z, 2.35, 2.45) && (Math.cos((o.h || 0) - hd) > -.35 || Math.abs(o.v || 0) < 1.2);
+      let obs = null;
+      if (sim.trafico?.hayCerca) {
+        sim.trafico.hayCerca(u.x, u.z, 3.2, o => { if (chocaVeh(o)) { obs = o; return true; } return false; }, sim.traffic);
+      } else obs = sim.traffic.find(chocaVeh) || null;
+      if (obs) {
+        const ov = Math.max(0, (obs.v || 0) * Math.cos((obs.h || 0) - hd));
+        return { alto: s + Math.max(0, d - 9.0), lV: ov, hay: true };
+      }
+      for (const o of sim.loose || []) if (Math.abs(o.x - u.x) < 3.6 && Math.abs(o.z - u.z) < 3.6 && chocaVeh(o)) return { alto: s + Math.max(0, d - 9.0), lV: 0, hay: true };
+      for (const [kb, ob] of activos) if (ob !== a && Math.abs(ob.x - u.x) < 5 && Math.abs(ob.z - u.z) < 5 && hayC(u, ux, uz, nx, nz, ob.x, ob.z, 2.6, 5.2)) return { alto: s + Math.max(0, d - 12.2), lV: Math.max(0, ob.m.v || 0), hay: true };
+      for (const o of pats) if (Math.abs(o.x - u.x) < 3.6 && Math.abs(o.z - u.z) < 3.6 && chocaVeh(o)) return { alto: s + Math.max(0, d - 9.0), lV: Math.max(0, o.v || 0), hay: true };
+      for (const o of servs) if (Math.abs(o.px - u.x) < 4 && Math.abs(o.pz - u.z) < 4 && hayC(u, ux, uz, nx, nz, o.px, o.pz, 2.5, 3.0)) return { alto: s + Math.max(0, d - 9.5), lV: Math.max(0, o.v || 0), hay: true };
+      for (const tr of trenes.values()) if (tr.x !== undefined && Math.abs(tr.x - u.x) < 16 && Math.abs(tr.z - u.z) < 16 && hayC(u, ux, uz, nx, nz, tr.x, tr.z, 2.8, 12.5)) return { alto: s + Math.max(0, d - 11.5), lV: 0, hay: true };
+      // peatones en medio de la calzada fuera de pasos de cebra
+      for (let i = 0; i < peds.length; i++) {
+        const c = peds[i]; if (c.down || c.sit || c.beach) continue;
+        if (Math.abs(c.x - u.x) < 2.1 && Math.abs(c.z - u.z) < 2.1 && hayC(u, ux, uz, nx, nz, c.x, c.z, 1.65, 1.5)) return { alto: s + Math.max(0, d - 7.4), lV: 0, hay: true };
+      }
     }
-    return false;
+    return { alto: Infinity, lV: 0, hay: false };
   }
   // ------------------------------------------------------------ tranvia: via, andenes, catenaria
   const tp = TRAM.p.map(n => n / 10), eje = new Camino(tp);
@@ -436,9 +468,12 @@ export function creaTransito({ scene, M, W, sim, onTimbre = null }) {
         if (a.m.k >= a.v.S.length) a.fin += dt;
         const lejos = Math.hypot(a.x - p.x, a.z - p.z);
         if (lejos > PIERDE || (a.fin > 20 && lejos > 60) || a.fin > 90) { if (a.fin > 0) terminados.add(k); scene.remove(a.mesh); activos.delete(k); continue; }
-        // atascado demasiado rato: pasa despacio, o se quedaria para siempre
-        const corte = seg >= 0 && cortado(a, p); a.atasco = corte ? a.atasco + dt : Math.max(0, a.atasco - dt * 2);
-        const quieto = seg < 0 ? true : marchaBus(a.m, a.v.S, e.s, corte && a.atasco < 25, dt, alto(a, dt));
+        // nunca atraviesa coches: frena ante el obstaculo real (trafico, aparcados, emergencias, peatones, tranvia o accidentes)
+        const obs = seg >= 0 ? obstaculoDelante(a, p) : { alto: Infinity, lV: 0, hay: false };
+        const altoRule = alto(a, dt), altoFinal = Math.min(altoRule, obs.alto), lV = obs.alto <= altoRule ? obs.lV : 0;
+        const bloqueado = seg >= 0 && obs.hay && obs.alto - a.m.s < .6 && lV < .25;
+        a.atasco = obs.hay && a.m.v < .3 ? a.atasco + dt : Math.max(0, a.atasco - dt * 2);
+        const quieto = seg < 0 ? true : marchaBus(a.m, a.v.S, e.s, bloqueado, dt, altoFinal, lV);
         const q = coloca(a.mesh, a.v.cam, a.m.s);
         Object.assign(a, q, { e, s: a.m.s });
         const d = Math.abs(q.x - p.x) + Math.abs(q.z - p.z), g = geoVeh('bus', '#eef1f2', d < 28 ? 0 : d < 110 ? 1 : 2, a.v.linea.color); if (a.mesh.geometry !== g) a.mesh.geometry = g;
@@ -449,15 +484,34 @@ export function creaTransito({ scene, M, W, sim, onTimbre = null }) {
         const tapado = !!(via && via.tipo === 'tram' && via.D.j === a.D.j && (via.sal === a.sal || Math.abs(e.s - via.s) < 120));
         for (const m of a.mallas) m.visible = !tapado;
         if (tapado) continue;
-        const velNueva = dt > .001 ? (e.s - (a.s ?? e.s)) / dt : 0;
-        a.accel = (a.accel || 0) * .85 + ((velNueva - (a.vel || 0)) / Math.max(dt, .016)) * .15;
-        a.vel = (a.vel || 0) * .7 + velNueva * .3;
-        const q = a.D.cam.en(e.s), dist = Math.abs(q.x - p.x) + Math.abs(q.z - p.z);
-        const c = colocaTren(a.mallas, a.D.cam, e.s, dist < 90 ? 0 : dist < 260 ? 1 : 2); Object.assign(a, c, { e, s: e.s });
-        // timbre realista del tranvia al frenar llegando a un anden cerca del jugador
+        if (a.sReal === undefined || Math.abs(e.s - a.sReal) > 85) { a.sReal = e.s; a.vReal = 0; }
+        // el tranvia tambien frena y toca la campana si un vehiculo, bus o peaton ocupa la via delante
+        const sCab = a.sReal, vT = a.vReal || 0, alcT = Math.max(12, 8 + vT * vT / 3.8 + vT * 1.1);
+        let obstT = Infinity, pitT = false;
+        const enVia = (ox, oz, wT, lT, u, ux, uz, nx, nz) => { const dx = ox - u.x, dz = oz - u.z; return Math.abs(dx * nx + dz * nz) < wT && Math.abs(dx * ux + dz * uz) < lT; };
+        for (let d = 5; d <= alcT; d += 2.5) {
+          const u = a.D.cam.en(sCab + d), ux = u.dx, uz = u.dz, nx = -uz, nz = ux;
+          if (enVia(p.x, p.z, p.mode === 'car' ? 2.2 : 1.7, 2.2, u, ux, uz, nx, nz)) { obstT = sCab + Math.max(0, d - 6.8); pitT = true; break; }
+          if (sim.trafico?.hayCerca ? sim.trafico.hayCerca(u.x, u.z, 2.6, o => enVia(o.x, o.z, 2.1, 2.2, u, ux, uz, nx, nz), sim.traffic) : sim.traffic.some(o => enVia(o.x, o.z, 2.1, 2.2, u, ux, uz, nx, nz))) { obstT = sCab + Math.max(0, d - 7.5); pitT = true; break; }
+          for (const ob of activos.values()) if (Math.abs(ob.x - u.x) < 4.5 && Math.abs(ob.z - u.z) < 4.5 && enVia(ob.x, ob.z, 2.2, 4.4, u, ux, uz, nx, nz)) { obstT = sCab + Math.max(0, d - 10.5); pitT = true; break; }
+          if (obstT < Infinity) break;
+          for (let i = 0; i < (sim.peds?.length || 0); i++) { const c = sim.peds[i]; if (!c.down && !c.sit && Math.abs(c.x - u.x) < 1.9 && Math.abs(c.z - u.z) < 1.9 && enVia(c.x, c.z, 1.55, 1.5, u, ux, uz, nx, nz)) { obstT = sCab + Math.max(0, d - 6.6); pitT = true; break; } }
+          if (obstT < Infinity) break;
+        }
+        const cruceroT = Math.max(0, Math.min(16, (e.s - a.sReal) * .5 + 8));
+        const brechaT = obstT - a.sReal;
+        const quiereT = obstT < Infinity ? (brechaT < .7 ? 0 : Math.sqrt(Math.max(0, 2.1 * (brechaT - .5)))) : cruceroT;
+        const vNueva = Math.max(0, vT + Math.max(-4.4 * dt, Math.min(1.6 * dt, quiereT - vT)));
+        a.sReal = Math.min(e.s + 2, a.sReal + vNueva * dt);
+        a.accel = (a.accel || 0) * .85 + ((vNueva - vT) / Math.max(dt, .016)) * .15;
+        a.vReal = a.vel = vNueva;
+        const q = a.D.cam.en(a.sReal), dist = Math.abs(q.x - p.x) + Math.abs(q.z - p.z);
+        const c = colocaTren(a.mallas, a.D.cam, a.sReal, dist < 90 ? 0 : dist < 260 ? 1 : 2); Object.assign(a, c, { e, s: a.sReal });
+        // timbre realista del tranvia al frenar llegando a un anden o ante un obstaculo cerca del jugador
         const sigS = a.D.S[Math.min(e.k + 1, a.D.S.length - 1)];
-        if (dist < 52 && sigS - e.s > 4 && sigS - e.s < 24 && a.timbreK !== e.k + 1) { a.timbreK = e.k + 1; onTimbre?.(); }
-        for (const d of [4, 12, 21]) { const u = a.D.cam.en(e.s - d); obstaculos.push({ x: u.x, z: u.z, h: Math.atan2(u.dx, u.dz), L: 3, w: 1.3 }); }
+        if (pitT && dist < 58 && (a.timbreObsCd = (a.timbreObsCd || 0) - dt) <= 0) { a.timbreObsCd = 3.2; onTimbre?.(); }
+        else if (dist < 52 && sigS - a.sReal > 4 && sigS - a.sReal < 24 && a.timbreK !== e.k + 1) { a.timbreK = e.k + 1; onTimbre?.(); }
+        for (const d of [4, 12, 21]) { const u = a.D.cam.en(a.sReal - d); obstaculos.push({ x: u.x, z: u.z, h: Math.atan2(u.dx, u.dz), L: 3, w: 1.3 }); }
       }
     },
     // los proximos pasos de cada linea por una parada: [{v, k, minutos, hora}]

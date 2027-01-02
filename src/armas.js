@@ -5,6 +5,7 @@ export const ARMAS = {
   punos: { n: 'Puños', i: 'M18 36c0-10 4-14 9-14 1-5 9-6 11-1 3-4 10-3 11 2 5-2 11 1 11 8v12c0 11-8 18-20 18S18 53 18 44zM27 24v12M38 22v13M49 24v12M18 40h24c5 0 5 8 0 8h-9', alcance: 1.9, pausa: .45, dano: 1 },
   pistola: { n: 'Pistola', i: 'M12 26h50v10H42l-3 8H30l-5 18H13l6-22h-7z', alcance: 60, pausa: .28, dano: 1, tiros: 1, abre: .09 },
   escopeta: { n: 'Escopeta', i: 'M6 32h62v5H44l-2 6H28l-4 3-12 10H6V42l8-3zM44 40h18v4H44z', alcance: 24, pausa: .95, dano: 3, tiros: 5, abre: .26 },
+  paraguas: { n: 'Paraguas', i: 'M37 12c-16 0-27 11-27 24h54c0-13-11-24-27-24zM37 36v20a5 5 0 0 1-10 0' },
 };
 export const ORDEN = Object.keys(ARMAS);
 

@@ -289,18 +289,28 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
       if (hace !== 'vuelve') a.vuelveT = 0;
       if (hace === 'control') { /* lo lleva enControl */ }
       else if (hace === 'persigue' || hace === 'corta') {
-        // a por ti: a pie te echan mano; con el coche parado, van a tu puerta y te sacan si la cosa es seria o has huido
+        // respuesta proporcional: con 1 estrella, sin armas ni huida, solo identificacion y multa pacifica sin placaje ni esposas
+        const pacifico = estrellas === 1 && !serio && !p.armado && !hayTiros;
         const o = hace === 'corta' ? cortaAPie(a, { x: p.x, z: p.z, vx: p.ivx || 0, vz: p.ivz || 0 }, punta) : null;
         [tx, tz] = o && d > 2.5 ? [o.x, o.z] : alCoche ? sim.agarre.meta() : [p.x, p.z]; const q = Math.hypot(tx - a.x, tz - a.z);
-        v = q > (alCoche ? .3 : .8) ? Math.min(punta, Math.sqrt(2 * 4.5 * Math.max(.05, q - .2))) : 0; a.miraA = Math.atan2(p.x - a.x, p.z - a.z); a.gesto = 0;
+        v = q > (alCoche ? .3 : pacifico ? 1.8 : .8) ? Math.min(pacifico ? Math.min(punta, 3.8) : punta, Math.sqrt(2 * 4.5 * Math.max(.05, q - .2))) : 0; a.miraA = Math.atan2(p.x - a.x, p.z - a.z); a.gesto = 0;
         if (alCoche) { // uno a tu puerta; el otro cubre por el otro lado, sin empujar el coche
           const primero = !agentes.some(o => o !== a && !o.down && o.E?.hace === hace && Math.hypot(o.x - tx, o.z - tz) < q - .2);
           if (!primero) { const s = Math.sin(p.h), k = Math.cos(p.h); tx = p.x - k * 2 + s * 1.2; tz = p.z + s * 2 + k * 1.2; const q2 = Math.hypot(tx - a.x, tz - a.z); v = q2 > .4 ? Math.min(punta, Math.sqrt(9 * q2)) : 0; }
-          if (q < .75 && primero) { v = 0; a.h += angDiff(a.miraA, a.h) * Math.min(1, dt * 9); a.orden = (a.orden || 0) + dt; a.gesto = .5; if (!a.manda) { a.manda = true; sim.dice?.(a, '¡Policía! ¡Apague el motor y baje del vehículo!'); } if (a.orden > (serio ? .5 : 2.2)) sim.agarre.intenta(a, 'policia'); if (a.sujeta) { a.orden = 0; a.manda = false; continue; } }
-          else a.orden = 0;
+          if (q < .9 && primero) {
+            v = 0; a.h += angDiff(a.miraA, a.h) * Math.min(1, dt * 9); a.orden = (a.orden || 0) + dt; a.gesto = .5;
+            if (!a.manda) { a.manda = true; sim.dice?.(a, pacifico ? '¡Policía! Apague el motor, es solo una sanción.' : '¡Policía! ¡Apague el motor y baje del vehículo!'); }
+            if (pacifico && a.orden > 2.6) { a.orden = 0; a.manda = false; multa('pacifica'); continue; }
+            if (!pacifico && a.orden > (serio ? .5 : 1.8)) sim.agarre.intenta(a, 'policia');
+            if (a.sujeta) { a.orden = 0; a.manda = false; continue; }
+          } else a.orden = 0;
+        } else if (pacifico && p.mode === 'foot' && p.v < 2.2 && q < 2.4) {
+          v = 0; a.h += angDiff(a.miraA, a.h) * Math.min(1, dt * 8); a.orden = (a.orden || 0) + dt; a.gesto = .45;
+          if (!a.manda) { a.manda = true; sim.dice?.(a, '¡Policía! Un momento, identificación por favor.'); }
+          if (a.orden > 2.5) { a.orden = 0; a.manda = false; multa('pacifica'); continue; }
         } else a.manda = false;
-        if (p.mode === 'foot' && p.v > 1.8 && !(a.ansia > 0) && (serio || huida > 3) && sim.forcejeo?.lanza(a, 'policia')) { a.ansia = 5; continue; } // si corres, placaje
-        if (d < 3 && p.mode === 'foot' && (serio || p.v > 1)) sim.agarre.intenta(a, 'policia');
+        if (!pacifico && p.mode === 'foot' && p.v > 2.0 && !(a.ansia > 0) && (serio || huida > 3) && sim.forcejeo?.lanza(a, 'policia')) { a.ansia = 5; continue; } // si huyes, placaje
+        if (!pacifico && d < 3 && p.mode === 'foot' && (serio || p.v > 2.6)) sim.agarre.intenta(a, 'policia');
         if (a.sujeta) continue;
       }
       else if (hace === 'cubre') { const o = E.sitio ||= cubierto(a, p, [...coches.filter(c => c.mesh), ...sim.traffic, ...sim.loose]) || { x: a.x - Math.sin(a.miraA || 0) * 6, z: a.z - Math.cos(a.miraA || 0) * 6 }; tx = o.x; tz = o.z; v = Math.min(punta, Math.hypot(tx - a.x, tz - a.z) * 3); a.miraA = Math.atan2(p.x - a.x, p.z - a.z); if (v < .4) a.h += angDiff(a.miraA, a.h) * Math.min(1, dt * 6); if (E.desde > 5) E.sitio = null; }
@@ -312,28 +322,29 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         const k = a.caso, ev = k.delito;
         const sigueActivo = sim.accidentes?.partes?.some(pt => Math.hypot((pt.x ?? pt.coches?.[0]?.x ?? 1e9) - k.x, (pt.z ?? pt.coches?.[0]?.z ?? 1e9) - k.z) < 42);
         if (ev && !ev.resuelto) {
-          // persecucion activa de un infractor NPC (a pie o en coche detenido)
+          // respuesta proporcional ante infractores NPC: multa pacifica en faltas leves, detencion en delitos graves
           const ent = ev.ent, viva = ev.kind === 'ped' ? sim.peds?.includes(ent) && !ent.down : sim.traffic?.includes(ent) && !ent.dead;
           if (!viva) { ev.resuelto = true; k.delito = null; a.casoVisto = true; }
           else {
+            const graveNpc = ev.tipo === 'pelea' || ev.tipo === 'hurto' || ev.tipo === 'atropello' || ev.tipo === 'robo' || ev.tipo === 'arma';
             a.dirige = null; a.cuerpo?.alza?.('D', null);
             const dx = ent.x - a.x, dz = ent.z - a.z, de = Math.hypot(dx, dz);
             k.x = ent.x; k.z = ent.z;
             tx = ent.x + (ev.kind === 'car' ? Math.cos(ent.h || 0) * 1.45 : 0);
             tz = ent.z + (ev.kind === 'car' ? -Math.sin(ent.h || 0) * 1.45 : 0);
             const q = Math.hypot(tx - a.x, tz - a.z);
-            v = q > (ev.kind === 'car' ? 1.0 : 1.1) ? Math.min(ev.kind === 'ped' ? Math.max(5.5, punta) : 4.2, Math.max(2.0, q * 3.0)) : 0;
+            v = q > (ev.kind === 'car' ? 1.0 : graveNpc ? 1.1 : 1.7) ? Math.min(ev.kind === 'ped' ? (graveNpc ? Math.max(5.5, punta) : 3.2) : 4.2, Math.max(1.8, q * 3.0)) : 0;
             a.miraA = Math.atan2(dx, dz); a.gesto = q < 4 ? .8 : 0;
             if ((a.avisoDir = (a.avisoDir || 0) - dt) < 0 && Math.hypot(p.x - a.x, p.z - a.z) < 35) {
               a.avisoDir = 7;
-              sim.dice?.(a, ev.kind === 'car' ? '¡Policía! ¡Papeles del vehículo!' : '¡Alto! ¡Policía!');
+              sim.dice?.(a, ev.kind === 'car' ? '¡Policía! ¡Papeles del vehículo!' : graveNpc ? '¡Alto! ¡Policía! ¡Quieto ahí!' : 'Disculpe, un momento, esto es sancionable.');
             }
-            if (de < (ev.kind === 'car' ? 2.8 : 1.75)) {
+            if (de < (ev.kind === 'car' ? 2.8 : graveNpc ? 1.75 : 2.2)) {
               sim.delitos?.detiene(ev.id, a);
               ev.resuelto = true;
               k.delito = null;
               a.casoVisto = true;
-              sim.dice?.(a, ev.kind === 'car' ? 'Queda denunciado. Siga con cuidado.' : '¡Quieto! Queda detenido.');
+              sim.dice?.(a, !graveNpc || ev.kind === 'car' ? 'Le pongo una sanción. Siga su camino con cuidado.' : '¡Quieto! Queda detenido.');
             }
           }
         } else {
@@ -659,23 +670,23 @@ export function creaPersecucion({ scene, M, W, sim, p, gps, patrulla, geoVeh, to
         const faltan = Math.max(0, RESPONDEN[estrellas] - van), nuevos = faltan ? masCerca(coches.filter(c => (LIBRE(c) || c.modo === 'atiende') && !c.bajados && (c.zona.pueblo === pueblo || (c.zona.mossos && estrellas >= 2))), ultima.x, ultima.z, faltan) : []; for (const c of nuevos) c.caso = null;
         for (const c of nuevos) { c.modo = 'aviso'; c.ruta = null; c.t = 0; c.espera = 0; c.cruzado = false; }
         // con persecucion en marcha: flanqueo coordinado (corta + bloqueo en 3 estrellas en lados distintos)
-        if (vistos && p.mode === 'car' && Math.abs(p.v) > 6 && estrellas >= 2) {
+        if (vistos && (p.mode === 'car' && Math.abs(p.v) > 6 || estrellas >= 3) && estrellas >= 2) {
           const enCorta = coches.filter(c => !c.de && (c.modo === 'corta' || c.modo === 'bloqueo'));
           const cand = coches.filter(c => !c.de && c.modo === 'aviso').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
           if (!enCorta.length && cand[0]) { cand[0].modo = estrellas >= 3 ? 'bloqueo' : 'corta'; cand[0].flanco = 0; cand[0].t = 0; }
-          else if (estrellas >= 3 && enCorta.length < 2 && cand[0]) { cand[0].modo = 'corta'; cand[0].flanco = enCorta[0].flanco === 1 ? -1 : 1; cand[0].t = 0; }
+          else if (estrellas >= 3 && enCorta.length < 3 && cand[0]) { cand[0].modo = enCorta.length < 2 ? 'bloqueo' : 'corta'; cand[0].flanco = enCorta[0].flanco === 1 ? -1 : 1; cand[0].t = 0; }
         }
       }
       if (!noche) for (const k of controles) if (k.disco) k.vida = Math.min(k.vida, 0);
       if (!estrellas && controles.length < 2 && !sim.ocupado?.(p.x, p.z, 400) && (proximo -= dt) < 0) { nuevoControl(noche); proximo = 10; }
       pasaControles(dt);
       velo -= dt;
-      // detencion: un agente pegado a ti (a pie o con el vehiculo parado) durante tres segundos
+      // detencion o multa pacifica: un agente junto a ti (1 estrella sin huir ni armas -> solo multa en el sitio)
       if (estrellas) {
         huida = vistos && p.mode === 'car' && Math.abs(p.v) > 6 ? huida + dt : huida;
         const junto = !dentro && !sim.agarre.activo && p.mode !== 'plane' && Math.abs(p.v) < 2.5 && agentes.some(a => !a.de && !a.down && !a.muneco && Math.hypot(a.x - p.x, a.z - p.z) < (p.mode === 'car' ? 3 : 1.7));
         preso = junto ? preso + dt : Math.max(0, preso - dt * 2);
-        if (preso > (p.mode === 'car' ? 2 : 3)) { preso = 0; multa(); }
+        if (preso > (p.mode === 'car' ? 2.4 : 2.8)) { preso = 0; multa(estrellas === 1 && !p.armado && huida < 6 ? 'pacifica' : null); }
       }
       else huida = 0;
       let escapado = false;

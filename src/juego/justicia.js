@@ -42,7 +42,7 @@ export function creaJusticia(jg) {
     }
   }
   const ficha = creaFicha(jg.E, jg.p, () => jg.guarda());
-  const pers = creaPersecucion({ scene: jg.scene, M: jg.M, W: jg.W, sim: jg.sim, p: jg.p, gps: jg.gps, patrulla, geoVeh, toast: m => jg.toast(m), ficha, delito: (n, o) => delito(n, o), multa: () => multa(), control: () => controlTrafico(), onControlAviso: (tipo, k, d) => jg.x.alertaControl?.(tipo, k, d) }), polis = pers.coches;
+  const pers = creaPersecucion({ scene: jg.scene, M: jg.M, W: jg.W, sim: jg.sim, p: jg.p, gps: jg.gps, patrulla, geoVeh, toast: m => jg.toast(m), ficha, delito: (n, o) => delito(n, o), multa: m => multa(m), control: () => controlTrafico(), onControlAviso: (tipo, k, d) => jg.x.alertaControl?.(tipo, k, d) }), polis = pers.coches;
   // forcejeos (src/agarre.js): quien te coge, quien gana y que pasa despues
   const A = jg.sim.agarre.al;
   A.aviso = a => { if (a.tipo === 'policia') jg.x.dice?.(a.quien, a.enCoche ? '¡Policía! ¡Baje del vehículo!' : '¡Quieto! ¡Queda detenido!'); };
@@ -97,9 +97,9 @@ export function creaJusticia(jg) {
     if (!jg.curro.fase) { Object.assign(jg.curro, { fase: 1, x: jg.curro.origen.x, z: jg.curro.origen.z }); jg.gps.pon(jg.curro.x, jg.curro.z, jg.curro.origen.n, jg.p); jg.toast('Hecho. Vuelve a cobrar'); }
     else { const c = jg.curro; jg.curro = null; jg.gps.quita(); c.hecho(); jg.cobra(c.paga, c.titulo.split(':')[0]); }
   }
-  function multa() {
-    // lo leve es una multa en el sitio; lo grave acaba en la comisaria de los Mossos
-    const L = cargos || ['delito1'], grave = esGrave(L), textos = [...new Set(L)].map(c => jg.ley.sanciona(c));
+  function multa(modo = null) {
+    // lo leve o cooperativo (1 estrella sin huir ni armas) es una multa en el sitio; lo grave acaba en comisaria
+    const L = cargos || ['delito1'], grave = modo !== 'pacifica' && esGrave(L), textos = [...new Set(L)].map(c => jg.ley.sanciona(c));
     ficha.borra(); limpia(); jg.guarda();
     // lo leve se paga alli mismo y se sigue camino, sin bajar del vehiculo
     if (!grave) { habla('Le pongo una multa. Puede seguir, y vaya con cuidado.'); return jg.toast(textos.join(' · ') + ' · Puede seguir'); }

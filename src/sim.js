@@ -370,8 +370,8 @@ export class Sim {
         }
       }
       if (c.muerto) { c.muneco.mata(); if (c.enSuelo > 40) c.gone = 99; continue; } // no se levanta; al rato se lo llevan
-      if (c.enSuelo > 6.5 && c.enSuelo < 14 && (c.enSuelo % 3) < dt) c.muneco.ayudaLevantar?.();
-      if (c.muneco.recuperado || c.enSuelo > 14.5) {
+      if (c.enSuelo > 10.5 && c.enSuelo < 18 && (c.enSuelo % 3.5) < dt) c.muneco.ayudaLevantar?.();
+      if (c.muneco.recuperado || c.enSuelo > 18) {
         const imp = c.muneco.ultimoImpacto || 0;
         c.h = c.muneco.rumbo();
         { const q = c.muneco.posicion(); c.andante = creaAndante(c.look || 1); c.andante.actualiza(1 / 60, { x: q.x, z: q.z, h: c.h, v: 0 }, (x, z) => c.beach ? this.M.H(x, z) : this.W.groundY(x, z)); c.muneco.encarna(c.andante, true); c.cuerpo = c.muneco; if (!this.cuerpos_.includes(c)) this.cuerpos_.push(c); } // se pone a andar con el mismo cuerpo
@@ -399,7 +399,7 @@ export class Sim {
   // guia del jugador: el andar por reglas con lo que esta haciendo. El cuerpo fisico la persigue con sus musculos
   miGuia(dt) {
     const p = this.p; this.yo ||= creaAndante(p.look || 1);
-    this.yo.actualiza(dt, { x: p.x, z: p.z, h: p.h, v: p.v, gesto: 0, fuma: p.fuma > 0 && ((this.reloj || 0) % 7 < 1.8), enfado: p.sujeto ? 1 : 0, susto: p.sujeto ? 1 : 0, agarra: !!p.sujeto, agarraEn: p.sujeto && this.agarre.activo ? [this.agarre.activo.quien.x, p.y + 1.22, this.agarre.activo.quien.z] : null }, () => p.y);
+    this.yo.actualiza(dt, { x: p.x, z: p.z, h: p.h, v: p.v, gesto: 0, fuma: p.fuma > 0 && ((this.reloj || 0) % 7 < 1.8), paraguas: p.arma === 'paraguas' && !p.swim, enfado: p.sujeto ? 1 : 0, susto: p.sujeto ? 1 : 0, agarra: !!p.sujeto, agarraEn: p.sujeto && this.agarre.activo ? [this.agarre.activo.quien.x, p.y + 1.22, this.agarre.activo.quien.z] : null }, () => p.y);
     return this.yo;
   }
   hazHueco() { const F = this.fis; if (!F) return false; if (F.libres().munecos > 0) return true; const s = this.cuerpos_?.pop(); if (s) { F.quitaMuneco(s.cuerpo); s.cuerpo = null; } return F.libres().munecos > 0; }
@@ -453,7 +453,7 @@ export class Sim {
     for (const { q } of this.ajenos.values()) this.caePersona(q, q.m === 0 && !q.pa && !q.dentro && (q.cae || q.hp <= 0) && Math.hypot(q.x - p.x, q.z - p.z) < 45, false);
     if (!m) return; const q = m.posicion(); p.x = q.x; p.z = q.z; p.y = this.W.groundY(p.x, p.z, p.h, p.y); p.v = 0; p.vy = 0; p.tCae += dt;
     if (p.down) { m.mata(); return; } p.derribado = Math.max(p.derribado, .1);
-    if (m.recuperado || p.tCae > 7) { p.h = m.rumbo(); p.muneco = null; p.derribado = 0; p.ivx = p.ivz = 0; this.yo = creaAndante(p.look || 1); this.miGuia(1 / 60); m.encarna(this.yo, true); p.cuerpo = m; } // se pone en pie y sigue con el mismo cuerpo
+    if (m.recuperado || p.tCae > 10) { p.h = m.rumbo(); p.muneco = null; p.derribado = 0; p.ivx = p.ivz = 0; this.yo = creaAndante(p.look || 1); this.miGuia(1 / 60); m.encarna(this.yo, true); p.cuerpo = m; } // se pone en pie y sigue con el mismo cuerpo
   }
   // cuerpo fisico permanente para los mas cercanos: anda siguiendo sus reglas (muneco.js). Si la fisica lo tumba (un coche
   // que lo roza, por ejemplo), la persona pasa a estar caida sin que nadie tenga que decirselo
@@ -487,7 +487,7 @@ export class Sim {
       // si el peaton esta bloqueado contra una pared o multitud, su paso sigue el avance real en vez de patinar en el sitio
       const vReal = (c.gx !== undefined && dtPaso > .005) ? Math.hypot(c.x - c.gx, c.z - c.gz) / dtPaso : (c.av || 0);
       const vPaso = c.gx !== undefined && dtPaso > .005 ? Math.min(c.av || 0, vReal * 1.18 + .15) : (c.av || 0);
-      g.corre = null; c.gx = c.x; c.gz = c.z; c.gyA = yl; g.actualiza(dtPaso, { x: c.x, z: c.z, h: c.h, v: vPaso, miraH: c.miraA ?? null, gesto: c.gesto || 0, manos: (c.mente?.manos || 0) > 0, agarra: !!c.sujeta || c.tiraDe > 0, agarraEn: c.sujeta ? [p.x, (p.y || 0) + 1.27, p.z] : null, movil: c.llama > 0 || c.hojea > 0, miraP: c.hojea > 0 ? .34 : 0, fuma: !!c.fuma, cojea: c.cojea || 0, susto: c.susto || 0, enfado: c.mente?.enfado || 0 }, sueloPie); c.dtA = 0;
+      g.corre = null; c.gx = c.x; c.gz = c.z; c.gyA = yl; g.actualiza(dtPaso, { x: c.x, z: c.z, h: c.h, v: vPaso, miraH: c.miraA ?? null, gesto: c.gesto || 0, manos: (c.mente?.manos || 0) > 0, agarra: !!c.sujeta || c.tiraDe > 0, agarraEn: c.sujeta ? [p.x, (p.y || 0) + 1.27, p.z] : null, movil: c.llama > 0 || c.hojea > 0, miraP: c.hojea > 0 ? .34 : 0, fuma: !!c.fuma, paraguas: !!c.paraguas, cojea: c.cojea || 0, susto: c.susto || 0, enfado: c.mente?.enfado || 0 }, sueloPie); c.dtA = 0;
     }
     return si;
   }
@@ -693,20 +693,26 @@ export class Sim {
         if (Math.abs(dx) > .85 || Math.abs(dz) > .85) continue;
         const d = Math.hypot(dx, dz);
         if (!c.down && d < .62 && d > .01) {
-          const nx = dx / d, nz = dz / d;
+          const nx = dx / d, nz = dz / d, pen = .62 - d;
           if (c.agente) {
-            const half = (.62 - d) * .5;
+            const half = pen * .5;
             c.x += nx * half; c.z += nz * half;
             if (this.M.inBuilding(p.x - nx * half, p.z - nz * half) < 0) { p.x -= nx * half; p.z -= nz * half; }
           } else {
-            c.x = p.x + nx * .62; c.z = p.z + nz * .62;
-            if (p.v > 1.6) this.mente.empuja(c, p.x, p.z, Math.min(1.5, p.v / 3));
+            const kNpc = Math.min(1, pen * .72), kP = pen - kNpc;
+            c.x += nx * kNpc; c.z += nz * kNpc;
+            if (this.M.inBuilding(p.x - nx * kP, p.z - nz * kP) < 0) { p.x -= nx * kP; p.z -= nz * kP; }
+            if (p.v > 2.4 && c.cuerpo?.guiado) {
+              const em = Math.min(.95, (p.v - 1.8) * .28);
+              c.cuerpo.golpea?.('pecho', { x: nx * em * 42, y: 0, z: nz * em * 42 }, { fuerte: p.v > 5.2 });
+            }
+            if (p.v > 2.8) this.mente.empuja(c, p.x, p.z, Math.min(1.0, (p.v - 1.8) / 3.2));
           }
-        } else if (c.muneco && p.v > .45 && d < .78 && d > .01) {
-          // interaccion fisica al andar o correr junto a un cuerpo caido
-          const f = Math.min(1.8, p.v * .32), nx = dx / d, nz = dz / d;
+        } else if (c.muneco && p.v > .75 && d < .72 && d > .01) {
+          // interaccion fisica suave al rozar un cuerpo caido (sin lanzarlo)
+          const f = Math.min(1.1, (p.v - .5) * .22), nx = dx / d, nz = dz / d;
           const b = c.muneco.cuerpos?.pelvis;
-          if (b) { b.applyImpulse({ x: nx * f, y: .12 * f, z: nz * f }, true); c.muneco.notaContacto?.(f * .4); }
+          if (b) { b.applyImpulse({ x: nx * f, y: .04 * f, z: nz * f }, true); c.muneco.notaContacto?.(f * .25); }
         }
       }
     }
@@ -991,16 +997,16 @@ export class Sim {
   drawPeople(peers, firstPerson, cam, camara) { // quien queda pegado a la camara no se dibuja: se le veria por dentro
     // lo que queda a la espalda de la camara ni se calcula ni se manda a la grafica (salvo lo que esta al lado)
     this.fueraVista = null;
-    if (camara) { const e = camara.matrixWorld.elements, n = Math.hypot(e[8], e[10]); if (n > .5) { const ux = -e[8] / n, uz = -e[10] / n, ox = e[12], oz = e[14]; this.fueraVista = (x, z) => { const dx = x - ox, dz = z - oz, d2 = dx * dx + dz * dz; return d2 > 196 && dx * ux + dz * uz < .2 * Math.sqrt(d2); }; } }
+    if (camara) { const e = camara.matrixWorld.elements, n = Math.hypot(e[8], e[10]); if (n > .5) { const ux = -e[8] / n, uz = -e[10] / n, ox = e[12], oz = e[14]; this.fueraVista = (x, z) => { const dx = x - ox, dz = z - oz, d2 = dx * dx + dz * dz; return d2 > 144 && dx * ux + dz * uz < .42 * Math.sqrt(d2); }; } }
     const C = this.crowd, p = this.p; C.mio = p.look; C.suelo = this._sueloC ||= (x, z) => this.W.groundY(x, z); C.begin(p.x, p.z); const andando = this.conPaso = this.andares(); this.radares?.gente(C); this.canis?.gente(C);
-    const heroD = (this.W.modesta && this.W.R <= 2 ? 10 : 15) * (this.lodK || 1);
+    const heroD = (this.W.modesta && this.W.R <= 2 ? 10 : 12) * Math.min(1.2, this.lodK || 1);
     for (const c of this.traffic) {
       const d = Math.abs(c.x - p.x) + Math.abs(c.z - p.z);
-      const lod = this.bajo ? (d < 40 ? 1 : 2) : d < heroD ? 0 : d < 75 * (this.lodK || 1) ? 1 : 2;
+      const lod = this.bajo ? (d < 40 ? 1 : 2) : d < heroD ? 0 : d < 68 * Math.min(1.25, this.lodK || 1) ? 1 : 2;
       if (c.geoRota && c.mesh.geometry === c.geoRota && d < 90) c.lod = -1;
       else if (c.mesh.userData.puertas) c.lod = -1; // con puertas abiertas o arrancadas se queda el modelo completo
       else if (c.lod !== lod) { c.lod = lod; c.mesh.geometry = carGeo(c.type, c.color, lod); }
-      c.mesh.castShadow = !this.bajo && d < 36;
+      c.mesh.castShadow = !this.bajo && d < 32 && (d < 16 || !this.fueraVista?.(c.x, c.z));
       if (c.mesh.userData.blob) c.mesh.userData.blob.visible = !!this.bajo;
     }
     for (const c of this.loose) if (c.kind === 'car' && !c.mesh.userData.puertas && !(c.geoRota && c.mesh.geometry === c.geoRota)) {
@@ -1021,18 +1027,18 @@ export class Sim {
     else if (p.subida && !p.subida.anda) { if (!firstPerson && p.subida.o) this.subida.dibuja(C, 'yo', p.subida.v, p.subida.tipo, p.subida.plaza, p.look, { desde: p.subida.desde, u: p.subida.u, estilo: p.estilo || null }); }
     else if (p.mode === 'foot' && !firstPerson && !(cam && Math.hypot(p.x - cam.x, p.z - cam.z) < .6 && Math.abs(cam.y - p.y - 1) < 1.3)) {
       // siempre su cuerpo fisico: anda, corre, nada, pega y apunta con el. Solo sin motor de fisica se dibuja la guia
-      const fuego = p.arma === 'pistola' || p.arma === 'escopeta', P = this._py ||= {}; P.arma = !p.swim && fuego ? p.arma : ''; P.cigarro = !fuego && p.fuma > 0;
+      const fuego = p.arma === 'pistola' || p.arma === 'escopeta', P = this._py ||= {}; P.arma = !p.swim && fuego ? p.arma : ''; P.paraguas = !p.swim && p.arma === 'paraguas' ? '#1b3252' : false; P.cigarro = !fuego && !P.paraguas && p.fuma > 0;
       if (p.cuerpo) C.muneco(p.cuerpo, p.look, 0, p.estilo || null, P);
       else C.muneco(this.miGuia(this.dtAndar || 0), p.look, 0, p.estilo || null, P);
     }
     for (const q of peers) if (q.muneco) C.muneco(q.muneco, q.look, 0, q.estilo || null); else if (q.m === 0 && !q.dentro && !q.pa && q.hp > 0) { q.andante ||= creaAndante(q.look || 1); q.andante.actualiza(this.dtAndar || 0, { x: q.x, z: q.z, h: q.h, v: q.s || 0 }, () => q.y); C.muneco(q.cuerpo || q.andante, q.look, 0, q.estilo || null, q.aim > 0 ? { arma: 'pistola' } : null); }
     else if (q.m === 0 && !q.dentro && !q.pa) this.caidoLejos(C, q, q.y, q.look, 0, q.estilo || null);
-    const pr = this._pr ||= { movil: false, cigarro: false, caido: false };
+    const pr = this._pr ||= { movil: false, cigarro: false, paraguas: false, caido: false };
     for (const c of this.peds) {
       if (!c.down && !c.muneco && this.fueraVista?.(c.x, c.z)) continue;
       if (c.subiendo && !c.down && !c.muneco) { this.subida.dibuja(C, c, c.subiendo.v, clase(c.subiendo.v), 0, c.look, { u: c.subiendo.u }); continue; }
       C.manos = c.mente?.manos > 0;
-      pr.movil = c.llama > 0 || c.hojea > 0; pr.cigarro = !!c.fuma; pr.caido = !!c.down || !!c.muneco;
+      pr.movil = c.llama > 0 || c.hojea > 0; pr.cigarro = !!c.fuma; pr.paraguas = !c.down && !c.muneco && !c.susto ? (c.paraguas || false) : false; pr.caido = !!c.down || !!c.muneco;
       if (c.muneco) C.muneco(c.muneco, c.look, c.beach, null, pr);
       else if (andando.has(c)) C.muneco(c.cuerpo || c.andante, c.look, c.beach, null, pr);
       else if (c.sit && !c.down) { c.posado ||= creaPosado(); c.fs ??= (c.look % 97) / 15; if (((this.nSit = (this.nSit || 0) + 1) + c.look) % (Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 50 ? 1 : 4) === 0 || !c.posado.cuerpos.pelvis) c.posado.posa(objetivo(c.beach ? 'toalla' : 'silla', this.reloj || 0, c.fs), { x: c.x, y: c.beach ? this.M.H(c.x, c.z) : this.W.groundY_(c), z: c.z, h: c.h }); C.muneco(c.posado, c.look, c.beach); }
