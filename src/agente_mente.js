@@ -50,3 +50,12 @@ export function cubierto(a, yo, coches) {
 export function triaje(s, heridos) {
   let m = null, mejor = 0; for (const c of heridos) { if (c.atiende && c.atiende !== s || c.salvado) continue; const d = Math.hypot(c.x - s.x, c.z - s.z); if (d > 60) continue; const k = (c.muerto ? .5 : .9 + Math.min(.6, (c.herida || .5))) + Math.min(.5, (c.espera || 0) * .01) - d * .014; if (k > mejor) { mejor = k; m = c; } } return m;
 }
+
+// por donde ir andando hasta (x, z): recto si se puede; si no, pegado a la pared o rodeando el coche, por el lado que ya eligio
+export function rodea(M, q, x, z, coches = [], dt = 1 / 60) {
+  const recto = Math.atan2(x - q.x, z - q.z), lejos = Math.hypot(x - q.x, z - q.z), toca = (X, Z) => { if (M.inBuilding(X, Z) >= 0) return true; for (const c of coches) { const dx = X - c.x, dz = Z - c.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue; const s = Math.sin(c.h), k = Math.cos(c.h), l = dx * k - dz * s, f = dx * s + dz * k; if (Math.abs(l) < 1.28 && Math.abs(f) < 2.75) return true; } return false; };
+  const libre = a => { for (const d of [.55, 1.2, 2.2, 3.4]) { if (d > lejos) break; if (toca(q.x + Math.sin(a) * d, q.z + Math.cos(a) * d)) return false; } return true; };
+  q.rodeo = Math.max(0, (q.rodeo || 0) - dt); if (libre(recto) && !(q.rodeo > 0 && !libre(recto))) return recto;
+  const lado = q.rodeo > 0 ? q.rodeoL : 0; for (const o of [.35, .7, 1.05, 1.4, 1.75, 2.1, 2.5]) { for (const s of lado ? [lado] : q.rodeoL ? [q.rodeoL, -q.rodeoL] : [1, -1]) if (libre(recto + o * s)) { q.rodeoL = s; q.rodeo = 1.6; return recto + o * s; } }
+  q.rodeoL = -(q.rodeoL || 1); return recto;
+}

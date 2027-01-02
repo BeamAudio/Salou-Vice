@@ -6,7 +6,7 @@ import { creaMuneco } from './muneco.js';
 import { key } from '../map.js';
 import { rota } from './mat.js';
 
-const CERCA = 45, MAX_COCHES = 16, MAX_MUNECOS = 20;
+const CERCA = 45, MAX_COCHES = 22, MAX_MUNECOS = 32;
 const FIJO = 0x0001ffff; // muros, postes y aparcados: no estorban a quien anda (ver GRUPO_ANDA en muneco.js)
 
 // cerca(x, z) devuelve los bloques cargados alrededor, con sus objetos fijos (arboles, farolas) y coches aparcados

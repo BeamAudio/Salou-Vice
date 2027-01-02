@@ -2,6 +2,7 @@
 // se acuerda de quien le ha asustado y contagia el miedo. No es mas que reglas, pero cada persona aplica las suyas.
 import { azar } from './core/semilla.js';
 import { caracter, rolDe, persona } from './caracter.js';
+import { reaccionFama } from './fama.js';
 
 const rnd = () => azar.flujo('mente')();
 const TURNOS = 8; // cada persona piensa una vez cada 8 pasos: 130 cabezas cuestan lo que 16
@@ -29,6 +30,12 @@ const DICE = {
   recuerda: ['Otra vez ese… vámonos.', 'Es él. Cruza, cruza.', 'Ese es el de antes.'],
   aturdido: ['¡Ay… qué golpe!', '¿Pero qué me ha pasado?', '¡Uf, casi no lo cuento!'],
   pega: ['¡Toma!', '¡Te vas a enterar!', '¡A mí no me toques!', '¿Quieres más?'],
+  fama_huye: ['Es el del diario… vámonos, vámonos.', 'Ay, que es el que salía en las noticias.', 'No mires, es ese.'],
+  fama_denuncia: ['¿Policía? El que sale en el diario está aquí mismo.', '112, he visto al que buscan.'],
+  fama_admira: ['¡Anda, tú eres el del diario!', '¡Qué crack, te he visto en las noticias!', 'Tío, eres famoso. ¿Una foto?'],
+  fama_encara: ['A ti te conozco yo. Saliste en el diario.', '¿No te da vergüenza lo que hiciste?', 'Como te vea liarla por aquí, te enteras.'],
+  fama_graba: ['Es él, es él, grábalo.', 'Mira quién es, el de las noticias.'], fama_esquiva: ['¿Ese no es el del diario?', 'Me suena esa cara…'],
+  fama_felicita: ['¡Tú eres quien ayudó a aquella persona! Bravo.', 'Lo leí en el diario. ¡Gracias por lo que hiciste!', '¡Bien hecho, chaval!'], fama_asiente: ['Te vi en el diario. Bien.'],
   canta: ['♪ la-la-laaa… ♪', '♪ Tarará, tarará… ♪', '♪ Mmm-mmm… ♪'],
   rumor: ['¿Has visto al que va pegando a la gente?', 'Dicen que anda por aquí uno muy peligroso.', 'Cuidado con ese, que ya la ha liado antes.', 'Me han contado lo de ahí abajo… qué fuerte.'],
   aparta: ['Dejad paso, dejad paso.', 'Que trabajen los sanitarios.', 'Atrás, que necesita aire.'],
@@ -124,6 +131,12 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
     c.x = x; c.z = z; c.av = v; c.curV = v; c.phase += v * dt * 3.4; return false;
   }
 
+  function reconoceFama(c, q, d) {
+    const h = sim.fama?.conoce(c.look, d); if (!h || q.famaDe === h.t) return false; q.famaDe = h.t; const r = reaccionFama(c.look, h), p = sim.p; mirando(c, p.x, p.z);
+    if (r === 'huye') { q.recuerda = Math.max(q.recuerda, .35); escapa(c, p.x, p.z, 3.5, true); } else if (r === 'denuncia') { q.llamara = 2.5 + rnd() * 3; c.h += Math.PI * .8; q.recuerda = Math.max(q.recuerda, .25); } else if (r === 'encara') { c.quieto = 3; c.gesto = .7; q.enfado = Math.min(1, q.enfado + .35); } else if (r === 'admira') { c.quieto = 4; c.gesto = .6; q.graba = 4; c.hojea = 4; } else if (r === 'graba') { c.quieto = 5; q.graba = 5; c.hojea = 5; } else if (r === 'felicita') { c.quieto = 3; c.gesto = .7; } else c.quieto = .8;
+    if (r !== 'denuncia') habla(c, 'fama_' + r); else setTimeout(() => habla(c, 'fama_denuncia'), 3200); return true;
+  }
+
   return { frase: tema => (DICE[tema] || DICE.mira)[rnd() * (DICE[tema] || DICE.mira).length | 0],
     sucesos,
     // algo ha pasado en (x, z). mio: lo ha hecho el jugador
@@ -155,7 +168,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
       q.miedo = Math.max(0, q.miedo - .45);
       q.recuerda = Math.max(0, q.recuerda - .35);
       q.confronta = null;
-      c.fueJugador = false;
+      c.fueJugador = false; if (sucesos.length < 40 && sim.peds.some(o => o !== c && !o.down && Math.hypot(o.x - c.x, o.z - c.z) < 20)) sim.fama?.hecho('ayuda', .4);
       habla(c, 'gracias', true);
       return true;
     },
@@ -241,7 +254,7 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
         q.miedo = Math.max(0, q.miedo - paso * .05);
         q.enfado = Math.max(0, q.enfado - paso * .06);
         q.recuerda = Math.max(0, q.recuerda - paso * .004); // unos cuatro minutos
-        if (q.saludoNpcCd > 0) q.saludoNpcCd -= paso;
+        if (q.saludoNpcCd > 0) q.saludoNpcCd -= paso; if (q.famaCd > 0) q.famaCd -= paso;
         if (q.llamara > 0 && (q.llamara -= paso) <= 0 && !c.down) { c.susto = 0; c.llama = 7; habla(c, 'llama'); sim.avisan?.(c); }
         for (const s of sucesos) {
           if (q.vistos.has(s.n)) continue; const S = SUCESOS[s.tipo], d = Math.hypot(s.x - c.x, s.z - c.z); if (d > Math.max(S.ve, S.oye)) continue;
@@ -253,6 +266,8 @@ export function creaMente(sim, { dice = () => {}, lluvia = () => 0 } = {}) {
         // reconoce a quien le asusto: se aparta antes de que pase nada
         const dj = Math.hypot(p.x - c.x, p.z - c.z);
         if (!(c.susto > 0) && !q.confronta && !c.sujeta && q.recuerda > .3 && dj < 13 && p.mode === 'foot' && !sim.disfraz && ve(c.x, c.z, p.x, p.z)) { escapa(c, p.x, p.z, 3 + q.recuerda * 4, true); habla(c, 'recuerda'); }
+        // te reconoce por lo que ha leido en el diario (o porque se lo han contado): cada cual a su manera, y una sola vez por noticia
+        else if (!(c.susto > 0) && !q.confronta && !q.ayuda && dj < 9 && p.mode === 'foot' && !p.down && !sim.disfraz && !(q.famaCd > 0) && (q.famaCd = 2.5) && Math.cos(Math.atan2(p.x - c.x, p.z - c.z) - c.h) > .1 && ve(c.x, c.z, p.x, p.z) && reconoceFama(c, q, dj)) { /* ya ha reaccionado */ }
         // curiosidad natural: si pasa el jugador muy cerca y camina despacio, gira la cabeza un momento
         else if (!(c.susto > 0) && !(c.charla > 0) && !q.confronta && !q.ayuda && dj < 4.5 && dj > .8 && p.mode === 'foot') {
           const ang = Math.atan2(p.x - c.x, p.z - c.z);

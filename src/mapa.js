@@ -2,8 +2,8 @@
 import { key } from './map.js';
 import { metros } from './gps.js';
 const X0 = -8200, X1 = 4800, Z0 = -9300, Z1 = 3300, $ = id => document.getElementById(id);
-export function creaMapa({ M, W, p, gps, net, PLACES, alIr, mundo, iconos }) {
-  const c = $('bm'), g = c.getContext('2d'), v = { x: 0, z: 0, k: 0 }; let fondo = null, vias = null, sel = null, pend = 0, px = 1;
+export function creaMapa({ M, W, p, gps, net, PLACES, alIr, mundo, iconos, niebla = null }) {
+  const c = $('bm'), g = c.getContext('2d'), v = { x: 0, z: 0, k: 0 }; const botones = []; let fondo = null, vias = null, sel = null, pend = 0, px = 1;
   const abierto = () => !$('bigmap').classList.contains('hide');
   function prepara() {
     const S = 1300, k = S / (X1 - X0); fondo = document.createElement('canvas'); fondo.width = S; fondo.height = (Z1 - Z0) * k | 0; const f = fondo.getContext('2d'); f.fillStyle = '#ece5d3'; f.fillRect(0, 0, S, fondo.height);
@@ -27,12 +27,15 @@ export function creaMapa({ M, W, p, gps, net, PLACES, alIr, mundo, iconos }) {
     if (m > .5) { const ya = []; for (const e of M.E) { if (!e.name || e.cls > 11 || e.len * v.k < 90 * px) continue; const q = M.at(e, e.len / 2); if (q.x < wx0 || q.x > wx1 || q.z < wz0 || q.z > wz1) continue; const [x, y] = at(q.x, q.z), n = M.names[e.name]; if (ya.some(o => Math.hypot(o[0] - x, o[1] - y) < (o[2] === n ? 260 : 46) * px)) continue; ya.push([x, y, n]); let r = Math.atan2(q.dz, q.dx); if (r > 1.571) r -= Math.PI; if (r < -1.571) r += Math.PI; g.save(); g.translate(x, y); g.rotate(r); texto(n, 0, 0, 11, '#4d4a45'); g.restore(); } }
     for (const [n, x, z] of PLACES) { const [i, j] = at(x, z); g.fillStyle = '#083a5c'; g.beginPath(); g.arc(i, j, 4 * px, 0, 7); g.fill(); texto(n, i, j - 13 * px, 14, '#083a5c'); }
     iconos?.(g, at, m, px, texto, c.width, c.height);
+    if (niebla) { const C = { x0: -8200, z0: -9300, x1: 4800, z1: 3300 }, [nx, nz] = at(C.x0, C.z0); niebla.dibuja(g, nx, nz, (C.x1 - C.x0) * v.k, (C.z1 - C.z0) * v.k);
+      if (gps.ruta) { g.setTransform(v.k, 0, 0, v.k, c.width / 2 - v.x * v.k, c.height / 2 - v.z * v.k); gps.traza(g, 5 / m, '#7a2fd0', '#fff'); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; }
+      for (const [n, x, z] of niebla.zonas) { if (niebla.abierta(n)) continue; const [i, j] = at(x, z), s = 9 * px; g.fillStyle = '#4a5866'; g.fillRect(i - s * .8, j - s * .2, s * 1.6, s * 1.25); g.strokeStyle = '#4a5866'; g.lineWidth = 2.4 * px; g.beginPath(); g.arc(i, j - s * .2, s * .5, Math.PI, 0); g.stroke(); texto('Sin descubrir', i, j + s * 2.1, 12, '#4a5866'); } }
     for (const q of net.peers.values()) { const [i, j] = at(q.x, q.z); g.fillStyle = '#d62d4f'; g.beginPath(); g.arc(i, j, 5 * px, 0, 7); g.fill(); texto(q.name || '', i, j + 14 * px, 12, '#a01737'); }
     const d = gps.dest; if (d) { const [i, j] = at(d.x, d.z); g.fillStyle = '#7a2fd0'; g.strokeStyle = '#fff'; g.lineWidth = 2 * px; g.beginPath(); g.moveTo(i, j); g.bezierCurveTo(i - 16 * px, j - 18 * px, i - 9 * px, j - 32 * px, i, j - 32 * px); g.bezierCurveTo(i + 9 * px, j - 32 * px, i + 16 * px, j - 18 * px, i, j); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(i, j - 21 * px, 4 * px, 0, 7); g.fill(); }
     { const [i, j] = at(p.x, p.z); g.save(); g.translate(i, j); g.rotate(Math.PI - p.h); g.scale(px, px); g.fillStyle = '#0b5c8c'; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -12); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.stroke(); g.fill(); g.restore(); }
   }
   function info() {
-    const R = gps.ruta, d = gps.dest; $('bmBar').classList.toggle('hide', !d); if (!d) { $('bmInfo').textContent = 'Toca cualquier punto del mapa y te marco la ruta por carretera'; return; }
+    const R = gps.ruta, d = gps.dest; $('bmBar').classList.toggle('hide', !d); if (!d) { $('bmInfo').textContent = (niebla && niebla.abiertas < niebla.total ? `Zonas descubiertas: ${niebla.abiertas} de ${niebla.total}. Ve hasta ellas para despejar la niebla` : 'Toca cualquier punto del mapa y te marco la ruta por carretera'); return; }
     $('bmInfo').textContent = R ? `${d.nombre}: ${metros(R.largo)} por carretera, unos ${Math.max(1, Math.round(R.seg / 60))} min en coche` : `${d.nombre}: no encuentro ruta desde aquí`;
   }
   function elige(x, z, n) { gps.pon(x, z, n, p.mode === 'foot' ? { x: p.x, z: p.z } : p); info(); pide(); }
@@ -48,7 +51,7 @@ export function creaMapa({ M, W, p, gps, net, PLACES, alIr, mundo, iconos }) {
   $('zMas').onclick = () => zoom(c.width / 2, c.height / 2, 1.8); $('zMenos').onclick = () => zoom(c.width / 2, c.height / 2, 1 / 1.8);
   addEventListener('resize', () => { if (abierto()) { mide(); pide(); } });
   $('bmClose').onclick = () => cierra(); $('bmGo').onclick = () => { cierra(); alIr(); }; $('bmDel').onclick = () => { gps.quita(); info(); pide(); };
-  for (const q of PLACES) { const b = document.createElement('button'); b.textContent = q[0]; b.onclick = () => { elige(q[1], q[2], q[0]); encuadra(); pide(); }; $('places').append(b); }
+  for (const q of PLACES) { const b = document.createElement('button'); botones.push([b, q[0]]); b.textContent = q[0]; b.onclick = () => { elige(q[1], q[2], q[0]); encuadra(); pide(); }; $('places').append(b); }
   function cierra() { $('bigmap').classList.add('hide'); }
-  return { abre() { if (abierto()) return cierra(); document.exitPointerLock?.(); $('bigmap').classList.remove('hide'); mide(); encuadra(); info(); dibuja(); }, cierra, dibuja: pide, elige, v };
+  return { abre() { if (abierto()) return cierra(); document.exitPointerLock?.(); $('bigmap').classList.remove('hide'); if (niebla) for (const [b, n] of botones) b.textContent = niebla.abierta(n) ? n : '¿? ' + n; mide(); encuadra(); info(); dibuja(); }, cierra, dibuja: pide, elige, v };
 }

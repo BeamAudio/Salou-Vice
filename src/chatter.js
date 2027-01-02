@@ -25,25 +25,25 @@ const CHARLAS = [
   ['Tu primo vive en Vilafortuny, ¿no?', 'En Cambrils. Casi.'], ['¿Cenamos en el puerto?', 'Si invitas tú.'], ['On va à la plage ?', 'Encore ?'], ['Has visto al de las trenzas?', 'Siempre corriendo, sí.'],
 ];
 const una = l => l[Math.random() * l.length | 0];
-export function createChatter(camera, el) {
+export function createChatter(camera, el, habla = null) {
   const voz = document.createElement('div'); voz.className = 'say voz'; el.appendChild(voz); let quien = null, hasta = 0;
   const pool = [...Array(3)].map(() => { const d = document.createElement('div'); d.className = 'say'; d.dir = 'auto'; el.appendChild(d); return { d, ped: null, t: 0 }; });
   let wait = 1;
   const v = camera.position.clone();
   return {
     // una frase de alguien concreto (policia): globo propio sobre su cabeza
-    dice(q, texto, s = 4) { quien = q; hasta = s; voz.textContent = texto; },
+    dice(q, texto, s = 4) { quien = q; hasta = s; voz.textContent = texto; habla?.di(q, texto, q.agente || q.modo || q.sanitario || q.llama > 0 ? 2 : 1); },
     update(dt, peds, p, ground, ctx = {}) {
       wait -= dt;
       if (quien) { if ((hasta -= dt) <= 0) { quien = null; voz.style.display = 'none'; } else { v.set(quien.x, ground(quien) + 2.15, quien.z).project(camera); const si = v.z < 1 && Math.abs(v.x) < .95 && Math.abs(v.y) < .95; voz.style.display = si ? 'block' : 'none'; if (si) voz.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) translate(-50%,-100%)`; } }
       for (const b of pool) {
-        if (b.ped && ((b.t -= dt) <= 0 || b.ped.down || b.ped.gone)) { b.ped = null; b.d.style.display = 'none'; if (b.replica) { const r = b.replica; b.replica = null; if (!r.c.down) { b.ped = r.c; b.t = 3.2; b.d.textContent = r.texto; } } }
+        if (b.ped && ((b.t -= dt) <= 0 || b.ped.down || b.ped.gone)) { b.ped = null; b.d.style.display = 'none'; if (b.replica) { const r = b.replica; b.replica = null; if (!r.c.down) { b.ped = r.c; b.t = 3.2; b.d.textContent = r.texto; habla?.di(r.c, r.texto, 0); } } }
         if (!b.ped && wait <= 0) {
           const near = peds.filter(c => !c.down && Math.hypot(c.x - p.x, c.z - p.z) < 14 && !pool.some(o => o.ped === c));
           if (near.length) { b.ped = near[Math.random() * near.length | 0]; b.t = 3.5; const c = b.ped, d = Math.hypot(c.x - p.x, c.z - p.z); const otro = near.find(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 4), ambiente = ctx.lluvia ? LLUVIA : ctx.playa ? PLAYA : ctx.hora >= 21 || ctx.hora < 6 ? NOCHE : ctx.hora < 12 ? MANANA : LINES;
             b.replica = null;
             if (!(c.susto > 0) && !(p.armado && d < 9) && d >= 2.5 && otro && Math.random() < .45) { const [a, r] = una(CHARLAS); b.d.textContent = a; b.replica = { c: otro, texto: r }; }
-            else b.d.textContent = una(c.susto > 0 ? (p.mode === 'car' ? DICHOS.coche : DICHOS.susto) : p.armado && d < 9 ? DICHOS.arma : d < 2.5 && Math.random() < .7 ? DICHOS.cerca : Math.random() < .55 ? ambiente : LINES); wait = c.susto > 0 ? .6 : 1.5 + Math.random() * 3; }
+            else b.d.textContent = una(c.susto > 0 ? (p.mode === 'car' ? DICHOS.coche : DICHOS.susto) : p.armado && d < 9 ? DICHOS.arma : d < 2.5 && Math.random() < .7 ? DICHOS.cerca : Math.random() < .55 ? ambiente : LINES); habla?.di(c, b.d.textContent, c.susto > 0 ? 1 : 0); wait = c.susto > 0 ? .6 : 1.5 + Math.random() * 3; }
         }
         if (!b.ped) continue;
         const c = b.ped; v.set(c.x, ground(c) + 2.05, c.z).project(camera);

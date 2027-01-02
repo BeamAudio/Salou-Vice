@@ -3,7 +3,7 @@
 const REGLAS = { // segundos que tiene para reducirte, lo que suma cada pulsacion y cuanto tarda en sacarte del coche
   policia: { tope: 3, pulso: .15, puerta: 1.5 }, vecino: { tope: 2.6, pulso: .2, puerta: 1.8 },
 };
-const CERCA = 1.15, PAUSA = 3.5;
+const CERCA = 1.25, PAUSA = 3.5;
 
 export function creaAgarre(sim) {
   const p = sim.p; let a = null, pausa = 0, antes = false;

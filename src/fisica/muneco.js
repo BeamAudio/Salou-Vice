@@ -126,11 +126,11 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
       const par_ = k => { const s = (l === 'D' ? 1 : -1) * k * dt; cuerpos.pecho.applyTorqueImpulse({ x: 0, y: s, z: 0 }, true); cuerpos.pelvis.applyTorqueImpulse({ x: 0, y: s * .4, z: 0 }, true); };
       if (g.fase === 'carga') { manos[l] = guardia(l, .2, .34); par_(-16); if (g.t > .11) { g.fase = 'suelta'; g.t = 0; } }
       else if (g.fase === 'suelta') {
-        manos[l] = { p: { x: q.x + ux * .22, y: q.y, z: q.z + uz * .22 }, fuerza: g.fuerza, rigidez: 2600, freno: 5 }; par_(34);
-        cuerpos.pecho.applyImpulse({ x: ux * 60 * dt, y: 0, z: uz * 60 * dt }, true);
+        manos[l] = { p: { x: q.x + ux * .22, y: q.y, z: q.z + uz * .22 }, fuerza: g.fuerza, rigidez: 1500, freno: 9 }; par_(20);
+        cuerpos.pecho.applyImpulse({ x: ux * 34 * dt, y: 0, z: uz * 34 * dt }, true);
         const P = punta(l), b = cuerpos['ante' + l], v = suma(b.linvel(), cruz(b.angvel(), resta(P, b.translation()))), rap = v.x * ux + v.z * uz; g.rap = Math.max(g.rap, rap);
         if (Math.hypot(P.x - q.x, P.y - q.y, P.z - q.z) < .24) { // ha llegado: lo que hace depende de lo rapido que iba el puño
-          const V = Math.max(0, g.rap); b.applyImpulseAtPoint({ x: -ux * V * 2.4, y: 0, z: -uz * V * 2.4 }, P, true); cuerpos.pecho.applyImpulse({ x: -ux * V * 1.3, y: 0, z: -uz * V * 1.3 }, true); g.fase = 'vuelve'; g.t = 0; g.alDar?.(V, ux, uz);
+          const V = Math.max(0, g.rap); { const u = b.linvel(), f = u.x * ux + u.z * uz; b.setLinvel({ x: u.x - ux * f * .92, y: u.y * .6, z: u.z - uz * f * .92 }, true); } cuerpos.pecho.applyImpulse({ x: -ux * V * .45, y: 0, z: -uz * V * .45 }, true); /* el puño se para contra el otro: no rebota */ g.fase = 'vuelve'; g.t = 0; g.alDar?.(V, ux, uz);
         } else if (g.t > .34) { g.fase = 'vuelve'; g.t = 0; g.falla?.(); }
       } else { manos[l] = guardia(l, .14, .02); if (g.t > .3) { golpeo = null; manos.I = manos.D = null; } }
     }
@@ -316,7 +316,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
         const r = por(eje, s * medio), punta = suma(p, r), hondo = suelo(punta.x, punta.z, c.y + .5) - (punta.y - radio);
         if (hondo <= 0) continue;
         const w = suma(lin, cruz(ang, r));
-        const fy = Math.max(0, Math.min(hondo, .2) * m * 800 - w.y * m * 18 + m * 4.9), roce = Math.min(1 / Math.max(dt, 1e-3) * .2, 7.2);
+        const fy = Math.max(0, Math.min(hondo, .2) * m * 620 - w.y * m * 40 + m * 4.9) /* casi amortiguado del todo: un cuerpo cae a plomo, no bota */, roce = Math.min(1 / Math.max(dt, 1e-3) * .2, 7.2);
         b.applyImpulseAtPoint({ x: -w.x * m * roce * .5 * dt, y: fy * dt, z: -w.z * m * roce * .5 * dt }, punta, true);
       }
     }
@@ -339,7 +339,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
     // un coche embiste por las piernas: salen a la velocidad del coche, el tronco se queda atras y el cuerpo vuelca sobre el capo
     atropella(vx, vz) {
       if (sigue) cae(); const rap = Math.hypot(vx, vz), k = rap > 20 ? 20 / rap : 1, de = { piernaI: 1.05, piernaD: 1, musloI: .95, musloD: .95, pelvis: .72, pecho: .42, cabeza: .25 };
-      for (const n in cuerpos) { const b = cuerpos[n], v = b.linvel(), f = de[n] ?? .4; b.setLinvel({ x: v.x + (vx * k - v.x) * f, y: v.y + Math.min(4.2, rap * .26) * (f > .6 ? 1 : .6), z: v.z + (vz * k - v.z) * f }, true); }
+      for (const n in cuerpos) { const b = cuerpos[n], v = b.linvel(), f = de[n] ?? .4; b.setLinvel({ x: v.x + (vx * k - v.x) * f, y: v.y + Math.min(2.7, rap * .17) * (f > .6 ? 1 : .6), z: v.z + (vz * k - v.z) * f }, true); }
       tono = .12; tropiezo = 0; ultimoImpacto = Math.max(ultimoImpacto, rap * .6); vPrev = { ...pelvis.linvel() };
     },
     golpea(nombre, impulso, opts = null) {
@@ -369,7 +369,7 @@ export function creaMuneco(R, world, { x, y, z, h = 0, vel = { x: 0, y: 0, z: 0 
       ultimoImpacto = Math.max(ultimoImpacto, mag / 35);
     },
     // un puñetazo a un punto que se mueve: meta() -> {x, y, z}; alDar(velocidad del puño, ux, uz) si llega
-    pega({ meta, alDar, falla, fuerza = 420 }) { if (!sigue || golpeo) return false; mira = null; const c = punta('D'), d = punta('I'), q = meta(), cd = Math.hypot(c.x - q.x, c.z - q.z), ci = Math.hypot(d.x - q.x, d.z - q.z); golpeo = { lado: this.ultimoPuno === 'D' ? 'I' : this.ultimoPuno === 'I' ? 'D' : cd <= ci ? 'D' : 'I', fase: 'carga', t: 0, rap: 0, meta, alDar, falla, fuerza }; this.ultimoPuno = golpeo.lado; return true; },
+    pega({ meta, alDar, falla, fuerza = 215 }) { if (!sigue || golpeo) return false; mira = null; const c = punta('D'), d = punta('I'), q = meta(), cd = Math.hypot(c.x - q.x, c.z - q.z), ci = Math.hypot(d.x - q.x, d.z - q.z); golpeo = { lado: this.ultimoPuno === 'D' ? 'I' : this.ultimoPuno === 'I' ? 'D' : cd <= ci ? 'D' : 'I', fase: 'carga', t: 0, rap: 0, meta, alDar, falla, fuerza }; this.ultimoPuno = golpeo.lado; return true; },
     apunta(h, { alza = 0, t = .12, largo = false } = {}) { if (!sigue || golpeo) return; if (!mira) mira = {}; mira.h = h; mira.alza = alza; mira.t = Math.max(mira.t || 0, t); mira.largo = largo ? .3 : .5; mira.delante = largo ? .26 : -.02; },
     // el arma empuja hacia atras y hacia arriba: las manos saltan y vuelven solas a la mira
     retroceso(h, J) { if (!sigue) return; for (const [l, k] of [['D', 1], ['I', .6]]) cuerpos['ante' + l].applyImpulseAtPoint({ x: -Math.sin(h) * J * k, y: J * .9 * k, z: -Math.cos(h) * J * k }, punta(l), true); cuerpos.pecho.applyImpulse({ x: -Math.sin(h) * J * 1.6, y: 0, z: -Math.cos(h) * J * 1.6 }, true); orden.pecho = null; },

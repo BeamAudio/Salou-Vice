@@ -132,7 +132,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     this.m1 = new THREE.Matrix4(); this.m2 = new THREE.Matrix4(); this.m3 = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.looks = new Map();
   }
   setQuality(q, touch) {
-    this.loDist = q === 0 ? 8 : 16;
+    this.loDist = q === 0 ? 8 : q === 1 ? 16 : q === 2 ? 30 : 44;
     const atc = !touch && q > 0;
     for (const m of this.mats) if (m.alphaToCoverage !== atc) { m.alphaToCoverage = atc; m.needsUpdate = true; }
     for (const K of this.kinds) K.mesh.castShadow = q > 0;
@@ -210,7 +210,7 @@ int u=int(vColor.r-.5); float y=vBase.y, lu=dot(diffuseColor.rgb,vec3(.3,.59,.11
     const r = k => rand(look, k), l = beach ? this.beach : this.street, K = l[look % l.length];
     // la ropa, el pelo y lo que lleva encima dicen como es (src/caracter.js)
     const P = persona(look);
-    T = { K, tint: K.use ? pick(SWIM, r(2)) : P.ropa, h: P.talla, cap: K.cap && P.gorra ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && P.bolso ? pick(BAGS, r(8)) : null, pelo: P.peinado && !(K.cap && P.gorra) ? 'pelo_' + P.peinado : null, colorPelo: P.pelo, t: r(9) * 40 };
+    T = { K, tint: K.use ? pick(SWIM, r(2)) : P.ropa, h: P.talla, cap: K.cap && P.gorra ? pick(CAPS, r(5)) : null, logo: r(6) < .75, bag: !beach && P.bolso ? pick(BAGS, r(8)) : null, pelo: P.peinado && look !== this.mio && !(K.cap && P.gorra) ? 'pelo_' + P.peinado : null, colorPelo: P.pelo, t: r(9) * 40 };
     this.looks.set(id, T); return T;
   }
   mix(out, o, A, f, w, first) { // suma ponderada de dos fotogramas contiguos

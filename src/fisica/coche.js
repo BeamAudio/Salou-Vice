@@ -29,12 +29,14 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0, sue
   const mandos = { gas: 0, freno: 0, giro: 0, mano: false }; // giro: -1..1, positivo gira hacia +h
   let volante = 0, salta = 0;
 
+  // angulo maximo de las ruedas: casi 40 grados maniobrando, y mucho menos deprisa. El conductor del trafico apura el giro
+  const topeDe = v => (mandos.conductor ? .76 : .62) / (1 + Math.abs(v) / (mandos.conductor ? 12 : 10.5));
   function fuerzas(dt, suelo) {
     { const v = cuerpo.linvel(); if ((salta -= dt) > 0) { /* una explosion si lo lanza */ } else if (v.y > 2.5) cuerpo.setLinvel({ x: v.x, y: 2.5, z: v.z }, true); const w = cuerpo.angvel(), m = Math.hypot(w.x, w.z); if (m > 2.5) cuerpo.setAngvel({ x: w.x * 2.5 / m, y: w.y, z: w.z * 2.5 / m }, true); } // un golpe no lanza un coche por los aires ni lo hace girar como una peonza
     const q = cuerpo.rotation(), c = cuerpo.translation(), com = cuerpo.worldCom(), lin = cuerpo.linvel(), ang = cuerpo.angvel();
     const delante = rota(q, { x: 0, y: 0, z: 1 }), arriba = rota(q, { x: 0, y: 1, z: 0 }), vel = punto(lin, delante);
-    const tope = .55 / (1 + Math.abs(vel) / 11); // a mas velocidad, menos angulo de rueda
-    volante += Math.max(-1.8 * dt, Math.min(1.8 * dt, mandos.giro * tope - volante));
+    const tope = topeDe(vel); // a mas velocidad, menos angulo de rueda
+    const rapidez = mandos.conductor ? 2.9 : 1.8; volante += Math.max(-rapidez * dt, Math.min(rapidez * dt, mandos.giro * tope - volante));
     const m4 = masa / 4, k = m4 * G / (REPOSO * .5), amort = 2 * Math.sqrt(k * m4) * .45; // blanda, sin rebotar
     for (const r of ruedas) {
       const eje = suma(c, rota(q, r.local)), piso = suelo(eje.x, eje.z, eje.y);
@@ -58,6 +60,7 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0, sue
         else if (!r.delantera) fl -= mandos.freno * motor * masa / 4 * Math.max(0, 1 + vl / 8); // marcha atras
       }
       fl -= vl * m4 * .03 + (mandos.gas || mandos.freno ? 0 : Math.max(-1, Math.min(1, vl * 2)) * m4 * .5);
+      if (mandos.parada) fl = -Math.max(-freno, Math.min(freno, vl * .5 / dt)) * m4; // freno puesto: ni gas ni marcha atras
       let ft = -vt * m4 * 7; // goma blanda: cede un poco antes de agarrar; el neumatico se opone a irse de lado
       const limite = agarre * 1.15 * fn * (mandos.mano && !r.delantera ? .35 : 1), total = Math.hypot(fl, ft);
       if (total > limite) { fl *= limite / total; ft *= limite / total; }
@@ -74,7 +77,7 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0, sue
     }
   }
   return {
-    cuerpo, mandos, ruedas, masa, alturaCentro, fuerzas,
+    cuerpo, mandos, ruedas, masa, alturaCentro, fuerzas, topeDe, batalla: az * .68 * 2, agarre,
     get volante() { return volante; },
     estado() {
       const q = cuerpo.rotation(), c = cuerpo.translation(), v = cuerpo.linvel();
@@ -89,14 +92,21 @@ export function creaCoche(R, world, { tipo = 'sedan', x, y, z, h = 0, v = 0, sue
   };
 }
 
-// conductor automatico: decide volante, gas y freno para perseguir un punto a una velocidad. El coche hace el resto.
+// conductor automatico: decide volante, gas y freno para perseguir un punto a una velocidad. El coche hace el resto. Traza el
+// arco que lleva hasta el punto, entra a la velocidad que ese arco permite y, si ni con las ruedas a tope cabe, maniobra:
+// marcha atras girando al reves y otra vez hacia delante
 export function conduce(coche, meta, velocidad) {
-  const e = coche.estado();
-  let d = Math.atan2(meta.x - e.x, meta.z - e.z) - e.h;
-  d = Math.atan2(Math.sin(d), Math.cos(d));
-  const dv = velocidad - e.v;
-  coche.mandos.giro = Math.max(-1, Math.min(1, d * 2.2));
-  coche.mandos.gas = velocidad > .3 && dv > 0 ? Math.min(1, dv * .5) : 0;
-  coche.mandos.freno = dv < -.8 || (velocidad <= .3 && e.v > .2) ? Math.min(1, -dv * .25 + .1) : 0;
+  const e = coche.estado(), m = coche.mandos, dx = meta.x - e.x, dz = meta.z - e.z, dist = Math.hypot(dx, dz) || .1;
+  let d = Math.atan2(dx, dz) - e.h; d = Math.atan2(Math.sin(d), Math.cos(d)); const ad = Math.abs(d);
+  if (!coche.batalla) { // dos ruedas
+    const dv = velocidad - e.v; m.giro = Math.max(-1, Math.min(1, d * 2.2)); m.gas = velocidad > .3 && dv > 0 ? Math.min(1, dv * .5) : 0; m.freno = dv < -.8 || velocidad <= .3 && e.v > .2 ? Math.min(1, -dv * .25 + .1) : 0; return e;
+  }
+  m.conductor = true;
+  const curva = 2 * Math.sin(Math.min(ad, Math.PI / 2)) / dist * (ad > Math.PI / 2 ? 1.6 : 1), rueda = Math.atan(coche.batalla * curva), cabe = coche.topeDe(1), S = coche.man ||= { atras: 0, prueba: 0 };
+  if (velocidad > .3 && S.atras <= 0) { S.prueba = (rueda > cabe * 1.12 || ad > 1.25) && dist > 1.5 ? S.prueba + 1 : Math.max(0, S.prueba - 2); if (S.prueba > 22 && Math.abs(e.v) < 3.2) { S.atras = 85; S.prueba = 0; S.lado = Math.sign(d) || 1; } }
+  if (S.atras > 0 && velocidad > .3) { S.atras--; m.giro = -S.lado; m.gas = 0; m.freno = e.v > .5 ? .7 : e.v > -2.4 ? .75 : 0; if (ad < .55 && S.atras < 60) S.atras = 0; return e; }
+  // aceleracion lateral comoda: 3,6 m/s2; los pesados, menos
+  const lateral = coche.masa > 3000 ? 2.5 : 3.7, puede = Math.max(1.7, Math.sqrt(lateral / Math.max(.004, curva))), v = Math.min(velocidad, puede), dv = v - e.v;
+  m.giro = Math.max(-1, Math.min(1, Math.sign(d) * rueda / coche.topeDe(e.v) * 1.12)); m.gas = v > .3 && dv > 0 ? Math.min(1, dv * .5) : 0; m.freno = dv < -.5 || v <= .3 && e.v > .2 ? Math.min(1, -dv * .3 + .1) : 0;
   return e;
 }

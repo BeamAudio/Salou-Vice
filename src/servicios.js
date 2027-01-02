@@ -8,7 +8,7 @@ import { angDiff } from './angulo.js';
 import { stride } from './people.js';
 import { creaPosado, objetivos } from './fisica/subirse.js';
 import { creaAndante } from './fisica/paso.js';
-import { triaje } from './agente_mente.js';
+import { triaje, rodea } from './agente_mente.js';
 
 const TIPOS = { bomberos: { color: '#c3111c', tipo: 'van', fis: 'bomberos', s: 1.25, t: 8, punta: 17, motor: 1.9, freno: 4.2 }, ambulancia: { color: '#f4f6f8', tipo: 'van', fis: 'ambulancia', s: 1.06, t: 7, punta: 21, motor: 2.7, freno: 5.4 }, grua: { color: '#e8b100', tipo: 'van', fis: 'grua', s: 1.1, t: 6, punta: 14, motor: 2.2, freno: 4.6 } };
 const SANITARIO = { ropa: '#e9d21c', gorra: null, bolso: '#c3111c' };
@@ -16,7 +16,7 @@ const rnd = () => azar.flujo('servicios')();
 // rodilla en tierra junto a quien esta en el suelo; las manos trabajan sobre el
 const arrodillado = (t, f) => { const a = Math.sin(t * 5.2 + f), b = Math.sin(t * .7 + f); return { cad: [0, .46, -.05], yaw: b * .12, inclina: .62 + a * .05, ladeo: 0, pies: [[.14, .1, .34], [-.14, .1, -.38]], manos: [[.10, .24 + Math.max(0, a) * .07, .62], [-.10, .24 + Math.max(0, a) * .07, .60]] }; };
 
-export function creaServicios({ scene, M, W, sim, gps, dano, toast }) {
+export function creaServicios({ scene, M, W, sim, gps, dano }) {
   const activos = [], pide = [], atendidos = new WeakSet(), sanitarios = sim.sanitarios = [];
   const luz = new THREE.MeshBasicMaterial({ color: '#ffb000', toneMapped: false }), azul = new THREE.MeshBasicMaterial({ color: '#1f6bff', toneMapped: false }), off = new THREE.MeshBasicMaterial({ color: '#222733' });
   function traza(s, x, z) { const destino = gps.cerca(x, z); if (!destino) return false; const b = Object.create(gps); b.dest = { q: destino, x: destino.x, z: destino.z }; b.libre = true; const R = b.calcula(s.px, s.pz, s.v > 3 ? s.h : undefined); if (!R) return false; s.ruta = R.xy; s.k = 0; return true; }
@@ -66,7 +66,6 @@ export function creaServicios({ scene, M, W, sim, gps, dano, toast }) {
     const ya = activos.find(a => a.clase === clase && a.fase !== 'vuelve' && !a.rota && Math.hypot(a.x - x, a.z - z) < 45); if (ya) return;
     const s = envia(clase, obj, x, z); if (!s) { atendidos.delete(obj); return; }
     if (clase === 'ambulancia' && (obj?.fueJugador || obj?.muerto)) sim.llamaPolicia?.(x, z, como);
-    if (Math.hypot(x - sim.p.x, z - sim.p.z) < 130) toast(`${clase === 'bomberos' ? 'Salen los bomberos' : clase === 'ambulancia' ? 'Sale una ambulancia' : 'Sale la grúa'}${s.base && s.v === 0 ? ' de ' + s.base.n : ''} · ${s.metros < 950 ? Math.round(s.metros / 50) * 50 + ' m' : (s.metros / 1000).toFixed(1) + ' km'}`);
   }
   const delante = (s, mira) => { const r = s.ruta, n = r.length / 2; let bd = 1e18, bk = s.k, bt = 0;
     for (let k = s.k; k < Math.min(n - 1, s.k + 20); k++) { const ax = r[2 * k], az = r[2 * k + 1], dx = r[2 * k + 2] - ax, dz = r[2 * k + 3] - az, t = Math.max(0, Math.min(1, ((s.px - ax) * dx + (s.pz - az) * dz) / (dx * dx + dz * dz || 1))), e = (ax + dx * t - s.px) ** 2 + (az + dz * t - s.pz) ** 2; if (e < bd) { bd = e; bk = k; bt = t; } }
@@ -76,15 +75,19 @@ export function creaServicios({ scene, M, W, sim, gps, dano, toast }) {
 
   // el conductor: mira la curva, lo que tiene delante y lo que le falta, y pide una velocidad. El vehiculo hace lo que puede
   function conduce(s, dt, d) {
-    const T = s.T, [lx, lz, fin] = delante(s, 6 + s.v * .55), [cx, cz] = delante(s, 14 + s.v * 1.5), rumbo = Math.atan2(lx - s.px, lz - s.pz), curva = Math.abs(angDiff(Math.atan2(cx - s.px, cz - s.pz), s.h)), prisa = s.fase === 'va';
+    let [lx, lz, fin] = delante(s, 4.6 + Math.max(0, s.v) * .55); if (s.rodea > 0) { const k = 2.5 * Math.min(1, s.rodea); lx += Math.cos(s.h) * k; lz -= Math.sin(s.h) * k; }
+    const T = s.T, [cx, cz] = delante(s, 14 + s.v * 1.5), rumbo = Math.atan2(lx - s.px, lz - s.pz), curva = Math.abs(angDiff(Math.atan2(cx - s.px, cz - s.pz), s.h)), prisa = s.fase === 'va';
     let quiere = (prisa ? T.punta : T.punta * .55) * Math.max(.24, 1 - curva * .85); if (fin < 1e8) quiere = Math.min(quiere, Math.sqrt(2 * T.freno * .55 * Math.max(0, fin - 1)));
     const falta = Math.hypot(s.px - s.x, s.pz - s.z); if (prisa) quiere = Math.min(quiere, Math.sqrt(2 * T.freno * .5 * Math.max(0, falta - 7)) + .1);
     const fx = Math.sin(s.h), fz = Math.cos(s.h); let tapa = null;
     const mira = (o, ancho, v = o.v || 0) => { const dx = o.x - s.px, dz = o.z - s.pz, f = dx * fx + dz * fz, l = dx * fz - dz * fx; if (f > 1 && f < 9 + s.v * 1.5 && Math.abs(l) < ancho) { const hueco = Math.max(0, f - 5.4); quiere = Math.min(quiere, Math.max(0, v * Math.cos(angDiff(o.h ?? s.h, s.h))) + Math.sqrt(2 * T.freno * .7 * hueco)); tapa = o; } };
-    for (const c of sim.traffic) mira(c, 1.9); for (const c of sim.patrullas?.() || []) mira(c, 1.9); for (const o of activos) if (o !== s) mira({ x: o.px, z: o.pz, v: o.v, h: o.h }, 2);
-    for (const c of sim.peds) if (!c.sit) mira(c, 1.35, 0); for (const c of sanitarios) mira(c, 1.3, 0); if (sim.p.mode === 'foot' || sim.p.mode === 'car') mira(sim.p, sim.p.mode === 'car' ? 1.9 : 1.3, sim.p.mode === 'car' ? Math.abs(sim.p.v) : 0);
+    // con la sirena, a quien no se aparta se le adelanta por la izquierda; los que vienen de frente por su carril no estorban
+    s.rodea = Math.max(0, (s.rodea || 0) - dt); const pasa_ = s.rodea > 0 ? 1.05 : 1.55;
+    for (const c of sim.traffic) if (Math.cos(angDiff(c.h, s.h)) > -.3 || s.rodea > 0) mira(c, pasa_); for (const c of sim.patrullas?.() || []) mira(c, 1.9); for (const o of activos) if (o !== s) mira({ x: o.px, z: o.pz, v: o.v, h: o.h }, 2);
+    for (const c of sim.peds) if (!c.sit && !c.fijo) mira(c, .95, 0); for (const c of sanitarios) mira(c, 1.3, 0); if (sim.p.mode === 'foot' || sim.p.mode === 'car') mira(sim.p, sim.p.mode === 'car' ? 1.9 : 1.3, sim.p.mode === 'car' ? Math.abs(sim.p.v) : 0);
     // bloqueada: con paciencia primero, luego marcha atras y otra ruta
-    if (quiere > 2.5 && s.v < .5 || tapa && s.v < .4 && prisa && falta > 14) { if ((s.atasco += dt) > (tapa ? 6 : 1.6)) { s.atasco = 0; s.atras = 1.5; traza(s, s.fase === 'va' ? s.x : s.cx, s.fase === 'va' ? s.z : s.cz); } } else s.atasco = Math.max(0, s.atasco - dt);
+    if (tapa && tapa.e && prisa && s.v < 5 && !s.rodea && (s.tapon = (s.tapon || 0) + dt) > .9) { s.rodea = 4.5; s.tapon = 0; } else if (!tapa) s.tapon = 0;
+    if (!s.parada && s.atras <= 0 && (quiere > 2.5 && Math.abs(s.v) < .5 || tapa && Math.abs(s.v) < .4 && prisa && falta > 14)) { if ((s.atasco += dt) > (tapa ? 6 : 1.6)) { s.atasco = 0; s.atras = 1.5; traza(s, s.fase === 'va' ? s.x : s.cx, s.fase === 'va' ? s.z : s.cz); } } else s.atasco = Math.max(0, s.atasco - dt);
     if (s.atras > 0) s.atras -= dt;
     const F = sim.fis; if (F && !s.fis && s.mesh && d < F.CERCA + 20) {
       if (F.libres().coches < 1) { const c = [...(sim.cuerpos || [])].filter(c => !(c.averiado > 0)).sort((a, b) => Math.hypot(b.x - sim.p.x, b.z - sim.p.z) - Math.hypot(a.x - sim.p.x, a.z - sim.p.z))[0]; if (c) { F.quitaCoche(c.fis); c.fis = null; c.sinFisica = (sim.reloj || 0) + 4; sim.cuerpos.splice(sim.cuerpos.indexOf(c), 1); } }
@@ -93,7 +96,7 @@ export function creaServicios({ scene, M, W, sim, gps, dano, toast }) {
     if (s.fis) { // manda la fisica: su posicion es la del cuerpo
       const e = s.fis.estado(); if (s.vAntes) { const g = Math.hypot(e.vx - s.vAntes.x, e.vz - s.vAntes.z); if (g > 2.6) { s.golpes = (s.golpes || 0) + g; s.aturde = 1.2; sim.mente?.pasa?.('choque', e.x, e.z, sim.p.mode === 'car' && Math.hypot(sim.p.x - e.x, sim.p.z - e.z) < 7); } } s.vAntes = { x: e.vx, z: e.vz };
       if (s.aturde > 0) { s.aturde -= dt; F.conduce(s.fis, { x: lx, z: lz }, 0); } else if (s.atras > 0) { const m = s.fis.mandos; m.gas = 0; m.freno = .8; m.giro = -Math.max(-1, Math.min(1, angDiff(rumbo, e.h) * 2)); } else F.conduce(s.fis, { x: lx, z: lz }, s.parada ? 0 : Math.min(quiere, e.v + T.motor * .9));
-      if (s.parada) s.fis.mandos.freno = 1;
+      s.fis.mandos.parada = !!s.parada; if (s.parada) { s.atras = 0; s.fis.mandos.gas = s.fis.mandos.freno = s.fis.mandos.giro = 0; }
       s.px = e.x; s.pz = e.z; s.h = e.h; s.v = e.v; s.saltoY = Math.abs(s.saltoY || 0) < .003 ? 0 : s.saltoY * Math.exp(-dt * 6); s.mesh.position.set(e.x, e.y + .05 + s.saltoY, e.z); s.mesh.rotation.order = 'YXZ'; s.mesh.rotation.set(e.pitch, e.h, e.roll);
       if (Math.abs(e.roll) > 1.1) s.golpes = 99;
     } else { const a = s.atras > 0 ? -1.5 : s.parada ? 0 : quiere; s.v += Math.max(-T.freno * dt, Math.min(T.motor * dt, a - s.v)); s.h += Math.max(-1.5 * dt, Math.min(1.5 * dt, angDiff(rumbo, s.h) * Math.min(1, dt * 4))) * Math.min(1, Math.abs(s.v) / 2.5); s.px += Math.sin(s.h) * s.v * dt; s.pz += Math.cos(s.h) * s.v * dt; s.mesh.position.set(s.px, W.groundY(s.px, s.pz, s.h) + .05, s.pz); s.mesh.rotation.set(0, s.h, 0); }
@@ -105,13 +108,13 @@ export function creaServicios({ scene, M, W, sim, gps, dano, toast }) {
   function bajan(s) { for (const plaza of [0, 1]) { const q = { sanitario: true, s, plaza, x: s.px, z: s.pz, h: s.h, phase: 0, v: 0, av: 0, look: 4200 + (rnd() * 900 | 0), estilo: SANITARIO, sale: 1.0 + plaza * .18, f: rnd() * 6, pose: creaPosado(), miedo: 0, gone: 0 }; s.equipo.push(q); sanitarios.push(q); } }
   function guiaDe(q, o, x, y, z, h) { q.pose.posa(o, { x, y, z, h }); if (!q.cuerpo && sim.fis && Math.hypot(x - sim.p.x, z - sim.p.z) < 38 && sim.hazHueco()) q.cuerpo = sim.fis.muneco({ x, z, y, h, guia: q.pose, desde: q.pose }); else if (q.cuerpo?.guiado && q.cuerpo.guia !== q.pose) q.cuerpo.encarna(q.pose); }
   const anda = (q, dt) => { q.andante ||= creaAndante(q.look); q.andante.actualiza(dt, { x: q.x, z: q.z, h: q.h, v: q.av, susto: q.miedo > .5 ? 1 : 0 }, (x, z) => W.groundY(x, z)); if (q.cuerpo?.guiado && q.cuerpo.guia !== q.andante) { q.cuerpo.encarna(q.andante); q.cuerpo.choca(true); } else if (!q.cuerpo && sim.fis && Math.hypot(q.x - sim.p.x, q.z - sim.p.z) < 30 && sim.hazHueco()) q.cuerpo = sim.fis.muneco({ x: q.x, z: q.z, h: q.h, guia: q.andante, desde: q.andante }); };
-  const va = (q, x, z, v, dt, para = .15) => { const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); q.v = (q.v || 0) + Math.max(-9 * dt, Math.min(5 * dt, (d > para ? Math.min(v, d * 2.5) : 0) - (q.v || 0))); q.av = q.v; if (d <= para) { q.v = q.av = 0; return true; } q.h += angDiff(Math.atan2(dx, dz), q.h) * Math.min(1, dt * 7); q.x += Math.sin(q.h) * q.v * dt; q.z += Math.cos(q.h) * q.v * dt; M.collide(q, .3); q.phase += q.v * dt * stride(q.v); return false; };
+  const va = (q, x, z, v, dt, para = .15) => { const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); q.v = (q.v || 0) + Math.max(-9 * dt, Math.min(5 * dt, (d > para ? Math.min(v, d * 2.5) : 0) - (q.v || 0))); q.av = q.v; if (d <= para) { q.v = q.av = 0; return true; } const estorbos = activos.map(o => ({ x: o.px, z: o.pz, h: o.h, type: 'van' })); q.h += angDiff(rodea(M, q, x, z, estorbos, dt), q.h) * Math.min(1, dt * 7); q.x += Math.sin(q.h) * q.v * dt; q.z += Math.cos(q.h) * q.v * dt; M.collide(q, .3); q.phase += q.v * dt * stride(q.v); return false; };
   const puerta = (s, k) => { const o = objetivos('van', k, 0), c = Math.cos(s.h), n = Math.sin(s.h); return [s.px + c * o.cad[0] + n * o.cad[2], s.pz - n * o.cad[0] + c * o.cad[2]]; };
   function quita(q) { if (q.cuerpo) sim.fis?.quitaMuneco(q.cuerpo); q.cuerpo = null; const i = sanitarios.indexOf(q); if (i >= 0) sanitarios.splice(i, 1); const k = q.s.equipo.indexOf(q); if (k >= 0) q.s.equipo.splice(k, 1); if (q.paciente?.atiende === q) q.paciente.atiende = null; }
   function pasoSanitario(q, dt, t) {
     const s = q.s, p = sim.p;
     if (q.cuerpo && !q.cuerpo.guiado) { // le han tirado: se levanta solo y sigue
-      const c = q.cuerpo.posicion(); q.x = c.x; q.z = c.z; q.down = true; q.sale = 0; q.miedo = Math.min(1, q.miedo + dt * .2); if (q.paciente?.atiende === q) q.paciente.atiende = null; q.paciente = null; if (q.cuerpo.recuperado) { q.down = false; q.h = q.cuerpo.rumbo(); q.andante = creaAndante(q.look); q.andante.actualiza(1 / 60, { x: q.x, z: q.z, h: q.h, v: 0 }, (x, z) => W.groundY(x, z)); q.cuerpo.encarna(q.andante, true); } return; }
+      const c = q.cuerpo.posicion(); q.x = c.x; q.z = c.z; q.down = true; q.sale = 0; q.miedo = Math.min(1, q.miedo + dt * .2); if (q.paciente?.atiende === q) q.paciente.atiende = null; q.paciente = null; q.caidoT = (q.caidoT || 0) + dt; if (q.caidoT > 6 && (q.caidoT % 3) < dt) q.cuerpo.ayudaLevantar(); if (q.cuerpo.recuperado || q.caidoT > 16) { q.caidoT = 0; q.down = false; q.h = q.cuerpo.rumbo(); q.andante = creaAndante(q.look); q.andante.actualiza(1 / 60, { x: q.x, z: q.z, h: q.h, v: 0 }, (x, z) => W.groundY(x, z)); q.cuerpo.encarna(q.andante, true); } return; }
     if (q.sale > 0 || q.sube !== undefined) { // se baja (o se sube) del vehiculo con su cuerpo
       const u = q.sube !== undefined ? (q.sube += dt / 1.5) : Math.min(1, q.sale -= dt / 1.5), o = objetivos('van', q.plaza, Math.max(0, Math.min(1, u))), c = Math.cos(s.h), n = Math.sin(s.h); q.x = s.px + c * o.cad[0] + n * o.cad[2]; q.z = s.pz - n * o.cad[0] + c * o.cad[2]; q.h = s.h + o.yaw; guiaDe(q, o, s.px, s.mesh.position.y, s.pz, s.h); q.cuerpo?.choca(false); if (q.sube >= 1) quita(q); return; }
     // peligro: tiros cerca o un arma a la vista. Un paciente no se deja por un susto, pero si por una pistola
@@ -147,7 +150,7 @@ export function creaServicios({ scene, M, W, sim, gps, dano, toast }) {
         s.vida -= dt; if (s.vida < -240 && d > 200) { retira(); continue; }
         const visible = malla(s, d);
         if (s.golpes > 16 && !s.rota) { s.rota = true; s.parada = true; if (s.fase === 'va') { atendidos.delete(s.obj); if (s.clase !== 'grua') pide.push([s.clase, s.obj, s.x, s.z, 4]); } s.fase = 'rota'; s.vida = 60; if (s.clase === 'ambulancia' && !s.equipo.length) bajan(s); } // destrozada por el camino: pide otra
-        const falta = visible ? conduce(s, dt, d) : lejos(s, dt); s.calma = (s.calma || 0) + dt;
+        const falta = visible && d < 130 ? conduce(s, dt, d) : lejos(s, dt); if (visible && d >= 130) { if (s.fis) { sim.fis?.quitaCoche(s.fis); s.fis = null; } s.mesh.position.set(s.px, W.groundY(s.px, s.pz, s.h) + .05, s.pz); s.mesh.rotation.set(0, s.h, 0); } s.calma = (s.calma || 0) + dt;
         if (s.fase === 'va' && Math.abs(s.v) < 1.2 && (falta < 15 || s.ruta.length < 4 || s.k >= s.ruta.length / 2 - 2 && falta < 45)) { s.fase = 'trabaja'; s.t = s.T.t; s.parada = true; s.calma = 0; if (s.clase === 'ambulancia') bajan(s); }
         else if (s.fase === 'vuelve' && (s.k >= s.ruta.length / 2 - 1 || Math.hypot(s.px - s.cx, s.pz - s.cz) < 14)) { retira(); continue; } // ha entrado en su base
         else if (s.fase === 'trabaja') {

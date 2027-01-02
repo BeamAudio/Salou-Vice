@@ -594,7 +594,7 @@ export function creaVidaCiudad({ jg, delitos, noticias, aplicaEstilo, guardaEsti
       } else if (r.fase === 1 && d < 9) {
         const xp = (eco.eco.xp.socorrista || 0) + 1; eco.eco.xp.socorrista = xp;
         const paga_ = Math.round((45 + Math.min(4, Math.floor(xp / 3)) * 12) * eco.temporada() * (noticias.politica().socorristaK || 1));
-        noticias.registra('rescate', { calle: r.nombre }, { enfriar: 10 });
+        noticias.registra('rescate', { calle: r.nombre }, { enfriar: 10 }); sim.fama?.hecho('rescate', .7, r.nombre);
         cobra(paga_, `rescate en ${r.nombre}`);
         servicio.resueltas++; servicio.rescate = null; servicio.proxT = 8;
         if (boyaRescate) boyaRescate.visible = false;

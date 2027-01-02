@@ -26,7 +26,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
   const vida = creaVida({ scene, M, W, sim, p, sonido }); sim.vida = vida;
   const destroz = creaDestroz({ scene, M, W, sim, sonido, delito, toast });
   const dano = creaDano({ scene, M, sim, sonido, toast, delito, herir: (x, z, r) => { for (const c of [...sim.peds, ...sim.agentes]) if (!c.down) { const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz); if (d < r) { const f = (1 - d / r) * 14 + 4, u = Math.max(d, .25); c.down = true; c.gone = 0; c.golpe = { x: dx / u * f, z: dz / u * f, up: 45 + (1 - d / r) * 90, fuerte: true }; } } herir(x, z, r); } });
-  const servicios = creaServicios({ scene, M, W, sim, gps, dano, toast });
+  const servicios = creaServicios({ scene, M, W, sim, gps, dano });
   sim.servicios = servicios;
   const compartido = creaCompartido({ scene, sim, p, destroz, dano });
   let vAntes = 0, vehAntes = null, revisa = 0, calma = 0;

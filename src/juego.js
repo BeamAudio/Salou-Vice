@@ -10,6 +10,7 @@ import { ahoraS } from './core/reloj.js';
 import { proximaLlegada, espera, reloj_ } from './tranvia_horario.js';
 import { estadoPesquisa } from './pesquisa.js';
 import { creaNoticias } from './noticias.js';
+import { creaFama } from './fama.js';
 import { creaDelitosNpc } from './delitos_npc.js';
 import { creaVidaCiudad } from './vida_ciudad.js';
 import { ROPA, GORRAS, BOLSOS, normalizaEstilo, estiloServicio } from './personaje.js';
@@ -364,6 +365,7 @@ export function creaJuego(x) {
     return s;
   }
   const noticias = creaNoticias(E, { toast: m => toast(m), guarda: () => guarda(), hora: () => x.hora() });
+  const fama = sim.fama = creaFama(E, p, { publica: (cat, txt, cuerpo) => noticias.publica(cat, txt, { sev: 2, cuerpo, firma: 'Redacción de Sucesos' }), calle: () => { const r = M.nearRoad(p.x, p.z, 45, e => !!e.name); return r ? M.names[r.e.name] : 'Salou'; } });
   const delitos = creaDelitosNpc({ sim, M, noticias, dice: (c, t) => x.dice?.(c, t), hora: () => x.hora() });
   const eco = creaEconomia({ E, sim, p, M, W, panel, toast: m => toast(m), guarda: () => guarda(), puerta, marcaIcono, ley, hogar, hogares, portal: h => { portal(h, '#6b4428'); marca('casa', h, 3.5, 1); },
     encargo, reparar: v => x.repara(v), botar: t => botar(t), gps, entra: c => entra(c, 'casa'), cartel: c => cartelVenta(c), estrena: () => { aventura?.suma('casa'); aventura?.gana(150); x.rotulo?.('CASA NUEVA', 'Ya tienes las llaves', 'azul'); }, noticias, politica: () => noticias.politica() });
@@ -583,7 +585,7 @@ export function creaJuego(x) {
         for (let i = 0; i < iconosMundo.length; i++) { const s = iconosMundo[i], dx = s.position.x - p.x, dz = s.position.z - p.z; s.visible = dx * dx + dz * dz < 160 * 160; }
       }
       ahora = T; if (!dentro && Math.hypot(p.x - 801, p.z - 497) < 400) tropical.anima(T, W.uNight.value, Math.hypot(p.x - 801, p.z - 497) < 180 ? null : { distanceToSquared: () => 1e9 }); if (!dentro && Math.hypot(p.x - 486, p.z + 58) < 400) flash.anima(T, W.uNight.value); if (!dentro && Math.hypot(p.x - 612, p.z - 461) < 400) kiss.anima(T, W.uNight.value); if (!dentro) for (const d of discos) if (d.frente && Math.abs(d.x - p.x) < 400 && Math.abs(d.z - p.z) < 400) d.frente.anima(W.uNight.value);
-      pasoPolicia(dt, T); noticias.paso(dt); if (!dentro) { delitos.paso(dt); historia.paso(dt); } vida.paso(dt, T); if (!dentro) aventura.paso(dt, T);
+      pasoPolicia(dt, T); noticias.paso(dt); fama.paso(); if (!dentro) { delitos.paso(dt); historia.paso(dt); } vida.paso(dt, T); if (!dentro) aventura.paso(dt, T);
       const m = sonido();
       if (m) {
         if (dentro?.tipo === 'disco') m.pon(estilo, 1, false);

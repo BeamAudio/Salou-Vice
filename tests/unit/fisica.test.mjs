@@ -88,3 +88,11 @@ test('un coche que nace en cuesta no bota', () => {
   for (const [tipo, v] of [['sedan', 9], ['ambulancia', 9], ['van', 0]]) { const c = F.coche(tipo, 0, 0, .4, v); for (let i = 0; i < 60; i++) { F.conduce(c, { x: c.estado().x + Math.sin(.4) * 10, z: c.estado().z + Math.cos(.4) * 10 }, v); F.paso(1 / 60, []); const e = c.estado(), alto = e.y - F.suelo(e.x, e.z); peor = Math.max(peor, Math.abs(alto)); } F.quitaCoche(c); }
   console.log('# bote', (peor * 100).toFixed(1), 'cm'); assert.ok(peor < .09, `${peor}`);
 });
+test('el conductor toma curvas cerradas y da la vuelta en una calle estrecha sin irse', () => {
+  const ruta = (r, ang) => { const P = []; for (let z = -40; z < 0; z += .5) P.push([0, z]); for (let a = 0; a <= ang; a += .5 / r) P.push([r - r * Math.cos(a), r * Math.sin(a)]); const [x, z] = P.at(-1); for (let s = .5; s < 45; s += .5) P.push([x + Math.sin(ang) * s, z + Math.cos(ang) * s]); return P; };
+  for (const [r, ang] of [[4.5, Math.PI / 2], [4, 2.1], [5, Math.PI]]) for (const t of ['sedan', 'van', 'ambulancia']) {
+    const F = creaMotor(R, { H: () => 0, X0: 0, Z0: 0, bld: { N: 0, off: [0], xy: [] }, cB: new Map() }), P = ruta(r, ang), c = F.coche(t, 0, -38, 0, 9); let k = 0, peor = 0;
+    for (let i = 0; i < 2700 && k < P.length - 20; i++) { const e = c.estado(); let bd = 1e9; for (let j = Math.max(0, k - 4); j < Math.min(P.length, k + 16); j++) { const d = Math.hypot(P[j][0] - e.x, P[j][1] - e.z); if (d < bd) { bd = d; k = j; } } peor = Math.max(peor, bd); const m = Math.min(P.length - 1, k + Math.round((4 + Math.max(0, e.v) * .6) / .5)); F.conduce(c, { x: P[m][0], z: P[m][1] }, 9); F.paso(1 / 60, []); }
+    assert.ok(k >= P.length - 20, `${t} no llega (radio ${r})`); assert.ok(peor < 2.5, `${t} se sale ${peor.toFixed(1)} m`);
+  }
+});
