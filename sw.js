@@ -1,5 +1,5 @@
 // Service Worker de Salou Vice: precachea la app completa para jugar sin conexion y cachea teselas aereas con limite.
-const VERSION = 'f5fc0e76fe62';
+const VERSION = 'b80e4002b231';
 const APP_CACHE = 'salou-vice-app-' + VERSION;
 const TILE_CACHE = 'salou-vice-tiles-v1';
 const MAX_TILES = 160;
