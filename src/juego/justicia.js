@@ -31,7 +31,9 @@ export function creaJusticia(jg) {
     const antes = jg.estrellas; jg.estrellas = Math.min(3, jg.estrellas + n);
     cargos = cargos || []; cargos.push(dato.clave || 'delito' + Math.min(3, n));
     // lo que consta, sale en el diario con tu descripcion (las faltas de trafico no son noticia)
-    if (!dato.clave || !/veloc|semaf|control/.test(dato.clave)) jg.sim.fama?.hecho(jg.p.armado && n > 1 ? 'arma' : jg.p.mode === 'car' ? (/rob|coche/.test(dato.clave || '') ? 'robo' : n > 1 ? 'atropello' : 'huida') : 'golpe', .25 + n * .22);
+    const clave = dato.clave || '';
+    const grave = n >= 2 || /rob|coche|atropell|agente|dispar|arma/.test(clave);
+    if (grave && !/veloc|semaf|control|ruido|basura/.test(clave)) jg.sim.fama?.hecho(jg.p.armado && n > 1 ? 'arma' : jg.p.mode === 'car' ? (/rob|coche/.test(clave) ? 'robo' : n > 1 ? 'atropello' : 'huida') : 'golpe', .25 + n * .22);
     pers.avisa({ x: dato.x, z: dato.z, h: dato.h });
     if (jg.estrellas > antes && !o.avisado) habla(jg.estrellas > 1 ? '¡Alto! ¡Policía! ¡Al suelo!' : '¡Eh, usted! Deténgase un momento.');
     if (jg.estrellas > antes) {

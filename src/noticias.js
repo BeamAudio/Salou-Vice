@@ -252,18 +252,21 @@ export function creaNoticias(E, { toast = () => {}, guarda = () => {}, hora = ()
     }, 0);
   }
 
+  const MENORES = new Set(['semaforo_rojo', 'exceso_vel', 'basura', 'ruido', 'multa_npc']);
   let rel = 0;
   function registra(tipo, datos = {}, { silencio = true, enfriar = 40 } = {}) {
-    const info = generaTitularEvento(tipo, datos);
-    if (tipo === 'hurto' || tipo === 'pelea' || tipo === 'vandalismo' || tipo === 'exceso_vel' || tipo === 'semaforo_rojo') {
+    if (tipo === 'hurto' || tipo === 'pelea' || tipo === 'vandalismo') {
       est.crimen = Math.min(100, (est.crimen || 0) + 4);
       est.aprobacion = Math.max(15, (est.aprobacion || 58) - 1);
-    } else if (tipo === 'detencion' || tipo === 'multa_npc') {
+    } else if (tipo === 'detencion') {
       est.crimen = Math.max(0, (est.crimen || 0) - 6);
       est.aprobacion = Math.min(92, (est.aprobacion || 58) + 2);
     } else if (tipo === 'rescate') {
       est.aprobacion = Math.min(92, (est.aprobacion || 58) + 2);
     }
+    // las infracciones menores (semaforos en rojo, exceso de velocidad, basura, ruido, multas) no salen en el periodico
+    if (MENORES.has(tipo)) return null;
+    const info = generaTitularEvento(tipo, datos);
     return publica(info.cat, info.txt, { sev: info.sev, clave: tipo + ':' + (datos.calle || ''), silencio: true, enfriar, cuerpo: info.cuerpo, foto: info.foto, firma: info.firma }, rel);
   }
 

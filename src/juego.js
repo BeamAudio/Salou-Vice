@@ -367,7 +367,7 @@ export function creaJuego(x) {
   }
   const noticias = creaNoticias(E, { toast: m => toast(m), guarda: () => guarda(), hora: () => x.hora() });
   const fama = sim.fama = creaFama(E, p, { publica: (cat, txt, cuerpo) => noticias.publica(cat, txt, { sev: 2, cuerpo, firma: 'Redacción de Sucesos' }), calle: () => { const r = M.nearRoad(p.x, p.z, 45, e => !!e.name); return r ? M.names[r.e.name] : 'Salou'; } });
-  const delitos = creaDelitosNpc({ sim, M, noticias, dice: (c, t) => x.dice?.(c, t), hora: () => x.hora() });
+  const delitos = sim.delitos = creaDelitosNpc({ sim, M, noticias, dice: (c, t) => x.dice?.(c, t), hora: () => x.hora() });
   const eco = creaEconomia({ E, sim, p, M, W, panel, toast: m => toast(m), guarda: () => guarda(), puerta, marcaIcono, ley, hogar, hogares, portal: h => { portal(h, '#6b4428'); marca('casa', h, 3.5, 1); },
     encargo, reparar: v => x.repara(v), botar: t => botar(t), gps, entra: c => entra(c, 'casa'), cartel: c => cartelVenta(c), estrena: () => { aventura?.suma('casa'); aventura?.gana(150); x.rotulo?.('CASA NUEVA', 'Ya tienes las llaves', 'azul'); }, noticias, politica: () => noticias.politica() });
   jg.entraTienda = s => entra(s, 'tienda');

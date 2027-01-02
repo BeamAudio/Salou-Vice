@@ -49,8 +49,9 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
   function registraPeaton(c, tipo, desc, paga) {
     const calle = nombreCalle(c.x, c.z);
     c.delito = tipo;
-    const ev = { id: seq++, kind: 'ped', ent: c, tipo, desc, paga, calle, x: c.x, z: c.z, t: 0, maxT: 75 };
+    const ev = { id: seq++, kind: 'ped', ent: c, tipo, desc, paga, calle, x: c.x, z: c.z, t: 0, maxT: 75, resuelto: false };
     activos.push(ev);
+    sim.llamaPolicia?.(ev.x, ev.z, null, ev);
     // siempre silencioso en HUD: se vive en la calle y luego sale en el periodico
     noticias?.registra(tipo, { calle }, { silencio: true, enfriar: 65 });
     return ev;
@@ -87,14 +88,18 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
         const calle = nombreCalle(v.x, v.z);
         v.infractor = 'semaforo_rojo';
         v.conAntes = { v: v.con.v, ambar: v.con.ambar, saltaRojo: v.con.saltaRojo };
-        activos.push({ id: seq++, kind: 'car', ent: v, tipo: 'semaforo_rojo', desc: 'Saltarse semáforo en rojo', paga: 65, calle, x: v.x, z: v.z, t: 0, maxT: 55 });
+        const ev = { id: seq++, kind: 'car', ent: v, tipo: 'semaforo_rojo', desc: 'Saltarse semáforo en rojo', paga: 65, calle, x: v.x, z: v.z, t: 0, maxT: 55, resuelto: false };
+        activos.push(ev);
+        sim.llamaPolicia?.(ev.x, ev.z, null, ev);
         noticias?.registra('semaforo_rojo', { calle }, { silencio: true, enfriar: 75 });
         break;
       } else if (urbano && v.v > 14.5 && rnd() < .22) {
         const calle = nombreCalle(v.x, v.z);
         v.infractor = 'exceso_vel';
         v.conAntes = { v: v.con.v, ambar: v.con.ambar, saltaRojo: v.con.saltaRojo };
-        activos.push({ id: seq++, kind: 'car', ent: v, tipo: 'exceso_vel', desc: 'Exceso de velocidad', paga: 55, calle, x: v.x, z: v.z, t: 0, maxT: 55 });
+        const ev = { id: seq++, kind: 'car', ent: v, tipo: 'exceso_vel', desc: 'Exceso de velocidad', paga: 55, calle, x: v.x, z: v.z, t: 0, maxT: 55, resuelto: false };
+        activos.push(ev);
+        sim.llamaPolicia?.(ev.x, ev.z, null, ev);
         noticias?.registra('exceso_vel', { calle }, { silencio: true, enfriar: 75 });
         break;
       }
@@ -219,8 +224,9 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
     const calle = nombreCalle(v.x, v.z);
     v.infractor = tipo;
     if (v.con) { v.conAntes = { v: v.con.v, ambar: v.con.ambar, saltaRojo: v.con.saltaRojo }; v.con.v = Math.max(v.con.v || 1, 1.48); v.con.ambar = true; v.con.saltaRojo = rojo; }
-    const ev = { id: seq++, kind: 'car', ent: v, tipo, desc: rojo ? 'Saltarse semáforo en rojo' : 'Exceso de velocidad', paga: rojo ? 65 : 55, calle, x: v.x, z: v.z, t: 0, maxT: 65 };
+    const ev = { id: seq++, kind: 'car', ent: v, tipo, desc: rojo ? 'Saltarse semáforo en rojo' : 'Exceso de velocidad', paga: rojo ? 65 : 55, calle, x: v.x, z: v.z, t: 0, maxT: 65, resuelto: false };
     activos.push(ev);
+    sim.llamaPolicia?.(ev.x, ev.z, null, ev);
     noticias?.registra(tipo, { calle }, { silencio: true, enfriar: 60 });
     return ev;
   }
@@ -264,6 +270,7 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
       a.t += dt;
       const viva = a.kind === 'ped' ? sim.peds.includes(a.ent) && !a.ent.down : sim.traffic.includes(a.ent) && !a.ent.dead;
       if (!viva || a.t > a.maxT) {
+        a.resuelto = true;
         if (a.kind === 'ped' && a.ent.delito) delete a.ent.delito;
         if (a.kind === 'car' && a.ent.infractor) { delete a.ent.infractor; if (a.ent.con && a.ent.conAntes) Object.assign(a.ent.con, a.ent.conAntes); }
         activos.splice(i, 1);
@@ -285,6 +292,7 @@ export function creaDelitosNpc({ sim, M, noticias, dice = () => {}, hora = () =>
     const idx = activos.findIndex(a => a.id === id);
     if (idx < 0) return null;
     const a = activos.splice(idx, 1)[0];
+    a.resuelto = true;
     if (a.kind === 'ped') {
       delete a.ent.delito;
       a.ent.susto = 0;

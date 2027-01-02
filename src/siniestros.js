@@ -115,7 +115,7 @@ export function creaSiniestros({ scene, M, W, sim, p, gps, ac, delito, toast, he
       if ((revisa -= dt) < 0) {
         revisa = 1.5;
         for (const v of dano.conDano) { const q = v.mesh.position; if (v.dano >= .95 && Math.hypot(q.x - p.x, q.z - p.z) < 200) servicios.llama('bomberos', v, q.x, q.z); }
-        for (const c of [...sim.peds, ...(sim.agentes || [])]) if (!c.de && c.down && !c.salvado && (c.muerto || (c.espera || 0) > 3.5) && Math.hypot(c.x - p.x, c.z - p.z) < 100) { c.herido = true; c.herida ??= Math.min(1, (c.muneco?.ultimoImpacto || 4) / 14); servicios.llama('ambulancia', c, c.x, c.z); break; }
+        for (const c of [...sim.peds, ...(sim.agentes || [])]) if (!c.de && c.down && !c.salvado && (c.muerto || (c.espera || 0) > 2.5) && Math.hypot(c.x - p.x, c.z - p.z) < 120) { c.herido = true; c.herida ??= Math.min(1, (c.muneco?.ultimoImpacto || 4) / 14); servicios.llama('ambulancia', c, c.x, c.z, !!(c.herida > .5 || c.muerto)); }
       }
       for (const c of sim.peds) if (c.herido && !c.salvado && c.gone < 90) c.gone = Math.min(c.gone, 4); // esperan a la ambulancia
       servicios.paso(dt, t);

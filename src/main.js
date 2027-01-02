@@ -595,7 +595,7 @@ $('gpsX').addEventListener('click', () => { gps.quita(); $('gps').classList.add(
 let guiaT = 0;
 sim.patrullas = () => juego?.patrullas || [];
 sim.dice = (c, t) => chatter?.dice(c, t);
-sim.sirenas = () => [...(sim.mundo?.sirenas() || []), ...(juego?.patrullas || []).filter(c => ['persigue', 'aviso', 'corta', 'bloqueo'].includes(c.modo)), ...siniestros.servicios.activos.filter(a => a.fase === 'va').map(a => ({ x: a.px, z: a.pz, h: a.h, modo: 'aviso' }))];
+sim.sirenas = () => [...(sim.mundo?.sirenas() || []), ...(juego?.patrullas || []).filter(c => ['persigue', 'aviso', 'corta', 'bloqueo', 'atiende'].includes(c.modo)), ...siniestros.servicios.activos.filter(a => a.fase === 'va' || a.fase === 'trabaja').map(a => ({ x: a.px, z: a.pz, h: a.h, modo: a.fase === 'va' ? 'aviso' : 'atiende' }))];
 const juego = creaJuego({ repara: v => siniestros.dano.repara(v), dana: (v, n) => { v.dano = 0; siniestros.dano.golpe(v, Math.min(1, n), 0, 1); v.dano = n; }, scene, camera, M, W, sim, p, gps, transito, toast, store, geo,
   radioInicial: ajustes.get('radio'), persoInicial: ajustes.get('perso'), alGuardarEstilo: est => ajustes.set('perso', est),
   vista: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get modo() { return camMode; }, set modo(v) { camMode = v; } },

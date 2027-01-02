@@ -50,7 +50,7 @@ export function creaServicios({ scene, M, W, sim, gps, dano }) {
   function pasa(clase, obj, x, z) { if (atendidos.has(obj) || avisos.some(a => a.obj === obj)) return; avisos.push({ clase, obj, x, z, t: 0, quien: null, mira: rnd() * .5 }); }
   function pasoAvisos(dt) {
     for (let i = avisos.length - 1; i >= 0; i--) {
-      const a = avisos[i], o = a.obj; a.t += dt; if (o && o.down === false || a.t > 180) { avisos.splice(i, 1); continue; } if (o?.mesh?.position) { a.x = o.mesh.position.x; a.z = o.mesh.position.z; } else if (o?.down) { a.x = o.x; a.z = o.z; }
+      const a = avisos[i], o = a.obj; a.t += dt; if (o && (o.down === false || o.dead === true) || a.t > 180) { avisos.splice(i, 1); continue; } if (o?.mesh?.position) { a.x = o.mesh.position.x; a.z = o.mesh.position.z; } else if (o?.down) { a.x = o.x; a.z = o.z; } else if (o?.x !== undefined) { a.x = o.x; a.z = o.z; }
       if (a.quien) { // esta hablando con el 112: si se asusta o lo tumban, la llamada se corta
         if (a.quien.down || a.quien.susto > 0 || !sim.peds.includes(a.quien)) { a.quien = null; a.mira = 1; continue; }
         a.quien.miraA = Math.atan2(a.x - a.quien.x, a.z - a.quien.z); if ((a.habla -= dt) < 0) { avisos.splice(i, 1); manda(a.clase, o, a.x, a.z, 'llamada'); } continue;
@@ -136,7 +136,7 @@ export function creaServicios({ scene, M, W, sim, gps, dano }) {
     const H = heridos(); if (!q.paciente || !q.paciente.down || q.paciente.salvado) { if (q.paciente?.atiende === q) q.paciente.atiende = null; q.paciente = triaje(q, H) || H.find(c => c.atiende && c.atiende !== q && !c.ayuda2 && Math.hypot(c.x - q.x, c.z - q.z) < 25) || null; if (q.paciente) { if (q.paciente.atiende) q.paciente.ayuda2 = q; else q.paciente.atiende = q; } q.cura = 0; }
     const c = q.paciente;
     if (c) {
-      q.vuelveT = 0;
+      q.vuelveT = 0; q.dirige = null; q.cuerpo?.alza?.('D', null);
       const lado = c.atiende === q ? 1 : -1, a = c.h + Math.PI / 2 * lado, X = c.x + Math.sin(a) * .62, Z = c.z + Math.cos(a) * .62; s.calma = 0;
       if (Math.hypot(q.x - X, q.z - Z) > .45 && !q.rodilla) { va(q, X, Z, 3.9, dt, .3); anda(q, dt); return; }
       if (Math.hypot(q.x - c.x, q.z - c.z) > 1.5) { q.rodilla = false; return anda(q, dt); } // se ha movido
@@ -147,7 +147,38 @@ export function creaServicios({ scene, M, W, sim, gps, dano }) {
       }
       return;
     }
-    q.rodilla = false; q.vuelveT = (q.vuelveT || 0) + dt;
+    q.rodilla = false;
+    const accActivo = sim.accidentes?.partes?.some(pt => Math.hypot((pt.x ?? pt.coches?.[0]?.x ?? 1e9) - s.x, (pt.z ?? pt.coches?.[0]?.z ?? 1e9) - s.z) < 42);
+    if (accActivo && s.fase === 'trabaja' && q.plaza === 1) {
+      // el segundo sanitario senaliza el accidente y alterna alto / paso mientras siga activo
+      s.calma = 0; q.vuelveT = 0;
+      const via = M.nearRoad?.(s.x, s.z, 22, e => e.cls <= 8);
+      const rdx = via ? via.dx : Math.sin(s.h), rdz = via ? via.dz : Math.cos(s.h);
+      const rw = via ? Math.max(2.2, Math.min(4.0, via.e.hw * .72)) : 3.0;
+      let tx = s.px - rdz * rw - rdx * 5.0, tz = s.pz + rdx * rw - rdz * 5.0;
+      if (M.inBuilding(tx, tz) >= 0) { tx = s.px + rdz * rw - rdx * 5.0; tz = s.pz - rdx * rw - rdz * 5.0; }
+      const llegoP = va(q, tx, tz, 2.4, dt, .5, s);
+      if (llegoP) {
+        q.h += angDiff(Math.atan2(rdx, rdz), q.h) * Math.min(1, dt * 5);
+        const ciclo = ((t + (q.f || 0)) % 9) < 4.5;
+        q.dirige = ciclo ? 'alto' : 'paso';
+        if (ciclo) {
+          q.cuerpo?.alza?.('D', { x: q.x + Math.sin(q.h) * .42 - Math.cos(q.h) * .18, y: W.groundY(q.x, q.z) + 1.76, z: q.z + Math.cos(q.h) * .42 + Math.sin(q.h) * .18 });
+        } else {
+          q.cuerpo?.alza?.('D', null);
+        }
+      } else { q.dirige = null; q.cuerpo?.alza?.('D', null); }
+      anda(q, dt); return;
+    }
+    if (accActivo && s.fase === 'trabaja' && q.plaza === 0) {
+      // el primer sanitario permanece junto al accidente listo para atender si alguien cae
+      s.calma = 0; q.vuelveT = 0; q.dirige = null;
+      const dx = s.x - s.px, dz = s.z - s.pz, d = Math.hypot(dx, dz) || 1;
+      va(q, s.x - dx / d * 2.4, s.z - dz / d * 2.4, 2.1, dt, .6, s);
+      anda(q, dt); return;
+    }
+    q.dirige = null; q.cuerpo?.alza?.('D', null);
+    q.vuelveT = (q.vuelveT || 0) + dt;
     const [X, Z, mismoLado, qDoor] = puerta(s, q.plaza, q);
     const llego = va(q, X, Z, 1.9, dt, mismoLado ? .55 : .35, s);
     if ((s.calma || 0) > 2 && ((mismoLado && (llego || qDoor < .65)) || (q.vuelveT > 6 && qDoor < 1.8))) { q.vuelveT = 0; q.sube = 0; }

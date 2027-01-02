@@ -125,10 +125,10 @@ export function creaTrafico(M, red) {
         const ang = angDiff(red.rumbo(c.sig.e, c.sig.dir, false), red.rumbo(c.e, c.dir, true));
         c.carril = red.rotonda.has(c.e) || red.rotonda.has(c.sig.e) || ang < -.5 ? 1 : ang > .5 ? -1 : c.carril ?? c.side;
       }
-      // nudo cerrado: este reloj no lo reinicia la maniobra de rodeo. Lejos se retira; cerca, pasa despacio y sale de el
+      // paciencia en atascos: nunca se desactiva la deteccion para atravesar al de delante; lejos de la vista se recicla
       c.parado = c.v < .6 ? (c.parado || 0) + dt : Math.max(0, (c.parado || 0) - dt * 3);
-      c.desata = c.motivo === 'coche' && c.parado > 20 ? 4 : Math.max(0, (c.desata || 0) - dt);
-      if (c.parado > 30 && Math.hypot(c.x - p.x, c.z - p.z) > 45) c.dead = true;
+      c.desata = 0;
+      if (c.parado > 36 && Math.hypot(c.x - p.x, c.z - p.z) > 45) c.dead = true;
       // el hueco libre por delante y la velocidad de lo que hay alli
       let hueco = 200, vd = 0, motivo = '';
       const obstaculo = (h, v, m = 'x') => { if (h < hueco) { hueco = h; vd = v; motivo = m; } };
@@ -136,21 +136,23 @@ export function creaTrafico(M, red) {
       // coches: en la rejilla, dentro de un pasillo por delante
       for (let i = Math.floor((c.x - 24 + fx * 16) / 16); i <= Math.floor((c.x + 24 + fx * 16) / 16); i++) for (let j = Math.floor((c.z - 24 + fz * 16) / 16); j <= Math.floor((c.z + 24 + fz * 16) / 16); j++) {
         for (const o of rejilla.get((i + 2048) * 4096 + j + 2048) || []) {
-          if (o === c || c.desata > 0 || (enAnillo_.has(c.e) && enAnillo_.get(o.e)?.A === enAnillo_.get(c.e).A)) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+          if (o === c || (enAnillo_.has(c.e) && enAnillo_.get(o.e)?.A === enAnillo_.get(c.e).A)) continue;
+          const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
           const peligro = o.enAccidente || o.averiado > 0 || o.dano > .7 || o.quemado;
-          if (f <= 0 || f > (peligro ? 44 : mira) || lat > (esMoto(c.type) || esMoto(o.type) ? 1.1 : peligro ? 2.6 : 1.8)) continue;
-          const giro = Math.cos(o.h - c.h); if (giro < -.5 && !peligro) continue; // el del otro sentido va por su carril salvo si es un accidente
+          const ancho = (esMoto(c.type) || esMoto(o.type)) ? 1.15 : peligro ? 2.65 : (c.type === 'bus' || o.type === 'bus') ? 2.25 : 2.0;
+          if (f <= 0 || f > (peligro ? 46 : mira) || lat > ancho) continue;
+          const giro = Math.cos(o.h - c.h); if (giro < -.5 && !peligro && !(c.esquiva > 0)) continue; // el del otro sentido va por su carril salvo accidente o adelantamiento
           // en mi camino: mismo tramo y sentido por delante, el tramo al que voy, o el que ya va por el
           const enCamino = (o.e === c.e && o.dir === c.dir) || (c.sig && o.e === c.sig.e && o.dir === c.sig.dir) || (o.sig && o.sig.e === c.e && o.cruzado === undefined && o.s > o.e.len - 2) || (peligro && lat < 2.2);
           if (!enCamino) {
             // de otra calle: solo si esta encima; quien circula por la rotonda no se para por el que espera fuera, y si
             // los dos se ven de frente pasa uno (el mas antiguo)
-            if (f > 8 || (red.rotonda.has(c.e) && !red.rotonda.has(o.e)) || (o.v < .3 && o.motivo === 'cruce')) continue;
+            if (f > 8.5 || (red.rotonda.has(c.e) && !red.rotonda.has(o.e)) || (o.v < .3 && o.motivo === 'cruce')) continue;
             const mutuo = (c.x - o.x) * Math.sin(o.h) + (c.z - o.z) * Math.cos(o.h) > 0;
             if (mutuo && c.id < o.id) continue;
           }
-          if (peligro) { if (c.esquiva > 0) continue; c.tapado = true; c.lento = { v: 0, largo: 6.5, quien: o.id }; }
-          else if (o.type === 'bici' || o.type === 'patin') { if (c.pasa === o.id) continue; if (enCamino && f < 22 && c.type !== 'bici') c.lento = { v: o.v, largo: 2, quien: o.id }; }
+          if (peligro) { if (c.esquiva > 0 && c.pasa === o.id && lat > 1.35) continue; c.tapado = true; c.lento = { v: 0, largo: 6.5, quien: o.id }; }
+          else if (o.type === 'bici' || o.type === 'patin') { if (c.pasa === o.id && lat > 1.2) continue; if (enCamino && f < 22 && c.type !== 'bici') c.lento = { v: o.v, largo: 2, quien: o.id }; }
           obstaculo(f - (mio + largo(o)) / 2, Math.max(0, o.v * giro), peligro ? 'accidente' : 'coche');
         }
       }
@@ -161,17 +163,31 @@ export function creaTrafico(M, red) {
         const al = yo.A.L - d; // metros que me lleva
         if (al > 0 && al < Math.min(mira, yo.A.L / 2)) obstaculo(al - (mio + largo(o)) / 2, o.v, 'coche');
       }
-      const delante = (x, z, ancho, v, l) => { const dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < mira + 6 && Math.abs(dx * fz - dz * fx) < ancho) obstaculo(f - mio / 2 - l, v); };
+      const delante = (x, z, ancho, v, l, m = 'x') => { const dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < mira + 6 && Math.abs(dx * fz - dz * fx) < ancho) obstaculo(f - mio / 2 - l, v, m); };
       if (c.huyeDe > 0) c.huyeDe -= dt;
-      if (!(c.esquiva > 0 || c.huyeDe > 0)) delante(p.x, p.z, p.mode === 'car' ? 1.8 : 2, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.2 : .5);
+      if (!(c.huyeDe > 0)) delante(p.x, p.z, p.mode === 'car' ? (c.esquiva > 0 ? 1.5 : 1.95) : 1.85, p.mode === 'car' ? Math.max(0, p.v * Math.cos(p.h - c.h)) : 0, p.mode === 'car' ? 2.25 : .7, p.mode === 'car' ? 'coche' : 'peaton');
       // los demas jugadores tambien estan en la calle: se frena por ellos
-      if (!(c.esquiva > 0 || c.huyeDe > 0)) for (const { q } of sim.ajenos?.values?.() || []) if (!q.dentro && !q.pa && q.m < 2) delante(q.x, q.z, q.m ? 1.8 : 2, q.m ? Math.max(0, q.s * Math.cos(q.h - c.h)) : 0, q.m ? 2.2 : .5);
-      // quien lleva rato parado detras de alguien quieto en la calzada toca el claxon y lo rodea, si no viene nadie
+      if (!(c.huyeDe > 0)) for (const { q } of sim.ajenos?.values?.() || []) if (!q.dentro && !q.pa && q.m < 2) delante(q.x, q.z, q.m ? 1.9 : 1.8, q.m ? Math.max(0, q.s * Math.cos(q.h - c.h)) : 0, q.m ? 2.2 : .7, q.m ? 'coche' : 'peaton');
+      // peatones, policias y sanitarios en medio de la calzada (fuera de pasos de cebra tambien se frena)
+      if (!(c.huyeDe > 0) && sim.andando?.size) {
+        const anchoP = esMoto(c.type) ? 1.05 : 1.55, alcP = Math.min(mira, 24);
+        const ix0 = Math.floor((c.x - alcP) / 8), ix1 = Math.floor((c.x + alcP) / 8), iz0 = Math.floor((c.z - alcP) / 8), iz1 = Math.floor((c.z + alcP) / 8);
+        for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+          const buck = sim.andando.get(ix * 16384 + iz); if (!buck) continue;
+          for (let bi = 0; bi < buck.length; bi++) {
+            const q = buck[bi];
+            if (q === p || q.sit || q.beach || q.fijo) continue;
+            const dx = q.x - c.x, dz = q.z - c.z, f = dx * fx + dz * fz;
+            if (f > .4 && f < alcP && Math.abs(dx * fz - dz * fx) < anchoP) obstaculo(f - mio / 2 - .85, 0, 'peaton');
+          }
+        }
+      }
+      // quien lleva rato parado detras de alguien quieto en la calzada toca el claxon con paciencia y solo lo rodea si hay carril libre
       c.esquiva = Math.max(0, (c.esquiva || 0) - dt);
       if (c.pitoCd > 0) c.pitoCd -= dt;
-      if (c.stuck > 5 && !c.esquiva && Math.hypot(c.x - p.x, c.z - p.z) < 12 && (p.mode !== 'car' || Math.abs(p.v) < .5) && !hayCerca(c.x, c.z, 30, o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 30, L)) { c.esquiva = 6; c.stuck = 0; c.pitoCd = 7; sim.claxon?.(c); sim.mente?.pasa?.('claxon', c.x, c.z, false); }
-      if (!c.pitoCd && c.stuck > 2.6 && (con.ambar || con.quien === 'taxi') && (c.motivo === 'paso' || c.motivo === 'coche') && c.type !== 'bici' && c.type !== 'patin' && Math.hypot(c.x - p.x, c.z - p.z) < 35) { c.pitoCd = 9; sim.claxon?.(c); sim.mente?.pasa?.('claxon', c.x, c.z, false); }
-      if (c.tapado && c.stuck > 4 && !c.esquiva && !hayCerca(c.x, c.z, 30, o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 30, L)) { c.esquiva = 6; c.stuck = 0; }
+      if (c.stuck > 6 && !c.esquiva && Math.hypot(c.x - p.x, c.z - p.z) < 12 && (p.mode !== 'car' || Math.abs(p.v) < .5) && !hayCerca(c.x, c.z, 34, o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 34, L)) { c.esquiva = 5; c.stuck = 0; c.pitoCd = 10; sim.claxon?.(c); sim.mente?.pasa?.('claxon', c.x, c.z, false); }
+      if (!c.pitoCd && c.stuck > 4.2 && (con.ambar || con.quien === 'taxi') && (c.motivo === 'paso' || c.motivo === 'coche') && c.type !== 'bici' && c.type !== 'patin' && Math.hypot(c.x - p.x, c.z - p.z) < 35) { c.pitoCd = 11; sim.claxon?.(c); sim.mente?.pasa?.('claxon', c.x, c.z, false); }
+      if (c.tapado && c.stuck > 5.5 && !c.esquiva && !hayCerca(c.x, c.z, 34, o => o !== c && Math.cos(o.h - c.h) < -.7 && Math.hypot(o.x - c.x, o.z - c.z) < 34, L)) { c.esquiva = 5; c.stuck = 0; }
       c.tapado = false;
       // adelantar: un bus en su parada, una bici o un coche averiado. Hace falta ver libre el carril contrario el tiempo que
       // dura la maniobra, sitio antes del cruce y no estar en una rotonda ni con gente cruzando
@@ -183,14 +199,14 @@ export function creaTrafico(M, red) {
           return Math.cos(o.h - c.h) < -.5 ? f > -4 && f < corre + Math.max(o.v, 8) * dura && Math.abs(lat) < 7 : f < 2 && f > -14 && lat < -1 && lat > -5; // de frente, o adelantandome ya
         }, L);
         c.duda = (c.duda || 0) + dt; // el prudente se lo piensa; el que va con prisa, menos
-        if (libre && c.duda > (con.ambar ? .3 : 1.1 * con.T)) { c.esquiva = 6; c.duda = 0; c.stuck = 0; c.pasa = c.lento.quien; }
+        if (libre && c.duda > (con.ambar ? .6 : 1.4 * con.T)) { c.esquiva = 6; c.duda = 0; c.stuck = 0; c.pasa = c.lento.quien; }
       } else if (!c.lento) c.duda = 0;
       if (!(c.esquiva > 0)) c.pasa = null;
       c.lento = null;
       for (const o of sim.obstaculos) if (Math.abs(o.x - c.x) < 45 && Math.abs(o.z - c.z) < 45) {
         if (o.bus && o.parado) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz, lat = dx * -fz + dz * fx; if (f > 0 && f < 30 && Math.abs(lat) < 2.3 && Math.cos(o.h - c.h) > .8) c.lento = { v: 0, largo: 12, quien: o.id ?? 'bus' }; if (c.esquiva > 0 && f > -8) continue; } const ox = Math.sin(o.h) * o.L, oz = Math.cos(o.h) * o.L; if (o.parado && Math.hypot(o.x - c.x, o.z - c.z) < 14 && c.v < .6) c.tapado = true; // bus en su parada: se le adelanta
         delante(o.x, o.z, 1.9, 0, 1); delante(o.x + ox, o.z + oz, 1.9, 0, 1); delante(o.x - ox, o.z - oz, 1.9, 0, 1); }
-      // accidentes activos y agentes dirigiendo el trafico: frenan con antelacion y obedecen las indicaciones
+      // accidentes activos y agentes/sanitarios dirigiendo el trafico: frenan con antelacion y obedecen las indicaciones
       let precaucion = false;
       if (partes?.length) for (const pt of partes) {
         const ax = pt.x ?? pt.coches?.[0]?.x, az = pt.z ?? pt.coches?.[0]?.z;
@@ -202,11 +218,11 @@ export function creaTrafico(M, red) {
         }
       }
       let dirigidoPaso = false;
-      for (const a of sim.agentes || []) {
+      for (const a of [...(sim.agentes || []), ...(sim.sanitarios || [])]) {
         if (!a.dirige || a.down) continue;
         const dx = a.x - c.x, dz = a.z - c.z, f = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
-        if (f > 1 && f < 24 && lat < 6.5) {
-          if (a.dirige === 'alto') obstaculo(f - mio / 2 - 2.8, 0, 'policia');
+        if (f > 1 && f < 26 && lat < 7.0) {
+          if (a.dirige === 'alto') obstaculo(f - mio / 2 - 2.8, 0, a.sanitario ? 'sanitario' : 'policia');
           else { dirigidoPaso = true; precaucion = true; }
         }
       }
@@ -249,9 +265,9 @@ export function creaTrafico(M, red) {
       const curva = sim.delante ? Math.abs(angDiff(sim.delante(c, 6 + c.v * 1.4).h, sim.delante(c, 1).h)) : 0;
       if (curva > .35) v0 = Math.min(v0, Math.max(3.5, 10 - curva * 4.5));
       const tSeg = con.T * (lluvia ? 1.28 : 1), bCom = con.b * (lluvia ? .82 : 1);
-      c.motivo = cedeSirena ? 'sirena' : motivo; const dv = c.v - vd, s = Math.max(.3, hueco), ss = 1.8 + Math.max(0, c.v * tSeg + c.v * dv / (2 * Math.sqrt(con.a * bCom)));
+      c.motivo = cedeSirena ? 'sirena' : motivo; const dv = c.v - vd, s = Math.max(.3, hueco), ss = 2.4 + Math.max(0, c.v * tSeg + c.v * dv / (2 * Math.sqrt(con.a * bCom)));
       const ac = con.a * (c.huyeDe > 0 ? 2.2 : 1) * (1 - (c.v / Math.max(.1, v0)) ** 4 - (hueco < 200 ? (ss / s) ** 2 : 0));
-      c.v = Math.max(0, c.v + Math.max(lluvia ? -9.5 : -12, ac) * dt); if (hueco < .3) c.v = 0;
+      c.v = Math.max(0, c.v + Math.max(lluvia ? -9.5 : -12, ac) * dt); if (hueco < .45) c.v = 0;
       // atascado mucho rato y lejos de la vista: se retira
       if (c.v < .2 && !c.esquiva && !cedeSirena) { c.stuck = (c.stuck || 0) + dt; if (c.stuck > 45 && Math.hypot(c.x - p.x, c.z - p.z) > 60) c.dead = true; } else { c.stuck = 0; c.espera = 0; }
       c.s += c.v * dt; c.rodado = (c.rodado || 0) + c.v * dt;

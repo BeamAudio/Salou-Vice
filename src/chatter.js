@@ -186,13 +186,13 @@ export function createChatter(camera, el, habla = null) {
     // 1. peligro real o arma a la vista
     if (c.susto > 0 || q?.miedo > .48) return [UNA(lista(PELIGRO, idi)), null, 1];
     if (ctx.p?.armado && d < 10) return [UNA(lista(ARMA, idi)), null, 1];
-    // 2. recuerdo persistente sobre el jugador (no habla tonterias si acaba de pasar algo)
-    if (d < 15 && mem?.ultimo?.tipo) {
+    // 2. recuerdo reciente sobre el jugador (solo si es fresco y relevante)
+    if (d < 8.5 && mem?.ultimo?.tipo) {
       const tp = mem.ultimo.tipo;
-      if (mem.afinidad < -.3 && RECUERDO[tp]) return [UNA(lista(RECUERDO[tp], idi)), null, 1];
-      if (tp === 'ayuda' && mem.afinidad > .15 && (tNow - (c._recDijo || -99)) > 18) { c._recDijo = tNow; return [UNA(lista(RECUERDO.ayuda, idi)), null, 0]; }
-      if (tp === 'empuja' && mem.afinidad < -.1 && (tNow - (c._recDijo || -99)) > 18) { c._recDijo = tNow; return [UNA(lista(RECUERDO.empuja, idi)), null, 0]; }
-      if (tp === 'saludo' && mem.encuentros >= 1 && (tNow - (c._recDijo || -99)) > 26) { c._recDijo = tNow; return [UNA(lista(RECUERDO.saludo, idi)), null, 0]; }
+      if (mem.afinidad < -.55 && RECUERDO[tp] && (tNow - (c._recDijo || -99)) > 28) { c._recDijo = tNow; return [UNA(lista(RECUERDO[tp], idi)), null, 1]; }
+      if (tp === 'ayuda' && mem.afinidad > .25 && (tNow - (c._recDijo || -99)) > 28) { c._recDijo = tNow; return [UNA(lista(RECUERDO.ayuda, idi)), null, 0]; }
+      if (tp === 'empuja' && mem.afinidad < -.3 && (tNow - (c._recDijo || -99)) > 28) { c._recDijo = tNow; return [UNA(lista(RECUERDO.empuja, idi)), null, 0]; }
+      if (tp === 'saludo' && mem.encuentros >= 2 && (tNow - (c._recDijo || -99)) > 40) { c._recDijo = tNow; return [UNA(lista(RECUERDO.saludo, idi)), null, 0]; }
     }
     if (q?.enfado > .35) return [UNA(lista(ENFADO, idi)), null, 0];
     // 3. muy cerca del jugador: personalidad real (timido / malhumorado no suelta fiestas)

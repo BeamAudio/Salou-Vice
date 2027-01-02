@@ -16,7 +16,7 @@ const MALO = {
   robo: ['Roban un vehículo en', 'El dueño lo vio marcharse sin poder hacer nada.'], huida: ['Persecución policial por', 'Varias patrullas siguieron al sospechoso durante minutos.'], otro: ['Altercado en', 'La policía pide colaboración ciudadana.'],
 };
 const BUENO = { ayuda: ['Un viandante socorre a una persona caída en', '«Ojalá hubiera más gente así», dice la afectada.'], rescate: ['Rescatan a un bañista en', 'La rápida reacción evitó una desgracia.'], detencion: ['Un ciudadano ayuda a detener a un ladrón en', 'La Policía Local agradece su colaboración.'] };
-export const EDICION = 75, OLVIDO = 2400; // segundos hasta que sale publicado y hasta que se olvida del todo
+export const EDICION = 75, OLVIDO = 600; // segundos hasta que sale publicado y hasta que se olvida del todo
 
 export function creaFama(E, p, { publica = () => {}, calle = () => 'Salou', ahora = () => Date.now() / 1000 } = {}) {
   const F = E.fama ||= { mala: 0, buena: 0, hechos: [] }; let cola = [];

@@ -1,6 +1,6 @@
 import { creaAfluencia, eligePonderado } from './afluencia.js';
 import { ahoraS } from './core/reloj.js';
-import { creaAccidentes } from './accidentes.js';
+import { creaAccidentes, solapa } from './accidentes.js';
 import { creaSubida } from './subida.js';
 import { creaSueltas } from './sueltas.js';
 import { PLAZAS, DURA, objetivos, clase, claseQ } from './fisica/subirse.js';
@@ -141,13 +141,20 @@ export class Sim {
     const alto = v.type === 'bus' ? 1.05 : v.type === 'bomberos' || v.type === 'ambulancia' || v.type === 'grua' ? .92 : v.type === 'suv' || v.type === 'van' ? .78 : v.type === 'sport' || v.type === 'kart' ? .42 : .55;
     // motos y patinetes de otros no tienen cuerpo: si se les embiste, salen despedidos; coches sin fisica absorben parte del impulso
     const tirados = [];
-    for (const c of this.traffic) if (esDos(c.type) && Math.abs(p.v) > 3.5 && this.toca_(c, p)) tirados.push(c); else if (!c.fis && Math.hypot(c.x - p.x, c.z - p.z) < 2.4 && Math.abs(p.v) > 2) {
+    for (const c of this.traffic) if (esDos(c.type) && Math.abs(p.v) > 3.5 && this.toca_(c, p)) tirados.push(c); else if (!c.fis && Math.abs(c.x - p.x) < 6 && Math.abs(c.z - p.z) < 6) {
+      const sp = solapa({ x: p.x, z: p.z, h: p.h, type: v.type }, c, .04);
+      if (!sp) continue;
       if (Math.abs(p.v) > 3.5 && esMoto(c.type)) { tirados.push(c); continue; }
-      c.averiado = Math.max(c.averiado || 0, 6);
-      const pv = Math.hypot(p.vx, p.vz) || 1, nx = p.vx / pv, nz = p.vz / pv, empuje = Math.min(.75, pv * .055);
-      if (M.inBuilding(c.x + nx * empuje, c.z + nz * empuje) < 0) { c.x += nx * empuje; c.z += nz * empuje; }
-      c.v *= Math.max(.1, .55 - pv * .02);
-      this.bump = true;
+      const pv = Math.hypot(p.vx, p.vz), sep = Math.min(2.2, sp.prof);
+      if (M.inBuilding(c.x + sp.n[0] * sep, c.z + sp.n[1] * sep) < 0) { c.x += sp.n[0] * sep; c.z += sp.n[1] * sep; }
+      if (pv > 1.2) {
+        c.averiado = Math.max(c.averiado || 0, 7);
+        c.v *= Math.max(0, .45 - pv * .025);
+        const m = v.fis.masa || 1300, imp = m * Math.min(5.0, pv * .38);
+        v.fis.cuerpo?.applyImpulse?.({ x: -sp.n[0] * imp, y: 0, z: -sp.n[1] * imp }, true);
+        if (pv > 4.5) this.golpeCoche?.(c, Math.min(.55, pv / 34), sp.n[0], sp.n[1]);
+        this.bump = true;
+      }
     }
     for (const c of tirados) this.tiraMoto(c, p.vx, p.vz);
     for (const c of this.peds) if (!c.down && Math.abs(p.v) > 2 && this.toca_(c, p)) {
@@ -646,11 +653,11 @@ export class Sim {
       if (c.v > 2.5 && !(p.inmune > t)) { p.inmune = t + 2.5; p.derribado = 1.8; p.golpe = { x: Math.sin(c.h) * c.v, z: Math.cos(c.h) * c.v }; this.subida.corta(); this.golpeYo = { v: c.v, h: c.h }; c.averiado = 6; }
       const e = (ancho - Math.abs(l)) * (l < 0 ? -1 : 1); p.x += fz * e; p.z -= fx * e; c.v = Math.min(c.v, .3);
     }
-    // coches del trafico que van lanzados tambien derriban con ragdoll real a peatones imprudentes o despistados (O(1) con rejilla)
+    // coches del trafico que van lanzados tambien derriban con ragdoll real a peatones, agentes o sanitarios en su camino (O(1) con rejilla)
     for (let ti = 0; ti < this.traffic.length; ti++) {
       const o = this.traffic[ti];
-      if (o.v < 4.2 || Math.abs(o.x - p.x) > 65 || Math.abs(o.z - p.z) > 65) continue;
-      const fx = Math.sin(o.h), fz = Math.cos(o.h), moto = esMoto(o.type), largo = moto ? 1.1 : 2.35, ancho = moto ? .55 : 1.05;
+      if (o.v < 2.6 || Math.abs(o.x - p.x) > 65 || Math.abs(o.z - p.z) > 65) continue;
+      const fx = Math.sin(o.h), fz = Math.cos(o.h), moto = esMoto(o.type), largo = moto ? 1.15 : 2.4, ancho = moto ? .58 : 1.1;
       const ix = Math.floor(o.x / 8), iz = Math.floor(o.z / 8);
       let hit = false;
       for (let ox = -1; ox <= 1 && !hit; ox++) for (let oz = -1; oz <= 1 && !hit; oz++) {
@@ -660,9 +667,11 @@ export class Sim {
           if (c === p || c.down || Math.abs(c.x - o.x) > 3.6 || Math.abs(c.z - o.z) > 3.6) continue;
           const dx = c.x - o.x, dz = c.z - o.z, f = dx * fx + dz * fz, l = dx * fz - dz * fx;
           if (f > .3 && f < largo && Math.abs(l) < ancho) {
-            c.down = true; c.gone = 0; c.golpe = { x: fx * o.v, z: fz * o.v, alto: o.type === 'bus' ? 1.05 : o.type === 'suv' || o.type === 'van' ? .78 : o.type === 'sport' ? .42 : .55, fuerte: true };
-            o.averiado = 5; o.v *= .32;
+            c.down = true; c.gone = 0; c.herido = o.v > 4.0; c.herida = Math.min(1, o.v / 14);
+            c.golpe = { x: fx * o.v, z: fz * o.v, alto: o.type === 'bus' ? 1.05 : o.type === 'suv' || o.type === 'van' ? .78 : o.type === 'sport' ? .42 : .55, fuerte: o.v > 4.0 };
+            o.averiado = 7; o.v *= .22;
             this.mente.pasa('atropello', c.x, c.z, false);
+            if (o.v > .8) { this.llamaPolicia?.(c.x, c.z); if (c.herido) this.servicios?.llama?.('ambulancia', c, c.x, c.z, true); }
             hit = true; break;
           }
         }

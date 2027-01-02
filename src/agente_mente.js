@@ -25,7 +25,7 @@ export function decideAgente(E, s, dt) {
     }
     if (s.huyeEnCoche) N.vuelve = 1.3; // a pie no se alcanza un coche
   }
-  if (s.caso && !s.estrellas) N.investiga = 1.05; // ha venido por un aviso: primero, ver que ha pasado
+  if (s.caso && !s.estrellas) N.investiga = s.caso.delito ? 1.25 : 1.05; // ha venido por un delito o aviso: perseguir o atender
   N.vuelve = Math.max(N.vuelve || 0, .32 + (s.estrellas ? 0 : .5));
   // inercia: no cambia de idea por poco
   let mejor = E.hace, nota = -1; for (const k in N) { const v = N[k] + (k === E.hace ? .14 : 0); if (v > nota) { nota = v; mejor = k; } }
